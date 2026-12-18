@@ -1,0 +1,5 @@
+# Free automatic HTTPS (Let's Encrypt) for the donate page, admin and the SMS-phone webhook.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:3000
+}

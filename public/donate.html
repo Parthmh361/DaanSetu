@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b3d38">
+<title>Donate</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="donate">
+<aside>
+  <h1 id="org">Donate</h1>
+  <p>Pay with any UPI app. There is no platform fee and no account to create.</p>
+  <ol class="steps">
+    <li><span><b>Choose an amount</b>Tell us your name and where to send the receipt.</span></li>
+    <li><span><b>Scan and pay</b>Use GPay, PhonePe, Paytm or any other UPI app.</span></li>
+    <li><span><b>Get your receipt</b>It appears here as soon as the bank confirms.</span></li>
+  </ol>
+  <p class="by">Runs on <span class="wordmark">Daan<b>Setu</b></span></p>
+</aside>
+<main>
+  <!-- 1. Choose amount -->
+  <form id="form" class="card" hidden novalidate>
+    <h2>Choose an amount</h2>
+    <div class="amounts num" role="radiogroup" aria-label="Amount">
+      <label><input type="radio" name="amt" value="101"><span>₹101</span></label>
+      <label><input type="radio" name="amt" value="251"><span>₹251</span></label>
+      <label><input type="radio" name="amt" value="501" checked><span>₹501</span></label>
+      <label><input type="radio" name="amt" value="1001"><span>₹1,001</span></label>
+    </div>
+    <div class="field">
+      <label for="custom">Another amount</label>
+      <div class="prefix"><input id="custom" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></div>
+    </div>
+    <div class="field" id="purpose-wrap" hidden>
+      <label for="purpose">Support</label>
+      <select id="purpose"></select>
+    </div>
+    <div class="field">
+      <label for="name">Your name</label>
+      <input id="name" autocomplete="name" maxlength="100" required>
+    </div>
+    <div class="field">
+      <label for="phone">WhatsApp number</label>
+      <input id="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" aria-describedby="phone-help" required>
+      <p class="help" id="phone-help">10-digit mobile number. We send your receipt here.</p>
+    </div>
+    <details>
+      <summary>Add PAN or email (optional)</summary>
+      <div class="field">
+        <label for="pan">PAN, to print on the receipt</label>
+        <input id="pan" maxlength="10" placeholder="ABCDE1234F" autocapitalize="characters" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" maxlength="254">
+      </div>
+    </details>
+    <label class="check"><input type="checkbox" id="consent" required>
+      <span>Use my details only to issue my donation receipt and send it to me on WhatsApp.</span></label>
+    <button class="btn pri num" id="go" type="submit">Continue</button>
+    <div class="err" id="form-err" role="alert"></div>
+  </form>
+
+  <!-- 2. Pay -->
+  <section id="pay" class="card" hidden>
+    <div class="payhead"><h2>Pay exactly</h2><b class="num" id="p-amount">₹0.00</b></div>
+    <p class="mute" id="p-why"></p>
+    <img class="qr" id="p-qr" alt="UPI QR code for this donation">
+    <p class="center" id="p-desk">Scan with any UPI app on your phone.</p>
+    <div id="p-mob" hidden>
+      <a class="btn pri" id="p-save" download="donation-qr.png">Save QR to this phone</a>
+      <ol class="plain">
+        <li>Save the QR, or take a screenshot.</li>
+        <li>In your UPI app, tap <b>Scan QR</b>.</li>
+        <li>Choose the QR from your gallery and pay.</li>
+      </ol>
+      <p class="help">You can also pay the UPI ID below. Type the exact amount, including paise.</p>
+    </div>
+    <dl class="facts">
+      <div><dt>UPI ID</dt><dd><span id="p-vpa"></span><button class="copy" type="button" data-copy="p-vpa" aria-label="Copy UPI ID">Copy</button></dd></div>
+      <div><dt>Amount</dt><dd class="num"><span id="p-amount2"></span><button class="copy" type="button" data-copy="p-amount2" aria-label="Copy amount">Copy</button></dd></div>
+      <div><dt>Reference</dt><dd id="p-ref"></dd></div>
+    </dl>
+    <p class="status" id="p-status" role="status">Waiting for your payment. This page updates by itself.</p>
+  </section>
+
+  <!-- 3. Done -->
+  <section id="done" class="card done" hidden>
+    <h2 role="status">Payment received. Thank you.</h2>
+    <p class="sum num" id="d-amount"></p>
+    <dl class="facts"><div><dt>Receipt number</dt><dd class="num" id="d-receipt"></dd></div></dl>
+    <a class="btn pri" id="d-link" href="#">View receipt</a>
+    <p class="help">If your number is on WhatsApp, the receipt is sent there too.</p>
+  </section>
+
+  <!-- 4. Expired / not found -->
+  <section id="gone" class="card" hidden>
+    <h2 id="g-title">This payment link has expired</h2>
+    <p id="g-text">If you already paid, keep this link. We will match your payment and the receipt will appear on this page.</p>
+    <a class="btn pri" href="/">Make a new donation</a>
+  </section>
+
+  <p class="alt" id="wa-foot" hidden>You can also <a id="wa-link" href="#">donate in WhatsApp</a>.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const show = (id) => ['form', 'pay', 'done', 'gone'].forEach((s) => ($(s).hidden = s !== id));
+const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+let pollTimer = null, startedAt = 0;
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.error || 'Something went wrong. Please try again.'), { status: r.status });
+  return body;
+}
+
+async function init() {
+  const cfg = await api('/api/config').catch(() => ({}));
+  if (cfg.org) { $('org').textContent = 'Donate to ' + cfg.org; document.title = 'Donate to ' + cfg.org; }
+  if (cfg.purposes?.length) {
+    $('purpose').replaceChildren(...cfg.purposes.map((p) => Object.assign(document.createElement('option'), { value: p, textContent: p })));
+    $('purpose-wrap').hidden = false;
+  }
+  if (cfg.whatsapp) { $('wa-link').href = `https://wa.me/${cfg.whatsapp}?text=Donate`; $('wa-foot').hidden = false; }
+  const m = location.pathname.match(/^\/p\/([\w-]{22})$/);
+  m ? track(m[1]) : show('form');
+}
+
+const amount = () => Number($('custom').value || document.querySelector('[name=amt]:checked')?.value);
+const label = () => ($('go').textContent = amount() ? 'Continue with ₹' + amount().toLocaleString('en-IN') : 'Continue');
+$('custom').addEventListener('input', (e) => {
+  e.target.value = e.target.value.replace(/\D/g, '');
+  if (e.target.value) document.querySelectorAll('[name=amt]').forEach((r) => (r.checked = false));
+  label();
+});
+document.querySelectorAll('[name=amt]').forEach((r) => r.addEventListener('change', () => { $('custom').value = ''; label(); }));
+label();
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('form-err').textContent = '';
+  if (!amount()) return ($('form-err').textContent = 'Please choose an amount.');
+  if ($('name').value.trim().length < 2) { $('name').focus(); return ($('form-err').textContent = 'Please enter your name.'); }
+  if (!/^(?:\+?91|0)?[6-9]\d{9}$/.test($('phone').value.replace(/[\s-]/g, ''))) { $('phone').focus(); return ($('form-err').textContent = 'Please enter a valid 10-digit mobile number.'); }
+  if (!$('consent').checked) return ($('form-err').textContent = 'Please tick the box to continue.');
+  $('go').disabled = true;
+  try {
+    const { token } = await api('/api/donate', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ amount: amount(), name: $('name').value, pan: $('pan').value, phone: $('phone').value, email: $('email').value,
+        purpose: $('purpose-wrap').hidden ? null : $('purpose').value }),
+    });
+    history.pushState(null, '', '/p/' + token);
+    track(token);
+  } catch (err) { $('form-err').textContent = err.message; }
+  finally { $('go').disabled = false; }
+});
+
+async function track(token) {
+  let d;
+  try { d = await api(`/api/donate/${token}?qr=1`); }
+  catch (err) {
+    $('g-title').textContent = 'Donation not found';
+    $('g-text').textContent = 'Please check the link, or start a new donation.';
+    return show('gone');
+  }
+  if (render(d, token)) return;
+  $('p-amount').textContent = $('p-amount2').textContent = '₹' + d.payable;
+  $('p-why').textContent = `The ${Number(d.payable.split('.')[1])} paise is how we recognise your payment, so please don't round it.`;
+  $('p-vpa').textContent = d.vpa;
+  $('p-ref').textContent = d.ref;
+  // No upi:// buttons: UPI apps refuse payment links to a personal UPI ID but accept its QR.
+  $('p-qr').src = $('p-save').href = d.qr;
+  $('p-mob').hidden = !isMobile;
+  $('p-desk').hidden = isMobile;
+  show('pay');
+  startedAt = Date.now();
+  clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try { if (render(await api(`/api/donate/${token}`), token)) clearInterval(pollTimer); } catch { /* keep trying */ }
+    if (Date.now() - startedAt > 10 * 60e3)
+      $('p-status').textContent = "Still waiting for the bank's confirmation. Keep this page open or bookmark it; it will update.";
+  }, 3000);
+}
+
+function render(d, token) {
+  if (d.status === 'paid') {
+    $('d-amount').textContent = '₹' + d.payable;
+    $('d-receipt').textContent = d.receipt_no;
+    $('d-link').href = '/r/' + token;
+    show('done');
+    return true;
+  }
+  if (d.status === 'expired' || d.status === 'rejected') { show('gone'); return true; }
+  return false;
+}
+
+document.addEventListener('click', (e) => {
+  const id = e.target.dataset?.copy;
+  if (!id) return;
+  navigator.clipboard?.writeText($(id).textContent.replace('₹', '')).then(() => {
+    e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500);
+  });
+});
+window.addEventListener('popstate', () => location.reload());
+init();
+</script>
+</body>
+</html>

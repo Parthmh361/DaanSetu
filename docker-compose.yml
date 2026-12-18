@@ -1,0 +1,30 @@
+# Production on any Linux VPS: `docker compose up -d --build`
+# Needs .env (see .env.example) with DOMAIN and PUBLIC_URL=https://DOMAIN; DNS A-record of DOMAIN -> this server.
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DB_PATH: /data/daansetu.db
+      WA_AUTH_DIR: /data/wa_auth
+      PORT: "3000"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+volumes:
+  data: {}
+  caddy_data: {}
+  caddy_config: {}
