@@ -1,4 +1,5 @@
 // Everything about one person in one place, for the People page, the search in a question, and staff on WhatsApp.
+import { readBirthday } from './birthdays.js';
 import { all, get, run, tx, audit, istDay, MINE } from './db.js';
 import { clean, inr, normalPhone, normalEmail, expireOld, UserError } from './payments.js';
 import { agreed } from './outbox.js';
@@ -44,7 +45,7 @@ export function onePerson(id) {
 export function savePerson(id, b, by) {
   const d = theDonor(id), phone = normalPhone(b.phone), email = normalEmail(b.email);
   if ((b.phone && !phone) || (b.email && !email)) throw new UserError(b.phone && !phone ? 'Please enter a valid phone number.' : 'Please enter a valid email address.');
-  run('UPDATE donor SET name = ?, phone = ?, email = ?, city = ?, address = ?, type = ?, member = ?, anonymous = ?, jid = CASE WHEN phone IS ? THEN jid END WHERE id = ?', clean(b.name), phone, email, clean(b.city), clean(b.address, 300), b.type === 'corporate' ? 'corporate' : 'individual', ['general', 'life'].includes(b.member) ? b.member : null, b.anonymous ? 1 : 0, phone, d.id);
+  run('UPDATE donor SET name = ?, phone = ?, email = ?, city = ?, address = ?, type = ?, member = ?, birthday = ?, anonymous = ?, jid = CASE WHEN phone IS ? THEN jid END WHERE id = ?', clean(b.name), phone, email, clean(b.city), clean(b.address, 300), b.type === 'corporate' ? 'corporate' : 'individual', ['general', 'life'].includes(b.member) ? b.member : null, readBirthday(b.birthday), b.anonymous ? 1 : 0, phone, d.id);
   audit(by, 'donor.edit', `donor:${d.id}`, { before: { name: d.name, phone: d.phone, email: d.email }, after: { name: clean(b.name), phone, email } });
 }
 
@@ -55,7 +56,7 @@ export function erasePerson(id, reason, by) {
   if (get(`SELECT 1 FROM due WHERE donor_id ${MINE} AND status = 'open'`, d.id, d.id)) stopOutreach(d.id, reason, by);
   tx(() => {
     for (const { id: x } of all('SELECT id FROM donor WHERE id = ? OR merged_into = ?', d.id, d.id)) {
-      run("UPDATE donor SET name = 'Deleted on request', phone = NULL, email = NULL, city = NULL, address = NULL, pan_enc = NULL, jid = NULL, wa_user_id = NULL, member = NULL, anonymous = 1, opted_out_at = coalesce(opted_out_at, datetime('now')) WHERE id = ?", x);
+      run("UPDATE donor SET name = 'Deleted on request', phone = NULL, email = NULL, city = NULL, address = NULL, pan_enc = NULL, jid = NULL, wa_user_id = NULL, member = NULL, birthday = NULL, anonymous = 1, opted_out_at = coalesce(opted_out_at, datetime('now')) WHERE id = ?", x);
       run('UPDATE intent SET donor_name = NULL, donor_pan = NULL, dedication = NULL WHERE donor_id = ?', x);
       run('UPDATE donation SET payer_name = NULL, dedication = NULL WHERE donor_id = ?', x);
       run('UPDATE raw_import SET name = NULL, phone = NULL, email = NULL WHERE donation_id IN (SELECT id FROM donation WHERE donor_id = ?)', x);

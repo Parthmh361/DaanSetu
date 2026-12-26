@@ -49,6 +49,17 @@
 - The proposal uses what one child's month really cost in the last three months.
 - We read only sites whose rules allow it. The CSR Journal does; India CSR forbids copying; csr.gov.in blocks automatic reading, so its list is dropped in by hand once a year.
 
+**Calls for proposals** (`src/grants.js`)
+- Read every night: [NGOBOX](https://ngobox.org/grant_announcement_listing.php) (no robots file and no terms found on 26 Dec 2026, so ask them before the real start) and the [NGO portal of the Ministry of Tribal Affairs](https://ngo.tribal.gov.in/). On 26 Dec the list gave one call that fits: the Small Action Fund of the Embassy of Switzerland, until 1 Feb 2027. It was posted twice and is kept once.
+- Left out: csr.gov.in, fundsforngos.org, HCL Foundation and NSE Foundation refuse programs; wcd.gov.in wants to be asked by mail first; SBI Foundation shows nothing without a browser. SBI Foundation and the ministry are asked about every year from a short list, `data/calls.json`.
+- Kept only if it fits education, children, skills, women or health and is open to NGOs. Staff see who can apply in the words of the page, and decide.
+
+**Patterns in donations** (`src/ideas.js`)
+- Groups by first cause, first amount, way of giving, month, city and age. Compared: who gave again within a year, and who gives for which cause.
+- Said only with at least 100 people on both sides, 5 points of difference and 3.5 standard errors, because many groups are compared. No pattern is a normal answer.
+- It shows what happened, not why. The message never tells donors about their group. Consent, STOP and the 30 days count as always.
+- **Birthday:** optional, adults only, on the donor's own page. It is used for a yearly greeting and for age groups of 20 people or more, is never sent to AI, and goes when the donor's data is deleted.
+
 **Dues** (`src/dues.js`)
 - Two messages at most, then a person calls. Any payment that fits closes the due, however it came in. STOP ends everything.
 - Member fees from UPAY's [Financial Policy](https://upayngo.org/wp-content/uploads/2020/03/UPAY-Financial-policy-Rev-08_21Jan21.pdf), p. 40: ₹1,500 a year for general and ₹2,000 for life members, asked for from 1 March.
@@ -102,8 +113,8 @@
 2. **Who paid (60 s).** As `accounts`: "₹2,000 came. Who is it?" One tap. The receipt goes out, and this UPI ID is never asked about again. Open **Done without you**: 20 payments found their donor alone.
 3. **Cash (30 s).** Type *cash 500 Ramesh 98200 00000 education*. Four papers from one sentence.
 4. **Report (75 s).** As `fund`: "The report for July to September is ready." Read it first. The two lines from UPAY's real website are in it, each with its source. Open the Word file. Go back and send it with one tap.
-5. **New funds (45 s).** "Three donors work at one company. Ask them to introduce us?" Then **Make the proposal**: a Word file with the real cost per child.
-6. **Answers (30 s).** The jury asks: "Who stopped giving?", "How much came this month?", "How was last week?"
+5. **New funds (45 s).** "Three donors work at one company. Ask them to introduce us?" Then **Make the proposal**: a Word file with the real cost per child. Next question: a real call, open until 1 February 2027.
+6. **Answers (30 s).** The jury asks: "Who stopped giving?", "How much came this month?", "Who is likely to give again?" In the demo the pattern for Nagpur is built in; say so.
 7. **Close (30 s).** Test months: 113 of 300 payments needed a person in month 1, 48 in month 3, none was booked to the wrong person. Cost, and the pilot.
 
 **Say it openly:** people and money in the demo are made up; the centres, the causes and the website news are real. The test months are our own simulation.
@@ -162,7 +173,7 @@ The first rows can be shown live. The last two are estimates.
 ### Our own tests
 
 - **Test months** (`npm run test-month`, 300 made-up payments a month, 15% cash): **113 needed an answer in month 1, 52 in month 2, 48 in month 3.** Taps fell from 245 to 115. None was booked to the wrong person; 8 of 900 made a second record of a donor we knew; staff can join the two on the donor's page. The shares of the payment ways are our assumption, so this shows that the app learns, not how UPAY's months will look. The test also found three faults in our own app, which are repaired.
-- **Speed with 30,000 donors and 78,000 donations, on a laptop:** next question 0.1 s, search 0.04 s, an answer about numbers 0.1 to 0.4 s, the first look at Today 1.5 s.
+- **Speed with 30,000 donors and 78,000 donations, on a laptop:** next question 0.1 s, search 0.04 s, an answer about numbers 0.1 to 0.4 s, the first look at Today about 2 s.
 - **Donor model on public data:** 95,412 people, 4,843 gave. Tested 20 times on 30% held back. Writing only to the 60% the model picks left on average 28% more money after postage than writing to everyone (single tests: 13% to 59%), better in 20 of 20. **Say this too:** the gain came from saving $0.68 per letter. At WhatsApp prices there was no gain.
 - **“It has been used” on 4.6 million real donations:** no clear effect on first-time money donors, see above.
 - **UPAY's website, read once for real:** 37 centres, 1,734 children, 2 posts with facts.

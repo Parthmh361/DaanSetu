@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { sealPan } from './secure.js';
 
 export const DB_PATH = process.env.DB_PATH || 'daansetu.db';
-const VERSION = 4;
+const VERSION = 5;
 
 function open() {
   const d = new DatabaseSync(DB_PATH);
@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS donor (
   city TEXT,
   address TEXT,                 -- the yearly donation form asks for it
   type TEXT NOT NULL DEFAULT 'individual' CHECK (type IN ('individual','corporate')),
+  birthday TEXT,                -- only if the donor told us; YYYY-MM-DD, adults only
   member TEXT CHECK (member IN ('general','life')), -- pays a yearly fee before 31 March
   pan_enc TEXT,
   jid TEXT,
@@ -240,6 +241,18 @@ CREATE TABLE IF NOT EXISTS lead (
   status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','contacted','won','no')),
   next_on TEXT,
   donor_id INTEGER REFERENCES donor(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- Calls for proposals. 'waiting': closed, comes back before the next year's call; 'unfit': read once and not shown.
+CREATE TABLE IF NOT EXISTS grant_call (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  giver TEXT NOT NULL,
+  who TEXT,                     -- who can apply, in the words of the page
+  url TEXT NOT NULL,
+  deadline TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','applying','waiting','no','unfit')),
+  next_on TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 -- What staff heard on the phone.
@@ -471,7 +484,7 @@ CREATE VIEW IF NOT EXISTS received_donation AS
 `;
 
 const was = get('PRAGMA user_version').user_version, upgrade = was === 2;
-if (was === 2 || was === 3) {
+if (was > 1 && was < VERSION) {
   const bak = `${DB_PATH}.v${was}.bak`;
   if (!existsSync(bak)) db.exec(`VACUUM INTO '${bak.replace(/'/g, "''")}'`);
   console.log(`Upgrading the database. The old one is kept at ${bak}`);
@@ -480,6 +493,7 @@ if (was === 2 || was === 3) {
 db.exec('PRAGMA journal_mode = WAL; PRAGMA cache_size = -64000; PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
 try {
   if (upgrade) for (const t of ['bank_txn', 'intent', 'donor']) db.exec(`ALTER TABLE ${t} RENAME TO old_${t}`);
+  if (was === 3 || was === 4) db.exec('ALTER TABLE donor ADD COLUMN birthday TEXT');
   if (was === 3) db.exec(`ALTER TABLE donor ADD COLUMN address TEXT; ALTER TABLE donor ADD COLUMN member TEXT CHECK (member IN ('general','life'));
     ALTER TABLE raw_import ADD COLUMN ask TEXT; ALTER TABLE raw_import ADD COLUMN payer TEXT; ALTER TABLE raw_import ADD COLUMN likely TEXT; ALTER TABLE activity ADD COLUMN source TEXT; ALTER TABLE message RENAME TO old_message`);
   db.exec(TABLES);

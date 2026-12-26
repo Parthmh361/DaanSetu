@@ -9,6 +9,7 @@ import { web } from './website.js';
 import { whyNot } from './outbox.js';
 import { realCost } from './documents.js';
 import { opt, writeTo, addNote } from './cards.js';
+import { knownCalls, readGrants, allGrants } from './grants.js';
 
 const ORG = process.env.ORG_NAME || 'UPAY', inDays = (n) => istDay(Date.now() + n * 864e5);
 const FREE = /^(?:(?:g|google|hot|rediff|proton|zoho|fast|i?c?loud)?mail|yahoo|ymail|rocketmail|outlook|live|msn|icloud|me|mac|aol|proton|pm|rediff|zoho|gmx|yandex|sify|in|indiatimes|example|nic)\.|\.(?:edu|ac\.\w+|edu\.\w+|gov|gov\.\w+|nic\.in|mil)$/i; // private mailboxes, colleges and offices of the state are no companies
@@ -72,15 +73,24 @@ export function addCsrList(rows, by) {
 
 // Every night, and once at the start.
 export async function findLeads() {
-  tx(() => { fromPartners(); fromDonors(); });
+  tx(() => { fromPartners(); fromDonors(); knownCalls(); });
   if (Date.now() - new Date(setting('fundNewsRead') ?? 0) < 24 * 3600e3) return;
   saveSetting('fundNewsRead', new Date().toISOString());
   await readFundNews().catch((e) => console.warn('CSR news not read:', e.message));
+  await readGrants();
 }
 
 // ---------- Questions for staff ----------
 const next = (l, status, days, by, text) => { run('UPDATE lead SET status = ?, next_on = ? WHERE id = ?', status, days ? inDays(days) : null, l.id); if (clean(text)) addNote({ leadId: l.id }, text, by); audit(by, 'lead.answer', `lead:${l.id}`, { status }); };
 const AGAIN = 'I ask again in a week.', CHILDREN = 30, MONTHS = 12;
+const causeWithCost = () => setting('causes').find((c) => realCost(c)), fileFor = (company, cause) => `/api/documents/proposal?${new URLSearchParams({ company, cause, children: CHILDREN, months: MONTHS })}`;
+export const proposalFor = (giver) => { const cause = causeWithCost(); return cause ? fileFor(giver, cause) : null; };
+// An application was sent: from now on the giver is asked about like any company we wrote to.
+export function applied(giver, call, by) {
+  const why = `We applied for “${call}” on ${niceDate(istDay())}.`, known = all("SELECT * FROM lead WHERE name NOT LIKE '“%'").find((l) => key(l.name) === key(giver));
+  const id = known ? (run('UPDATE lead SET why = ? WHERE id = ?', `${known.why}\n${why}`, known.id), known.id) : Number(run("INSERT INTO lead(name, kind, why) VALUES (?, 'news', ?)", giver, why).lastInsertRowid);
+  next({ id }, 'contacted', 30, by, why);
+}
 export function leadCard(id) {
   const l = get('SELECT * FROM lead WHERE id = ?', id), said = l && get('SELECT text, at FROM note WHERE lead_id = ? ORDER BY id DESC LIMIT 1', id);
   if (!l || l.status === 'won' || l.status === 'no') return null;
@@ -92,11 +102,11 @@ export function leadCard(id) {
     opt('quiet', 'Not yet', (_x, by) => { next(l, 'contacted', 7, by); return AGAIN; }),
     opt('won', 'Yes, they will give', ({ text }, by) => { next(l, 'won', 0, by, text); return 'Wonderful! When the money comes, I ask who it is from.'; }, { need: 'text', long: true, hint: 'How much, when, and for what?' }),
     opt('no', 'They said no', ({ text }, by) => { next(l, 'no', 0, by, text); return 'Noted.'; }, { need: 'text', hint: 'Why? It helps next time' })], said ? `Last note, ${niceDate(said.at)}: ${said.text}` : l.why.replaceAll('\n', ' '));
-  const friend = l.donor_id && get('SELECT id, name FROM donor WHERE id = (SELECT coalesce(merged_into, id) FROM donor WHERE id = ?)', l.donor_id), cause = setting('causes').find((c) => realCost(c));
+  const friend = l.donor_id && get('SELECT id, name FROM donor WHERE id = (SELECT coalesce(merged_into, id) FROM donor WHERE id = ?)', l.donor_id), cause = causeWithCost();
   return card(`${l.name} could support ${ORG}. Shall we ask them?`, [
     // A person asks a person, in words staff have read. Only donors who agreed to requests, and not within 30 days of one.
     friend?.name && !whyNot(friend.id, 'appeal') && opt('friend', `Ask ${friend.name} to introduce us`, async ({ text }, by) => { await writeTo(friend.id, text, by); next(l, 'contacted', 7, by, 'Asked one of our donors there to introduce us'); return `Sent to ${friend.name}. ${AGAIN}`; }, { need: 'text', long: true, hint: `Your message to ${friend.name}`, value: `Namaste ${friend.name}, thank you for supporting ${ORG}. We would like to tell ${l.name} about our centres. Do you know who decides about CSR there, and could you introduce us?` }),
-    cause && opt('make', 'Make the proposal', (_x, by) => { next(l, 'contacted', 7, by, `Proposal made: ${cause}, ${CHILDREN} children, ${MONTHS} months`); return { say: `The proposal for ${l.name} is made: ${CHILDREN} children for a year. Please read it before you send it. I ask in a week what they said.`, file: `/api/documents/proposal?${new URLSearchParams({ company: l.name, cause, children: CHILDREN, months: MONTHS })}` }; }, { more: `Word file with your real cost per child, for ${CHILDREN} children and a year` }),
+    cause && opt('make', 'Make the proposal', (_x, by) => { next(l, 'contacted', 7, by, `Proposal made: ${cause}, ${CHILDREN} children, ${MONTHS} months`); return { say: `The proposal for ${l.name} is made: ${CHILDREN} children for a year. Please read it before you send it. I ask in a week what they said.`, file: fileFor(l.name, cause) }; }, { more: `Word file with your real cost per child, for ${CHILDREN} children and a year` }),
     opt('wrote', 'We are in contact already', ({ text }, by) => { next(l, 'contacted', 7, by, text); return `Noted. ${AGAIN}`; }, { need: 'text', long: true, hint: 'What was the last thing they said?' }),
     opt('month', 'Ask me in a month', (_x, by) => { next(l, 'new', 30, by); return 'I ask again in a month.'; }), no].filter(Boolean));
 }
@@ -106,5 +116,5 @@ export function leadCards() {
   return [...all("SELECT id FROM lead WHERE status = 'contacted' AND next_on <= ? ORDER BY next_on LIMIT 10", today), ...(done < 2 ? all("SELECT id FROM lead WHERE status = 'new' AND (next_on IS NULL OR next_on <= ?) ORDER BY points DESC, id LIMIT 1", today) : [])].map((l) => leadCard(l.id));
 }
 // The whole list, for the People page.
-export const allLeads = () => all("SELECT id, name, why, status, next_on, source_url FROM lead ORDER BY status = 'contacted' DESC, status = 'new' DESC, points DESC, id LIMIT 200")
-  .map((l) => ({ ...l, card: leadCard(l.id), notes: all('SELECT text, by, at FROM note WHERE lead_id = ? ORDER BY id DESC LIMIT 20', l.id) }));
+export const allLeads = () => [...allGrants(), ...all("SELECT id, name, why, status, next_on, source_url FROM lead ORDER BY status = 'contacted' DESC, status = 'new' DESC, points DESC, id LIMIT 200")
+  .map((l) => ({ ...l, card: leadCard(l.id), notes: all('SELECT text, by, at FROM note WHERE lead_id = ? ORDER BY id DESC LIMIT 20', l.id) }))];

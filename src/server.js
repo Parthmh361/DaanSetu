@@ -12,6 +12,7 @@ import { scoreDonors } from './growth.js';
 import { allocate } from './ledger.js';
 import { readWebsite } from './website.js';
 import { findLeads } from './leads.js';
+import { birthdaysAlone } from './birthdays.js';
 import { runDues } from './dues.js';
 import { morning } from './staff.js';
 import { alerts, registerSmsWebhook, phoneSilentMinutes } from './alerts.js';
@@ -43,6 +44,7 @@ every(3600, 'Website', async () => {
 });
 every(3600, 'New funds', findLeads);
 every(3600, 'Dues', () => runDues());
+every(3600, 'Birthdays', birthdaysAlone);
 every(600, 'Morning message', () => morning());
 every(3600, 'Quarterly report', () => prepareQuarter()); // writes again only when new facts came in
 every(6 * 3600, 'Backup', () => { const f = backupNow(); if (f) console.log('Backup:', f); });

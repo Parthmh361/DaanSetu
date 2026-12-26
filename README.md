@@ -4,9 +4,10 @@ DaanSetu does the paperwork of an NGO's donation team. It reads the money and me
 
 1. **Who paid, and receipts.** It reads the bank statement, bank SMS, Razorpay, payment screenshots and one sentence about cash. It asks "Who is it?" once for each payer and remembers the UPI ID.
 2. **Reports by themselves.** It reads the NGO's website, the centres' WhatsApp groups, a photo of the monthly paper report and the expense sheet. After each quarter it writes one report for each centre and one for all of them, also as Word and PowerPoint. Staff approve once.
-3. **New funds.** It lists companies to ask, each with a reason: donors who work there, past partners, CSR news, the government's CSR list. It makes the proposal with the real cost per child and asks a week later what they said.
+3. **New funds.** It lists companies to ask, each with a reason: donors who work there, past partners, CSR news, the government's CSR list. Every night it also looks for open calls for proposals, says who can apply and when they close, reminds staff before the last day and again before the next year's call. It makes the proposal with the real cost per child and asks a week later what they said.
 4. **Dues.** Member fees, monthly donations and promises: two WhatsApp messages with a payment link, then a call card for staff.
 5. **Answers.** "December me kitna aaya?" gives a number and a table. On Monday the founder gets five lines.
+6. **What to do next.** It counts which groups of donors give again, or give for a cause, clearly more often than others, shows the numbers and asks "Invite them?". Donors may add their birthday: it brings a yearly greeting and an answer by age group.
 
 It is one Node.js program with one database file. It works without any keys; each key you add switches on one more service.
 
@@ -131,7 +132,8 @@ Each NGO gets its own copy with its own database file.
 | `src/staff.js` | The same for staff on WhatsApp, the message at nine and the Monday summary |
 | `src/imports.js`, `src/sheet.js`, `src/zip.js`, `src/screenshot.js` | Whose payment is it? Reading CSV, Excel and payment screenshots |
 | `src/payments.js`, `src/razorpay.js`, `src/alerts.js` | Payment requests and receipts; Razorpay; bank SMS |
-| `src/dues.js`, `src/leads.js` | Member fees, monthly donations and promises; companies to ask |
+| `src/dues.js`, `src/leads.js`, `src/grants.js` | Member fees, monthly donations and promises; companies to ask; calls for proposals |
+| `src/ideas.js`, `src/birthdays.js` | Patterns in the NGO's own donations; birthday wishes |
 | `src/website.js`, `src/groups.js`, `src/activities.js` | Facts from the website, the WhatsApp groups and the centres' own updates and photos |
 | `src/reports.js`, `src/documents.js`, `src/docx.js`, `src/pptx.js`, `src/pdf.js` | Report texts, checks, approval, sending; the Word, PowerPoint and PDF files |
 | `src/ledger.js`, `src/notice.js`, `src/pages.js` | Which donation paid for which expense; the message "has been used"; the page of one donation and `/funds` |
@@ -162,6 +164,8 @@ Each NGO gets its own copy with its own database file.
 - **WhatsApp groups:** group messages arrive only while the linked number is connected. Older ones come in with WhatsApp's own export (group, **Export chat**, without media).
 - **Handwriting** on a paper report is easy to misread, so a person confirms the sentence before it counts.
 - **CSR news** gives few leads: one public feed that allows automatic reading. The government's list must be downloaded by hand.
+- **Calls for proposals** come from two places: NGOBOX, which has no published rules about automatic reading, and the NGO portal of the Ministry of Tribal Affairs. Calls that open every year, such as SBI Foundation's, are listed in `data/calls.json`. If a page changes its layout, the app finds nothing there until `src/grants.js` is adapted.
+- **Patterns** say what happened, not why, and need at least 100 people in a group. In the demo one pattern (Nagpur) is built in and labelled in `scripts/last-days.js`.
 - **No voice notes:** the chat asks for typed text. Replies are in English; Hindi and Hinglish are understood.
 - **Monthly giving:** a reminder with a payment link every month, not an automatic debit.
 - **Tax forms:** the receipt is not the tax certificate, and nothing is filed automatically. Accounts downloads the year-end list with PANs and fills the yearly statement from it. The donor adds PAN and address on the page of the donation.

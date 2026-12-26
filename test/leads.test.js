@@ -28,6 +28,7 @@ const why = (name) => get('SELECT why FROM lead WHERE name = ?', name)?.why.spli
 
 test('two donors with the same work address make a lead; private mailboxes, colleges and our own address do not', async () => {
   web.read = async () => [];
+  web.page = async () => '';
   donor('Asha Rao', 'asha@persistent.com', 3000, true); donor('Ravi Shah', 'ravi@persistent.com', 500); donor('Only One', 'one@tcs.com', 9000);
   for (const at of ['gmail.com', 'yahoo.co.in', 'iitb.ac.in', 'upayngo.org', 'rediffmail.com']) { donor('A B', `a@${at}`, 100); donor('C D', `c@${at}`, 100); }
   await findLeads();

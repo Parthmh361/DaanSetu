@@ -53,6 +53,9 @@ To tell donors something special, write to the app's number: *aaj 42 bachche aay
 - Two-step sign-in: click your name in the menu and choose **Set it up**. Please do this for every office account.
 - On Monday you get last week in five lines on WhatsApp.
 - Once a year, download the CSR company list from csr.gov.in and drop it on the page Today.
+- "This call closes in 37 days. Shall I prepare the proposal?" The app found an open call for proposals. Read the conditions on their page first. It asks again before the last day, and next year before the same call opens. All calls are under **People**, "New funds".
+- "Donors from Nagpur give again more often than others. Invite them?" The numbers below the question come from your own records. The message goes only to donors who agreed to requests, and never says that they are in a group. Ask "Who is likely to give again?" to see all patterns.
+- "2 donors have a birthday today. Send our wishes?" You can let the app do this by itself. Write a birthday down only if the donor told you.
 - A donor asks for a copy of their data, or to be deleted? Open their page and choose **More**.
 
 ## What the app never does

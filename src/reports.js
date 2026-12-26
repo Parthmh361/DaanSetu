@@ -1,4 +1,5 @@
 // Impact reports and appeals: the app writes one checked draft per centre and quarter, staff approve them once, then code makes them personal.
+import { ideas, findIdeas, ideaPurpose, ideaPeople, ideaText, segmentOf } from './ideas.js';
 import { all, get, run, tx, audit, istDay, donationsOf, rootOf, DEMO } from './db.js';
 import { numbers, checkSentence, possibleNames, niceDate } from './text.js';
 import { writeStory, writeAppeal } from './ai.js';
@@ -156,16 +157,18 @@ export const PURPOSE = {
   winback: { name: 'Welcome back', situation: 'they gave in the past but not in the last year', text: 'You supported {cause} with us in the past, and we have not forgotten it. If you would like to give again, you are very welcome.' },
   autopay: { name: 'Monthly giving', situation: 'they gave more than once this year; invite them to give a small amount every month, with a reminder here on the day, by replying "monthly"', text: 'You have given for {cause} more than once this year. If it suits you, you can also give a small amount every month, and we remind you here on the day. Reply *monthly* if you like that.' },
 };
+const purposeOf = (segment) => PURPOSE[segment] ?? (segment?.startsWith('[') ? ideaPurpose(segment) : undefined);
+export const purposeName = (segment) => purposeOf(segment).name;
 // One text for everybody in a group; code puts each donor's own cause in the place of {cause}.
-export async function draftAppeal(purpose, by) {
-  const p = PURPOSE[purpose];
+export async function draftAppeal(purpose, by, idea) {
+  const p = purposeOf(purpose);
   if (!p) throw new UserError('Choose who to write to.');
   const open = get("SELECT id FROM report WHERE kind = 'appeal' AND segment = ? AND status = 'draft'", purpose)?.id;
   if (open) return open;
   const last = get("SELECT sentences FROM report WHERE kind = 'story' AND status = 'approved' ORDER BY id DESC LIMIT 1");
-  const written = await writeAppeal({ situation: p.situation, story: last ? JSON.parse(last.sentences).slice(0, 2).map((s) => s.text).join(' ') : null });
+  const written = p.situation && await writeAppeal({ situation: p.situation, story: last ? JSON.parse(last.sentences).slice(0, 2).map((s) => s.text).join(' ') : null });
   const ok = written?.split('{cause}').length === 2 && !checkSentence(written, new Set(), childNames(null, true), true).length && written.split(/\s+/).length <= 80;
-  const id = Number(run("INSERT INTO report(kind, segment, sentences, facts, written_by) VALUES ('appeal',?,?, '{\"records\":[]}', ?)", purpose, JSON.stringify([{ text: ok ? written : p.text, sources: [] }]), ok ? 'AI' : 'template').lastInsertRowid);
+  const id = Number(run("INSERT INTO report(kind, segment, sentences, facts, written_by) VALUES ('appeal',?,?,?,?)", purpose, JSON.stringify([{ text: ok ? written : p.text, sources: [] }]), JSON.stringify({ records: [], ...(idea && ideaText(idea)) }), ok ? 'AI' : 'template').lastInsertRowid);
   audit(by, 'appeal.draft', `report:${id}`, { purpose });
   return id;
 }
@@ -175,6 +178,13 @@ export async function prepareAppeals() {
   for (const purpose of Object.keys(PURPOSE)) {
     if (!get("SELECT 1 FROM report WHERE kind = 'appeal' AND segment = ? AND created_at > datetime('now', '-30 days')", purpose) && audience({ kind: 'appeal', segment: purpose }).length > 4) await draftAppeal(purpose, 'DaanSetu');
   }
+  // One idea from our own records at a time; the same one not again for three months.
+  findIdeas();
+  if (get("SELECT 1 FROM report WHERE kind = 'appeal' AND segment LIKE '[%' AND (status = 'draft' OR created_at > datetime('now', '-30 days'))")) return;
+  for (const idea of ideas().found) {
+    const segment = segmentOf(idea);
+    if (!get("SELECT 1 FROM report WHERE segment = ? AND created_at > datetime('now', '-90 days')", segment) && audience({ kind: 'appeal', segment }).length > 4) return draftAppeal(segment, 'DaanSetu', idea);
+  }
 }
 
 export function getReport(id) {
@@ -183,7 +193,7 @@ export function getReport(id) {
   const sentences = JSON.parse(r.sentences), facts = JSON.parse(r.facts), appeal = r.kind === 'appeal';
   if (r.kind === 'used') throw new UserError('That report was not found.');
   return {
-    ...r, sentences, facts, title: appeal ? PURPOSE[r.segment].name : `${r.centre ?? 'All centres'}, ${cycleName(r.cycle)}`,
+    ...r, sentences, facts, title: appeal ? purposeName(r.segment) : `${r.centre ?? 'All centres'}, ${cycleName(r.cycle)}`,
     problems: appeal ? sentences.map((s) => checkSentence(s.text, new Set(), childNames(null, true), true)) : problemsIn(sentences, facts, r.centre_id),
     names: strange(sentences.map((s) => s.text).join(' ')),
     messages: Object.fromEntries(all('SELECT status, count(*) AS n FROM message WHERE report_id = ? GROUP BY status', r.id).map((m) => [m.status, m.n])),
@@ -201,6 +211,7 @@ export function editReport(id, sentences, by) {
 
 // Who gets it: agreed, gave in the last year, and has no report for this quarter yet. Who gave for one centre reads about that centre, everybody else about all of them.
 export function audience(r) {
+  if (r.kind === 'appeal' && r.segment.startsWith('[')) return ideaPeople(r.segment).filter((id) => !whyNot(id, 'appeal'));
   if (r.kind === 'appeal') {
     return all("SELECT s.donor_id FROM score s WHERE s.action = ? AND EXISTS (SELECT 1 FROM consent WHERE donor_id = s.donor_id AND purpose = 'appeals' AND withdrawn_at IS NULL)", r.segment).map((x) => x.donor_id).filter((id) => !whyNot(id, 'appeal'));
   }
@@ -213,7 +224,7 @@ export function audience(r) {
 
 const appealText = (r, donorId) => r.sentences.map((s) => s.text).join(' ').replaceAll('{cause}', lastCause(donorId));
 const lastCause = (donorId) => { const c = donationsOf(donorId).at(-1)?.cause; return c && !NEEDED_MOST.test(c) ? c : 'our centres'; };
-const donateLink = () => (process.env.PUBLIC_URL?.startsWith('https://') ? process.env.PUBLIC_URL : wa.number ? `https://wa.me/${wa.number}?text=Donate` : null);
+export const donateLink = () => (process.env.PUBLIC_URL?.startsWith('https://') ? process.env.PUBLIC_URL : wa.number ? `https://wa.me/${wa.number}?text=Donate` : null);
 // The donor's own lines are written here by code, never by AI: name, amount, date, cause and centre.
 export function personal(r, donorId) {
   const d = get('SELECT * FROM donor WHERE id = ?', donorId), hello = `Namaste${d.name && !(d.anonymous && d.name === 'Anonymous') ? ` ${d.name}` : ''},`;

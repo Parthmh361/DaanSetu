@@ -13,6 +13,8 @@ import { saveWish, wishReader, start, donationToken } from './ledger.js';
 import { months, monthName, dayName, usedAudience, usedMessage, tellUsed } from './notice.js';
 import { MONTH, getReport, personal, audience, decideReport, lastCycle, cycleName, quarterParts, sendable, sendQuarter } from './reports.js';
 import { leadCards, leadCard } from './leads.js';
+import { grantCards, grantCard } from './grants.js';
+import { birthdayCards } from './birthdays.js';
 import { dueCards, callCards } from './dues.js';
 
 export const soon = (job) => Promise.resolve(job).catch((e) => console.error('Message not sent:', e)); // the answer on the screen does not wait for WhatsApp
@@ -148,9 +150,9 @@ const quarters = () => {
 const GROUP = { ask: 'usually give again by now', winback: 'gave before, but not in the last year', autopay: 'gave more than once this year' };
 const appeals = () => all("SELECT id, segment FROM report WHERE kind = 'appeal' AND status = 'draft' ORDER BY id DESC LIMIT 6").map(({ id, segment }) => {
   const r = getReport(id), to = audience(r);
-  return to.length > 0 && !r.problems.flat().length && { id: `ask:${id}`, text: `${plural(to.length, 'donor')} ${GROUP[segment]}. Send them this message?`, sample: personal(r, to[0]).body, options: [
+  return to.length > 0 && !r.problems.flat().length && { id: `ask:${id}`, text: r.facts.say ? `${r.facts.say} ${plural(to.length, 'donor')} ${segment.startsWith('["again') ? 'gave only once so far' : 'did not give for it yet'}. Invite them?` : `${plural(to.length, 'donor')} ${GROUP[segment]}. Send them this message?`, more: r.facts.proof, sample: personal(r, to[0]).body, options: [
     opt('send', 'Send', (_x, by) => `On its way to ${plural(decideReport(id, { approve: true, namesChecked: true }, by).queued, 'donor')}, a few at a time.`), opt('change', 'Change the words', () => ({ go: `report/${id}` }), { stay: true }),
-    opt('no', 'Not now', (_x, by) => { decideReport(id, { approve: false, note: 'Not now' }, by); return 'Not sent. I ask again next month.'; })] };
+    opt('no', 'Not now', (_x, by) => { decideReport(id, { approve: false, note: 'Not now' }, by); return r.facts.say ? 'Not sent.' : 'Not sent. I ask again next month.'; })] };
 }).filter(Boolean);
 const usedMonths = () => months().filter((m) => !m.approved || m.changed).slice(0, 3).map(({ month, paise, centres }) => {
   const { tell } = usedAudience(month);
@@ -198,7 +200,7 @@ const photos = () => all("SELECT m.id, a.date, a.type, a.summary, c.name AS cent
 let counted = new Map();
 const slowly = (name, from) => () => { const known = counted.get(name); if (known && Date.now() - known.at < 300e3) return known.list; const list = from(); counted.set(name, { at: Date.now(), list }); return list; };
 const SOURCES = [
-  ['donors', (s) => tasks(s, true)], ['money', payments], ['money', unread], ['money', heldCash], ['donors', (s) => tasks(s, false)], ['donors', dueCards], ['updates', updates], ['updates', papers], ['approve', papers], ['approve', slowly('quarters', quarters)], ['approve', slowly('months', usedMonths)], ['approve', slowly('appeals', appeals)], ['approve', leadCards],
+  ['donors', (s) => tasks(s, true)], ['money', payments], ['money', unread], ['money', heldCash], ['donors', (s) => tasks(s, false)], ['donors', dueCards], ['updates', updates], ['updates', papers], ['approve', papers], ['approve', slowly('quarters', quarters)], ['approve', slowly('months', usedMonths)], ['approve', slowly('appeals', appeals)], ['approve', birthdayCards], ['approve', grantCards], ['approve', leadCards],
   ['child', concerns], ['child', photos], ['money', wishes], ['approve', withoutPan], ['donors', callCards], ['donors', twins],
 ];
 let kept = new Map(); // the page asks every few seconds; nothing here changes that fast by itself
@@ -211,7 +213,7 @@ export function cards(staff) {
   return list;
 }
 export async function answer(id, choice, b, staff) {
-  const card = cards(staff).find((c) => c.id === id) ?? (id.startsWith('lead:') && can(staff, 'approve') && leadCard(Number(id.slice(5)))); // companies can also be answered from their list
+  const card = cards(staff).find((c) => c.id === id) ?? (can(staff, 'approve') && { lead: leadCard, grant: grantCard }[id.split(':')[0]]?.(Number(id.split(':')[1]))); // companies and calls can also be answered from their list
   if (!card) throw new UserError('Somebody has answered this already.');
   try {
     if (choice === 'later') { putOff(id, 1); return { say: 'I ask again tomorrow.' }; }

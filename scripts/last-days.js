@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { all, get, run, istDay, saveSetting } from '../src/db.js';
 import { findLeads } from '../src/leads.js';
+import { addGrant } from '../src/grants.js';
 import { promise, runDues } from '../src/dues.js';
 import { recordCredit, recordPayment, recordCash, resolveImport } from '../src/imports.js';
 import { incoming } from '../src/whatsapp.js';
@@ -75,6 +76,13 @@ export async function lastDays() {
   await groupChats();
   // Three donors who work for the same made-up company
   for (let i = 45; i < 48; i++) { const d = giver(i); run('UPDATE donor SET email = ? WHERE id = ?', `${d.name.toLowerCase().replace(/\W+/g, '.')}@northwind-software.demo`, d.id); }
+  // Two of three donors told us their birthday. The ages are spread evenly on purpose: the demo must not show a pattern that somebody built in.
+  for (const { id } of all("SELECT id FROM donor WHERE type = 'individual' AND anonymous = 0 AND id % 3 > 0")) run('UPDATE donor SET birthday = ? WHERE id = ?', `${1942 + (id * 37) % 62}-${String(1 + (id * 7) % 12).padStart(2, '0')}-${String(1 + (id * 11) % 28).padStart(2, '0')}`, id);
+  // One pattern is built in, so that the question about it can be shown: many who gave again live in Nagpur.
+  run("UPDATE donor SET city = 'Nagpur' WHERE id % 5 = 0 AND id IN (SELECT donor_id FROM donation WHERE status = 'received' GROUP BY donor_id HAVING count(*) > 1)");
+  for (const n of [70, 71]) run('UPDATE donor SET birthday = ? WHERE id = ?', `${1980 + n % 10}${istDay().slice(4)}`, giver(n).id);
+  // A real call, as read on 26 December 2026.
+  addGrant({ name: 'Switzerland Embassy Small Action Fund 2027 for Civil Society Organizations in India and Bhutan', giver: 'Embassy of Switzerland in India and Bhutan', deadline: '2027-02-01', url: 'https://ngobox.org/grant_announcement_listing.php', who: 'The Embassy of Switzerland to India and Bhutan is hereby calling for Indian or Bhutanese Civil Society Organizations (CSO) to submit project proposals for funding via the Swiss Embassy Small Action Fund. The same organization cannot be supported two years consecutively.' });
   saveSetting('fundNewsRead', new Date().toISOString()); // the demo needs no internet
   await findLeads();
   await prepareAppeals();

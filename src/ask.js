@@ -1,4 +1,5 @@
 // Answers to questions such as "December me kitna aaya?". Rules read the question. Every number comes from the database, never from AI.
+import { ideas, ideaText, byAge } from './ideas.js';
 import { all, get, setting, istDay } from './db.js';
 import { inr } from './payments.js';
 import { readCause, readDate, niceDate } from './text.js';
@@ -35,6 +36,7 @@ function readWhen(text) {
 }
 
 const WHAT = [
+  ['age', /\b(?:age(?: groups?)?|umar|umr|birthdays?|how old)\b/i], ['likely', /\b(?:likely|suggest\w*|patterns?|ideas?|advice|whom? (?:should|can|do) (?:we|i) ask|whom to ask)\b/i],
   ['week', /\b(?:how was|summary|kaisa raha)\b/i],
   ['stopped', /\b(?:stop\w*|lapsed|lost|not (?:given|donated|giving)|chhod\w*|band)\b/i], ['back', /\b(?:again|came back|come back|repeat\w*|return\w*|retention|dobara|wapas)\b/i], ['often', /\b(?:how often|frequen\w*|kitni baar|how many times)\b/i],
   ['new', /\b(?:new|first[- ]time|naye|naya)\b/i], ['top', /\b(?:top|biggest|highest|largest|most|sabse \w+)\b/i], ['dues', /\b(?:dues?|overdue|membership|fees?|baa?ki)\b/i], ['held', /\b(?:who has|has (?:the )?cash|cash (?:in hand|waiting|pending|with)|still with|not in the bank|volunteers?)\b/i],
@@ -113,6 +115,17 @@ const ANSWER = {
     const rows = all("SELECT coalesce(deposited_by, 'Nobody noted') AS who, count(*) AS n, sum(amount_paise) AS paise, min(date(received_at, '+330 minutes')) AS since FROM donation WHERE status = 'pending' GROUP BY 1 ORDER BY paise DESC");
     return { say: rows.length ? `${inr(sum(rows))} in cash and cheques is not in the bank yet.` : 'All cash is in the bank.', table: rows.length ? { heads: ['Who has it', 'Donations', 'Since', 'Amount'], rows: rows.map((r) => [r.who, num(r.n), niceDate(r.since), inr(r.paise)]) } : null };
   },
+  age() {
+    const { known, rows } = byAge();
+    if (!rows.length) return { say: `${known ? `Only ${some(known, 'donor')} told us their birthday` : 'No donor has told us their birthday yet'}. I need at least 20 in an age group before I say anything about it. Donors can add it on their donation page, if they like.` };
+    const clear = ideas().found.filter((i) => i.by === 'age').map((i) => ideaText(i).say);
+    return { say: `${some(known, 'donor')} told us their birthday. ${clear.length ? clear.join(' ') : 'The age groups do not differ enough to be sure of a pattern.'}`, table: { heads: ['Age', 'Donors', 'Most give for', 'Gave again'], rows } };
+  },
+  likely() {
+    const { found, people: n } = ideas();
+    return found.length ? { say: `What our records show, from ${some(n, 'person', 'people')} who had a year to give again:`, table: { heads: ['Pattern', 'In this group', 'All others', 'People'], rows: found.map((i) => [ideaText(i).say, `${Math.round(i.share * 100)}%`, `${Math.round(i.otherShare * 100)}%`, num(i.n)]) } }
+      : { say: 'I see no clear pattern yet. A group needs at least 100 people and a difference larger than chance.' };
+  },
   week() { const [say, ...rest] = week(); return { say: [say, ...rest].join('\n') }; },
   nameless() { const r = get("SELECT count(*) AS n, coalesce(sum(amount_paise), 0) AS paise FROM raw_import WHERE status IN ('review','unidentified')"); return { say: r.n ? `${some(r.n, 'payment')} of ${inr(r.paise)} in all still ${r.n === 1 ? 'needs' : 'need'} a name.` : 'Every payment has a name.' }; },
 };
@@ -131,10 +144,10 @@ export function week(now = Date.now()) {
   ];
 }
 const YEAR = () => ({ from: ago(364), to: istDay(), name: 'in the last 12 months' }), MONTH = () => ({ from: `${istDay().slice(0, 7)}-01`, to: istDay(), name: 'this month' });
-export const EXAMPLES = ['How much came this month?', 'This year by campaign', 'How often do people give?', 'Who stopped giving?', 'Who has the cash?', 'How was last week?'];
+export const EXAMPLES = ['How much came this month?', 'This year by campaign', 'How often do people give?', 'Who stopped giving?', 'Who has the cash?', 'How was last week?', 'Who is likely to give again?', 'Which age group gives for what?'];
 
 // What AI may choose from when the rules do not understand a question. It picks the kind and the days; the numbers still come from here.
-export const KINDS = { total: 'how much money came in', by: 'money split by cause', often: 'how often people give', back: 'who gave again or came back', stopped: 'who stopped giving', new: 'who gave for the first time', top: 'who gave the most', dues: 'payments that are due', held: 'cash that is not in the bank yet', spent: 'what money was spent on', nameless: 'payments without a known donor', week: 'summary of last week' };
+export const KINDS = { age: 'age groups and what they give for', likely: 'which groups of donors are likely to give again, whom to ask', total: 'how much money came in', by: 'money split by cause', often: 'how often people give', back: 'who gave again or came back', stopped: 'who stopped giving', new: 'who gave for the first time', top: 'who gave the most', dues: 'payments that are due', held: 'cash that is not in the bank yet', spent: 'what money was spent on', nameless: 'payments without a known donor', week: 'summary of last week' };
 export function ask(text, picked) {
   const q = picked ? { what: picked.what, cause: picked.cause, time: picked.from && { from: picked.from, to: picked.to, name: `from ${niceDate(picked.from)} to ${niceDate(picked.to)}` }, rest: '' } : readQuestion(text), found = q.rest.length > 2 ? searchPeople({ q: q.rest, limit: 9 }) : [];
   if (found.length) return { say: found.length === 1 ? `${found[0].name ?? 'This person'}: ${found[0].total ? `${inr(found[0].total)} so far, last on ${niceDate(found[0].last_donation)}.` : 'no donation yet.'}` : `${found.length > 8 ? 'More than 8' : found.length} people fit “${q.rest}”:`, people: found.slice(0, 8).map((d) => ({ id: d.id, name: d.name ?? 'Donor without a name', more: [d.city, d.total && `${inr(d.total)} so far`, d.last_donation && `last on ${niceDate(d.last_donation)}`].filter(Boolean).join(', ') })), more: found.length > 8 ? { text: 'See all of them', go: `people?q=${encodeURIComponent(q.rest)}` } : undefined };

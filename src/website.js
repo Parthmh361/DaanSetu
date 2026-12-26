@@ -12,7 +12,7 @@ const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', nda
 const decode = (s) => s.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (m, d, x, name) => (name ? NAMED[name.toLowerCase()] ?? m : String.fromCodePoint(Math.min(Number(d ?? parseInt(x, 16)), 0x10ffff))));
 const bare = (html) => String(html).replace(/<(style|script|noscript|figcaption)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ');
 const tidy = (s) => decode(s).replace(/[\s\u00a0\u2009\u200b]+/g, ' ').trim();
-const lines = (html) => bare(html).split(/<\/?(?:p|li|ul|ol|h[1-6]|div|br|td|tr|table|blockquote|figure|section|hr)\b[^>]*>/i).map((s) => tidy(s.replace(/<[^>]+>/g, ''))).filter(Boolean);
+export const lines = (html) => bare(html).split(/<\/?(?:p|li|ul|ol|h[1-6]|div|br|td|tr|table|blockquote|figure|section|hr)\b[^>]*>/i).map((s) => tidy(s.replace(/<[^>]+>/g, ''))).filter(Boolean);
 
 // ---------- Posts ----------
 const DID = /\b(?:start|open|launch|complet|distribut|organi[sz]|conduct|celebrat|receiv|train|enrol|join|inaugurat|built|taught|provid|host|held|reach|establish|support|onboard|represent|clear|pass|secur|appear|appl)(?:t?ed|led|t|ing)?\b/i;
@@ -64,11 +64,11 @@ export function feed(site, kind) {
   const base = u.hostname.endsWith('.wordpress.com') ? `https://public-api.wordpress.com/wp/v2/sites/${u.hostname}` : `${u.origin}/wp-json/wp/v2`;
   return `${base}/${kind}?per_page=100&_fields=id,date,link,title,content${kind === 'posts' ? `&after=${istDay(Date.now() - LOOK_BACK * 864e5)}T00:00:00` : ''}`;
 }
+const fetched = (url) => fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; site-reader/1.0)' } }).then((r) => { if (!r.ok) throw new Error(`answered ${r.status}`); return r; });
 export const web = { // tests replace this
+  async page(url) { const text = await (await fetched(url)).text(); if (text.length > 3e6) throw new Error('is too long'); return text; },
   async read(url) {
-    const r = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; site-reader/1.0)' } });
-    if (!r.ok) throw new Error(`answered ${r.status}`);
-    const items = await r.json();
+    const items = await (await fetched(url)).json();
     if (!Array.isArray(items)) throw new Error('did not answer with a list');
     return items.filter((x) => /^https:\/\//.test(x.link) && x.content?.rendered).map((x) => ({ link: x.link, date: String(x.date).slice(0, 10), title: x.title?.rendered ?? '', content: x.content.rendered }));
   },

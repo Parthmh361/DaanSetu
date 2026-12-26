@@ -41,7 +41,7 @@ export function resumeOutreach(donorId, proof, by = 'donor') {
   audit(by, 'donor.start', `donor:${donorId}`, { proof });
 }
 
-const CONTACT = ['name', 'phone', 'email', 'city', 'pan_enc', 'jid', 'wa_user_id', 'last_inbound_at'];
+const CONTACT = ['name', 'phone', 'email', 'city', 'pan_enc', 'birthday', 'jid', 'wa_user_id', 'last_inbound_at'];
 // The merged record stays and only points at the other one. What the other one gains is written in the log, so the merge can be undone.
 export function mergeDonors(fromId, toId, by) {
   return tx(() => {

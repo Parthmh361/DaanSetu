@@ -5,9 +5,9 @@ import { about, question } from './question.js';
 const row = (d) => h('li', h('a', { href: `#person/${d.id}` }, h('span', h('b', d.name ?? 'No name'), h('small', [d.city, phone(d.phone) || d.email || 'no phone or email'].filter(Boolean).join(', '))),
   d.total ? h('span.num', inr(d.total), h('small', `last on ${day(d.last_donation)}`)) : h('small', 'no donation yet')));
 // A company we could ask: why, what was said, and the same question as on the Today page.
-const STEP = { new: ['Not asked yet', ''], contacted: ['Asked', 'warn'], won: ['Will give', 'ok'], no: ['Not for us', ''] };
+const STEP = { new: ['Not asked yet', ''], contacted: ['Asked', 'warn'], won: ['Will give', 'ok'], no: ['Not for us', ''], open: ['Open', 'warn'], applying: ['We apply', 'warn'], waiting: ['Next year', ''] };
 const lead = (l) => h('li', h('details', h('summary', h('span', h('b', l.name), h('small', l.why.split('\n')[0])), badge(...STEP[l.status])),
-  l.card ? question({ ...l.card, more: l.why }, { step: l.next_on ? `Next look on ${day(l.next_on)}` : 'No date yet', done: async (out) => { if (out.say) say(out.say); await app.refresh(); } }) : h('p.wrap', l.why),
+  l.card ? question({ ...l.card, more: l.card.id.startsWith('lead:') ? l.why : l.card.more }, { step: l.next_on ? `Next look on ${day(l.next_on)}` : 'Not asked yet', done: async (out) => { if (out.say) say(out.say); await app.refresh(); } }) : h('p.wrap', l.why),
   l.notes.length > 0 && h('ul.plain', l.notes.map((n) => h('li', `${day(n.at)}, ${n.by}: ${n.text}`)))));
 const fetchList = async (p) => { if (p.find !== 'leads') return api(`/api/donors?${new URLSearchParams(p)}`); const q = (p.q ?? '').toLowerCase(); return (await api('/api/leads')).filter((l) => l.name.toLowerCase().includes(q)); };
 const addPerson = (typed = '') => {
@@ -23,7 +23,7 @@ export const people = {
     const search = h('input', { type: 'search', value: params.q ?? '', placeholder: 'Name, phone, email or receipt number', 'aria-label': 'Search people' }), pick = h('select', { 'aria-label': 'Which people' }, h('option', { value: '' }, 'Everybody'), app.me.lists.map(([key, name]) => h('option', { value: key, selected: key === params.find }, name))), out = h('div.part', { 'aria-live': 'polite' });
     const now = () => Object.fromEntries(Object.entries({ q: search.value.trim(), find: pick.value }).filter(([, v]) => v));
     const show = (list, p) => {
-      if (p.find === 'leads') return out.replaceChildren(note('The app finds these by itself: from the work addresses of your donors, past partners, CSR news and the government’s CSR list. It never writes to a company.'), list.length ? h('ul.rows', list.map(lead)) : h('p.empty', 'No company yet.'));
+      if (p.find === 'leads') return out.replaceChildren(note('The app finds these by itself: from the work addresses of your donors, past partners, CSR news, the government’s CSR list and calls for proposals. It never writes to a company.'), list.length ? h('ul.rows', list.map(lead)) : h('p.empty', 'Nothing found yet.'));
       const box = h('ul.rows.people', list.map(row));
       out.replaceChildren(...(list.length ? [box, pager(list, 50, (offset) => api(`/api/donors?${new URLSearchParams({ ...p, offset })}`), (more) => box.append(...more.map(row)))].filter(Boolean) : [h('p.empty', p.q ? `Nobody found for “${p.q}”.` : 'Nobody on this list.')]), h('p', btn(p.q && !list.length ? `Add “${p.q}”` : 'Add a person', () => addPerson(list.length ? '' : p.q))));
     };
@@ -44,7 +44,7 @@ const write = (d) => act({ title: `Write to ${d.name ?? 'this donor'}`, ok: 'Sen
 const noted = (d) => act({ title: 'What did they say?', fields: [{ name: 'text', label: 'Note', type: 'textarea', required: true, maxLength: 1000 }], run: (v) => api(`/api/donors/${d.id}/note`, v) }, 'Noted.');
 const edit = (d) => act({
   title: 'Contact details', fields: [{ name: 'name', label: 'Name', value: d.name, maxLength: 100 }, { name: 'phone', label: 'WhatsApp number', value: d.phone, type: 'tel' }, { name: 'email', label: 'Email', value: d.email, type: 'email' }, { name: 'city', label: 'City', value: d.city }, { name: 'address', label: 'Address, for the tax certificate', type: 'textarea', rows: 2, value: d.address, maxLength: 300 },
-    { name: 'type', label: 'This is', type: 'select', value: d.type, options: [['individual', 'A person'], ['corporate', 'A company']] }, { name: 'member', label: 'Member of the organisation', type: 'select', value: d.member, options: [['', 'No'], ['general', 'General member'], ['life', 'Life member']] }, { name: 'anonymous', type: 'checkbox', label: 'Wants to stay anonymous', value: d.anonymous }],
+    { name: 'type', label: 'This is', type: 'select', value: d.type, options: [['individual', 'A person'], ['corporate', 'A company']] }, { name: 'member', label: 'Member of the organisation', type: 'select', value: d.member, options: [['', 'No'], ['general', 'General member'], ['life', 'Life member']] }, { name: 'birthday', label: 'Birthday, only if they told us', type: 'date', value: d.birthday, max: app.me.today }, { name: 'anonymous', type: 'checkbox', label: 'Wants to stay anonymous', value: d.anonymous }],
   run: (v) => api(`/api/donors/${d.id}`, v),
 }, 'Saved.');
 const agreement = (d) => act({
@@ -99,7 +99,7 @@ export const person = {
             can('money') && h('span.acts', btn('It is in the bank', () => act({ title: `Is ${inr(i.payable_paise)} in the bank account?`, ok: 'Yes, I see it', fields: [{ name: 'ref', label: 'Bank reference, if you have it', value: i.reported_utr, maxLength: 60 }], run: (v) => api(`/api/intents/${i.id}/paid`, v) }, 'Saved. The receipt is on its way.')), btn('Close', async () => { await api(`/api/intents/${i.id}/reject`, {}); await app.refresh(); }, 'plainbtn')))))),
           card('Donations, messages and notes', d.timeline.length ? box : h('p.empty', 'Nothing yet.'), rest.length > 0 && h('p.more', btn(`Show ${count(rest.length)} more`, (e) => { box.append(...rest.map(entry)); e.currentTarget?.parentNode.remove(); })))),
         h('div.view',
-          card('Contact', h('dl.facts', fact('WhatsApp', phone(d.phone)), fact('Email', d.email), fact('City', d.city), fact('Address', d.address), fact('Member', { general: 'General member', life: 'Life member' }[d.member]), fact('PAN', d.has_pan ? 'Saved' : 'Missing')), h('div.acts.left', btn('Change', () => edit(d)), can('pan') && btn(d.has_pan ? 'Open PAN' : 'Add PAN', () => pan(d)))),
+          card('Contact', h('dl.facts', fact('WhatsApp', phone(d.phone)), fact('Email', d.email), fact('City', d.city), fact('Address', d.address), fact('Member', { general: 'General member', life: 'Life member' }[d.member]), fact('Birthday', d.birthday && day(d.birthday)), fact('PAN', d.has_pan ? 'Saved' : 'Missing')), h('div.acts.left', btn('Change', () => edit(d)), can('pan') && btn(d.has_pan ? 'Open PAN' : 'Add PAN', () => pan(d)))),
           h('section.card', h('details', h('summary', 'More'), h('div.view',
             h('div.part', h('h3', 'Messages they agreed to'), h('p', d.opted_out_at ? 'None: they asked us to stop.' : [d.updates && 'News and reports', d.appeals && 'requests for support'].filter(Boolean).join(', ') || 'Only receipts so far.'), d.proof && note(d.proof.proof), h('div.acts.left', btn('Record an agreement', () => agreement(d)), !d.opted_out_at && btn('Stop messages', () => stop(d)))),
             h('div.part', h('h3', 'Every month'), d.monthly.length ? d.monthly.map((m) => h('p.bar', `${inr(m.amount_paise)} a month${m.status === 'failed' ? ', last payment failed' : ''}`, btn('It has ended', () => noMonthly(d, m)))) : h('div.acts.left', btn('Gives every month', () => monthly(d)))),

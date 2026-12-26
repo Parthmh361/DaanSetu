@@ -37,7 +37,7 @@ for (const who of ['fund', 'accounts', 'sunita', 'imran']) as[who] = (await sign
 const api = async (who, path, body, more) => { const r = await call(path, { cookie: as[who], body, ...more }); assert.equal(r.status, 200, `${path}: ${JSON.stringify(r.data)}`); return r.data; };
 
 test('every staff route refuses a visitor who is not signed in', async () => {
-  const open = ['/api/config', '/api/donate', '/api/donate/:token', '/api/donate/:token/pan', '/api/login', '/api/logout', '/api/razorpay/webhook', '/api/whatsapp/webhook', '/api/sms-webhook', '/api/bank-alert', '/api/donation/:token/tax'];
+  const open = ['/api/config', '/api/donate', '/api/donate/:token', '/api/donate/:token/pan', '/api/login', '/api/logout', '/api/razorpay/webhook', '/api/whatsapp/webhook', '/api/sms-webhook', '/api/bank-alert', '/api/donation/:token/tax', '/api/donation/:token/birthday'];
   const routes = app.router.stack.filter((l) => l.route).flatMap((l) => [l.route.path].flat().map((path) => ({ path, method: Object.keys(l.route.methods)[0].toUpperCase() }))).filter((r) => /^\/(api|admin\/)/.test(r.path) && !open.includes(r.path));
   assert.ok(routes.length > 50);
   for (const { path, method } of routes) assert.equal((await call(path.replace(/:\w+/g, '1'), { method, ...(method === 'POST' && { body: {} }) })).status, 401, `${method} ${path}`);

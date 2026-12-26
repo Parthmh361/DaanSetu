@@ -26,8 +26,8 @@ import { allLeads } from './leads.js';
 import { startMonthly, promise } from './dues.js';
 import { liveGroups, saveGroups } from './groups.js';
 import { utilisationReport, quarterSlides, statement, proposal, cashLog, donorCopy } from './documents.js';
-import { esc, donationPage, fundsPage, donationLine, saveTax } from './pages.js';
-import { PURPOSE, cycleOf, lastCycle, cycleName, draftReport, getReport, editReport, decideReport, pauseReport, correctReport, audience, personal, personalPdf, prepareQuarter, quarterParts, sources } from './reports.js';
+import { esc, donationPage, fundsPage, donationLine, saveTax, saveOwnBirthday } from './pages.js';
+import { purposeName, cycleOf, lastCycle, cycleName, draftReport, getReport, editReport, decideReport, pauseReport, correctReport, audience, personal, personalPdf, prepareQuarter, quarterParts, sources } from './reports.js';
 import { login, logout, need, can, abilities, saveStaff } from './auth.js';
 import { alerts, parseBankAlert, looksLikeCredit, verifySmsSignature, isBankSender, phoneSilentMinutes } from './alerts.js';
 import { ai } from './ai.js';
@@ -134,6 +134,7 @@ app.get('/g/:token', (req, res) => {
   const html = donationPage(req.params.token);
   res.status(html ? 200 : 404).set('X-Robots-Tag', 'noindex').send(html ?? 'This link is not known.');
 });
+app.post('/api/donation/:token/birthday', rateLimit(20), express.json({ limit: '2kb' }), (req, res) => { saveOwnBirthday(req.params.token, req.body ?? {}); res.json({ ok: true }); });
 app.post('/api/donation/:token/tax', rateLimit(20), express.json({ limit: '2kb' }), (req, res) => { saveTax(req.params.token, req.body ?? {}); res.json({ ok: true }); });
 app.get('/funds', (_req, res) => res.send(fundsPage()));
 
@@ -222,7 +223,7 @@ const who = (req) => req.staff.login, id = (req) => Number(req.params.id);
 
 on('get', '/api/me', null, ({ staff }) => ({
   name: staff.name, login: staff.login, role: staff.role, can: abilities(staff), org: ORG, demo: DEMO, twoStep: !!staff.totp_secret, causes: setting('causes'), today: istDay(), examples: can(staff, 'donors') ? EXAMPLES : [],
-  centres: all('SELECT id, name FROM centre WHERE ? IS NULL OR id = ? ORDER BY name', staff.centre_id, staff.centre_id), lists: [...Object.entries(FIND).map(([key, [name]]) => [key, name]), ...(can(staff, 'approve') ? [['leads', 'New funds: companies to ask']] : [])],
+  centres: all('SELECT id, name FROM centre WHERE ? IS NULL OR id = ? ORDER BY name', staff.centre_id, staff.centre_id), lists: [...Object.entries(FIND).map(([key, [name]]) => [key, name]), ...(can(staff, 'approve') ? [['leads', 'New funds: companies and calls']] : [])],
 }));
 on('post', '/api/me/two-step', null, async ({ staff, body }) => {
   if (!body.code) { // step 1: show a new secret; it is stored only after a code from the app proves it works
@@ -349,7 +350,7 @@ on('get', '/api/reports', 'approve', () => ({
     const texts = all(`SELECT r.status, ${TOLD} FROM report r WHERE r.id IN (SELECT max(id) FROM report WHERE kind = 'story' AND cycle = ? GROUP BY centre_id)`, cycle);
     return { cycle, name: cycleName(cycle), over: cycle < cycleOf(), open: texts.filter((r) => r.status === 'draft').length, sent: texts.reduce((n, r) => n + r.messages, 0) };
   }),
-  requests: all(`SELECT r.id, r.segment, r.status, r.decided_by, r.created_at, ${TOLD}, (SELECT count(*) FROM message WHERE report_id = r.id AND status IN ('queued','paused')) AS waiting FROM report r WHERE r.kind = 'appeal' AND r.status != 'draft' ORDER BY r.id DESC LIMIT 20`).map(({ segment, ...r }) => ({ ...r, name: PURPOSE[segment].name })),
+  requests: all(`SELECT r.id, r.segment, r.status, r.decided_by, r.created_at, ${TOLD}, (SELECT count(*) FROM message WHERE report_id = r.id AND status IN ('queued','paused')) AS waiting FROM report r WHERE r.kind = 'appeal' AND r.status != 'draft' ORDER BY r.id DESC LIMIT 20`).map(({ segment, ...r }) => ({ ...r, name: purposeName(segment) })),
 }));
 // One quarter: every text that goes to donors, where each sentence comes from, and what one approval sends
 const cameFrom = (f) => ({ url: f.source_url, text: f.source_url ? `our website, ${niceDate(f.date)}` : f.id < 0 ? f.raw_text.replace(/^Added/, 'added') : `${f.source ?? 'the coordinator'}, ${niceDate(f.date)}` });

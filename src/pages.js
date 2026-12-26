@@ -1,4 +1,5 @@
 // Pages donors open without signing in: what one donation did, and what all donations were used for. They never show a name or the amount of a single donation.
+import { saveBirthday } from './birthdays.js';
 import { get, run, audit, DEMO } from './db.js';
 import { inr, clean, sealedPan, TOKEN_RE, UserError } from './payments.js';
 import { canStorePan } from './secure.js';
@@ -35,12 +36,26 @@ export function saveTax(token, b) {
   run('UPDATE donor SET pan_enc = ?, address = ?, name = ? WHERE id = ?', pan, address, name, d.id);
   audit('donor', 'pan.saved', `donor:${d.id}`);
 }
+// The button of a form on this page, and what it does: the form gives way to a thank-you.
+const ending = (id) => `<p class="err" id="${id}-err" role="alert"></p><button class="btn pri">Save</button></form>
+<script>document.getElementById('${id}').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('${id}-err');err.textContent='';
+try{const r=await fetch('/api/donation/'+location.pathname.split('/').pop()+'/${id}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(f)))}),d=await r.json();
+if(!r.ok)err.textContent=d.error;else{const p=document.createElement('p');p.className='done-note';p.setAttribute('role','status');p.textContent='Saved. Thank you.';f.replaceWith(p)}}catch{err.textContent='No connection. Please try again.'}}</script>`;
 const taxForm = (d) => `<h2>Your tax certificate</h2><p>It needs your PAN${d.address ? '' : ' and your address'}. Only our accounts team can open the PAN.</p>
 <form id="tax" novalidate>${[!d.name && ['name', 'Name as on the PAN card', 100, 'name'], ['pan', 'PAN', 10, 'off'], !d.address && ['address', 'Address', 300, 'street-address']].filter(Boolean).map(([id, label, max, fill]) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" name="${id}" maxlength="${max}" autocomplete="${fill}"${id === 'pan' ? ' placeholder="ABCDE1234F" autocapitalize="characters"' : ''}></div>`).join('')}
-<p class="err" id="tax-err" role="alert"></p><button class="btn pri">Save</button></form>
-<script>document.getElementById('tax').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('tax-err');err.textContent='';
-try{const r=await fetch('/api/donation/'+location.pathname.split('/').pop()+'/tax',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(f)))}),d=await r.json();
-if(!r.ok)err.textContent=d.error;else{const p=document.createElement('p');p.className='done-note';p.setAttribute('role','status');p.textContent='Saved. Thank you.';f.replaceWith(p)}}catch{err.textContent='No connection. Please try again.'}}</script>`;
+${ending('tax')}`;
+
+// Asked only of a person, on their own page. What is saved is not shown there.
+const openBirthday = (token) => (TOKEN_RE.test(token) && get(`SELECT r.id FROM donation g JOIN donor d ON d.id = g.donor_id JOIN donor r ON r.id = coalesce(d.merged_into, d.id)
+    WHERE g.view_token = ? AND g.status = 'received' AND g.channel != 'platform' AND r.type = 'individual' AND r.anonymous = 0 AND r.birthday IS NULL AND r.opted_out_at IS NULL AND coalesce(r.phone, r.email, r.jid, r.wa_user_id) IS NOT NULL`, token)) || null;
+export function saveOwnBirthday(token, b) {
+  const d = openBirthday(token);
+  if (!d) throw new UserError('This is saved already, or the link is not known.');
+  saveBirthday(d.id, b.birthday);
+}
+const birthdayForm = `<h2>Your birthday, if you like</h2><p>We use it to send you our wishes on that day, sometimes with an invitation to give, and to see which age groups support which work. We do not share it, and you can ask us to delete it at any time.</p>
+<form id="birthday" novalidate><div class="field"><label for="born">Date of birth</label><input id="born" name="birthday" type="date" autocomplete="bday"></div>
+${ending('birthday')}`;
 
 export function donationPage(token) {
   const id = TOKEN_RE.test(token) && get('SELECT id FROM donation WHERE view_token = ?', token)?.id, s = id && donationState(id);
@@ -52,6 +67,7 @@ export function donationPage(token) {
 <p class="lead">${esc(told(s))}</p>${openTax(token) ? taxForm(openTax(token)) : ''}
 ${[...Map.groupBy(places.values(), (p) => p.month)].map(([month, rows]) => `<h2>${esc(monthName(month))}</h2><table><thead><tr><th scope="col">Where</th><th scope="col">What for</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${where(p)}</td><td>${esc(list(p.labels))}</td></tr>`).join('')}</tbody></table>`).join('')}
 ${s.others > 0 ? `<p>${s.others === 1 ? 'One other donor' : `${s.others.toLocaleString('en-IN')} other donors`} helped to pay for the same things.</p>` : ''}
+${openBirthday(token) ? birthdayForm : ''}
 ${RULE}<p><a href="/funds">See what all donations were used for</a>, or <a href="/">make another donation</a>.</p>`);
 }
 
