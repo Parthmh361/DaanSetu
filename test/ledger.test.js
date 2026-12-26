@@ -5,7 +5,7 @@ Object.assign(process.env, { DB_PATH: ':memory:', UPI_VPA: 'ngo@bank' });
 const { importFile } = await import('../src/imports.js');
 const { all, get, run, tx, saveSetting } = await import('../src/db.js');
 const { recordRefund } = await import('../src/payments.js');
-const { correctGift } = await import('../src/donors.js');
+const { correctDonation } = await import('../src/donors.js');
 const { readTable } = await import('../src/sheet.js');
 const { unzip, zip } = await import('../src/zip.js');
 const { xlsx } = await import('../scripts/xlsx.js');
@@ -17,7 +17,7 @@ run('DROP TRIGGER donation_kept'); // only here: every case starts with an empty
 const clear = () => { for (const t of ['used', 'expense', 'raw_import', 'task', 'message', 'donation', 'donor', 'centre']) run(`DELETE FROM ${t}`); saveSetting('wishes', {}); };
 const id = (r) => Number(r.lastInsertRowid), centre = (name, code = null) => id(run('INSERT INTO centre(name, code) VALUES (?,?)', name, code));
 let n = 0;
-const gift = (day, rupees, { cause = null, at = null, donor = id(run("INSERT INTO donor(name, phone) VALUES ('Someone', ?)", `91982${String(++n).padStart(7, '0')}`)), ref = null } = {}) =>
+const donation = (day, rupees, { cause = null, at = null, donor = id(run("INSERT INTO donor(name, phone) VALUES ('Someone', ?)", `91982${String(++n).padStart(7, '0')}`)), ref = null } = {}) =>
   id(run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, centre_id, status, gateway_id, received_at) VALUES (?,?,'upi','web',?,?,'received',?,?)", donor, Math.round(rupees * 100), cause, at, ref, `${day} 06:30:00`));
 const load = (data, o = {}) => importFile(data, { file: 'sheet', ...o }, 'accounts'), sheet = (...rows) => rows.map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
 const lines = () => all('SELECT e.*, c.name AS centre FROM expense e LEFT JOIN centre c ON c.id = e.centre_id ORDER BY e.id'), usedOf = (g) => get('SELECT coalesce(sum(paise), 0) AS n FROM used WHERE donation_id = ?', g).n / 100;
@@ -72,7 +72,7 @@ test('the same sheet again, also as an Excel file, changes nothing; a corrected 
   assert.equal(load(xlsx({ Rahadi: rows, All: rows })).added, 2, 'two machines were bought; the second worksheet only repeats them');
 });
 
-test('the software asks only when the sheet does not say, and never takes gifts for expenses', () => {
+test('the software asks only when the sheet does not say, and never takes donations for expenses', () => {
   clear(); const kumbhari = centre('Kumbhari', '0101');
   const plain = sheet(['Budget Head', 'Particulars', 'Amount'], ['BH01', 'Rent', '4000']);
   assert.throws(() => load(plain), (e) => e.ask === 'centre');
@@ -93,36 +93,36 @@ test('the software asks only when the sheet does not say, and never takes gifts 
 });
 
 const spend = (at, head, item, date, rupees) => load(sheet(['Center', 'Budget Head', 'Particulars', 'Date', 'Amount'], [at, head, item, date, rupees]));
-test('oldest gift first, only for its own purpose, never before it came, and never twice', () => {
+test('oldest donation first, only for its own purpose, never before it came, and never twice', () => {
   clear(); const [a, b] = [centre('Kumbhari', '0101'), centre('Rahadi', '0102')];
-  const late = gift('2026-11-20', 100, { cause: 'Child Education' }), first = gift('2026-10-01', 100, { cause: 'Education' }), second = gift('2026-10-02', 100, { cause: 'Child Education' });
-  const here = gift('2026-10-05', 100, { at: a }), there = gift('2026-10-05', 100, { at: b, cause: 'Child Education' }), any = gift('2026-10-03', 100, { cause: 'Where needed most' }), none = gift('2026-10-04', 100);
-  const women = gift('2026-10-01', 100, { cause: 'Women Empowerment' }), corpus = gift('2026-10-01', 100, { cause: 'Corpus donation' }), odd = gift('2026-10-01', 100, { cause: 'Tree walk' });
+  const late = donation('2026-11-20', 100, { cause: 'Child Education' }), first = donation('2026-10-01', 100, { cause: 'Education' }), second = donation('2026-10-02', 100, { cause: 'Child Education' });
+  const here = donation('2026-10-05', 100, { at: a }), there = donation('2026-10-05', 100, { at: b, cause: 'Child Education' }), any = donation('2026-10-03', 100, { cause: 'Where needed most' }), none = donation('2026-10-04', 100);
+  const women = donation('2026-10-01', 100, { cause: 'Women Empowerment' }), corpus = donation('2026-10-01', 100, { cause: 'Corpus donation' }), odd = donation('2026-10-01', 100, { cause: 'Tree walk' });
   spend('Kumbhari', 'BH01', 'Rent', '10/11/2026', '250');
-  assert.deepEqual([first, second, here, there, any, none, late].map(usedOf), [100, 50, 100, 0, 0, 0, 0], 'the gift for this centre first, then the cause');
+  assert.deepEqual([first, second, here, there, any, none, late].map(usedOf), [100, 50, 100, 0, 0, 0, 0], 'the donation for this centre first, then the cause');
   spend('Central', 'BH10', 'Audit papers', '11/11/2026', '150');
-  assert.deepEqual([any, none, second].map(usedOf), [100, 50, 50], 'running costs only from gifts for where it is needed most');
+  assert.deepEqual([any, none, second].map(usedOf), [100, 50, 50], 'running costs only from donations for where it is needed most');
   spend('Kumbhari', 'BH01', 'Notebooks', '12/11/2026', '900');
   assert.deepEqual([first, second, here, there, any, none, late, women, corpus, odd].map(usedOf), [100, 100, 100, 0, 100, 100, 0, 0, 0, 0]);
-  assert.equal(L.giftState(first).state, 'used'); assert.equal(L.giftState(late).state, 'waiting'); assert.equal(L.giftState(corpus).state, 'kept'); assert.equal(L.giftState(odd).state, 'unknown');
-  assert.equal(L.giftState(first).others, 2);
+  assert.equal(L.donationState(first).state, 'used'); assert.equal(L.donationState(late).state, 'waiting'); assert.equal(L.donationState(corpus).state, 'kept'); assert.equal(L.donationState(odd).state, 'unknown');
+  assert.equal(L.donationState(first).others, 2);
   const f = L.funds();
   assert.deepEqual(f.unknown.map((u) => u.text), ['Tree walk']);
   assert.deepEqual([f.spent, f.covered], [130000, 50000], 'the rest was paid from other money, and the page says so');
   L.saveWish('Tree walk', 'Where needed most', 'accounts');
-  assert.equal(L.giftState(odd).state, 'used', 'staff said once what it means');
+  assert.equal(L.donationState(odd).state, 'used', 'staff said once what it means');
 });
 
-test('a refund, a correction or a removed line frees the money, and the next gift takes the place', () => {
+test('a refund, a correction or a removed line frees the money, and the next donation takes the place', () => {
   clear(); centre('Kumbhari', '0101');
-  const g1 = gift('2026-10-01', 500, { cause: 'Child Education', ref: 'pay_1' }), g2 = gift('2026-10-02', 500, { cause: 'Child Education' });
+  const g1 = donation('2026-10-01', 500, { cause: 'Child Education', ref: 'pay_1' }), g2 = donation('2026-10-02', 500, { cause: 'Child Education' });
   spend('Kumbhari', 'BH01', 'Rent', '10/11/2026', '500');
   assert.deepEqual([g1, g2].map(usedOf), [500, 0]);
   recordRefund('pay_1', 20000, 'test'); tx(L.allocate);
   assert.deepEqual([g1, g2].map(usedOf), [300, 200]);
-  L.giftToken(g1);
-  const token = L.giftToken(g1), fresh = correctGift(g1, { amount: '400', reason: 'typed wrong' }, 'accounts');
-  assert.deepEqual([usedOf(g1), usedOf(fresh), usedOf(g2)], [0, 200, 300], 'the corrected gift keeps its place in the queue for what is still open');
+  L.donationToken(g1);
+  const token = L.donationToken(g1), fresh = correctDonation(g1, { amount: '400', reason: 'typed wrong' }, 'accounts');
+  assert.deepEqual([usedOf(g1), usedOf(fresh), usedOf(g2)], [0, 200, 300], 'the corrected donation keeps its place in the queue for what is still open');
   assert.equal(get('SELECT view_token FROM donation WHERE id = ?', fresh).view_token, token, 'the donor’s link keeps working');
   const line = lines()[0].id;
   assert.throws(() => L.changeExpense(line, { cause: 'Women Empowerment' }, 'accounts'), /say why/);
@@ -138,12 +138,12 @@ test('2,000 random cases give the same result as a slow and simple version, and 
   for (let k = 0; k < 2000; k++) {
     for (const t of ['used', 'expense', 'donation']) run(`DELETE FROM ${t}`);
     if (!k) { run('DELETE FROM centre'); run("INSERT INTO centre(id, name) VALUES (1, 'A'), (2, 'B')"); run("INSERT OR IGNORE INTO donor(id, name) VALUES (1, 'x')"); }
-    const gifts = Array.from({ length: 1 + Math.floor(next() * 7) }, () => { const g = { day: day(), left: 1 + Math.floor(next() * 9), cause: pick(CAUSES), at: pick([null, 1, 2]) }; g.id = gift(g.day, g.left / 100, { ...g, donor: 1 }); return g; });
+    const donations = Array.from({ length: 1 + Math.floor(next() * 7) }, () => { const g = { day: day(), left: 1 + Math.floor(next() * 9), cause: pick(CAUSES), at: pick([null, 1, 2]) }; g.id = donation(g.day, g.left / 100, { ...g, donor: 1 }); return g; });
     const costs = Array.from({ length: 1 + Math.floor(next() * 6) }, (_, i) => { const e = { day: day(), need: 1 + Math.floor(next() * 12), cause: pick(CAUSES), at: pick([null, 1, 2]) }; e.id = id(run("INSERT INTO expense(row_hash, spent_on, centre_id, label, cause, amount_paise, created_by) VALUES (?,?,?,'x',?,?,'t')", `${k}-${i}`, e.day, e.at, e.cause, e.need)); return e; });
     // The simple version hands out one paisa at a time.
     const want = new Map(), order = (a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id), narrow = (g) => (g.at ? 0 : 2) + (g.cause ? 0 : 1);
     for (const e of [...costs].sort(order)) for (; e.need; e.need--) {
-      const g = gifts.filter((x) => x.left && x.day <= e.day && (!x.at || x.at === e.at) && (!x.cause || x.cause === e.cause)).sort((x, y) => narrow(x) - narrow(y) || order(x, y))[0];
+      const g = donations.filter((x) => x.left && x.day <= e.day && (!x.at || x.at === e.at) && (!x.cause || x.cause === e.cause)).sort((x, y) => narrow(x) - narrow(y) || order(x, y))[0];
       if (!g) break;
       g.left--; want.set(`${e.id}|${g.id}`, (want.get(`${e.id}|${g.id}`) ?? 0) + 1);
     }
@@ -159,6 +159,6 @@ test('2,000 random cases give the same result as a slow and simple version, and 
     assert.equal(bad, 0, `case ${k} after refunds`);
     const idle = get(`SELECT count(*) AS n FROM expense e JOIN donation g ON date(g.received_at) <= e.spent_on AND (g.cause IS NULL OR g.cause IS e.cause) AND (g.centre_id IS NULL OR g.centre_id IS e.centre_id)
       WHERE e.amount_paise > coalesce((SELECT sum(paise) FROM used WHERE expense_id = e.id), 0) AND g.amount_paise - g.refunded_paise > coalesce((SELECT sum(paise) FROM used WHERE donation_id = g.id), 0)`).n;
-    assert.equal(idle, 0, `case ${k}: no gift waits while something it fits is still open`);
+    assert.equal(idle, 0, `case ${k}: no donation waits while something it fits is still open`);
   }
 });

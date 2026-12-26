@@ -1,4 +1,4 @@
-// Places each donor in a segment, picks one next action, and estimates the chance and size of the next gift.
+// Places each donor in a segment, picks one next action, and estimates the chance and size of the next donation.
 import { all, get, run, tx, setting, saveSetting, istDay } from './db.js';
 import { vector, train, predict, auc, calibration } from './model.js';
 import { inr } from './payments.js';
@@ -6,19 +6,19 @@ import { inr } from './payments.js';
 const DAY = 864e5, num = (day) => Math.floor(Date.parse(day.slice(0, 10)) / DAY);
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 
-// All received gifts by donor, oldest first: [[day number, paise], ...]
+// All received donations by donor, oldest first: [[day number, paise], ...]
 function histories() {
   const by = new Map();
-  for (const g of all('SELECT donor_id, received_at, paise FROM gift WHERE paise > 0 ORDER BY received_at')) {
+  for (const g of all('SELECT donor_id, received_at, paise FROM received_donation WHERE paise > 0 ORDER BY received_at')) {
     const row = [num(g.received_at), g.paise];
     by.has(g.donor_id) ? by.get(g.donor_id).push(row) : by.set(g.donor_id, [row]);
   }
   return by;
 }
 
-// What was known about a donor on one day. Later gifts are left out, so the model can be tested on the past.
-function summary(gifts, at, firstGap) {
-  const g = gifts.filter(([d]) => d <= at);
+// What was known about a donor on one day. Later donations are left out, so the model can be tested on the past.
+function summary(donations, at, firstGap) {
+  const g = donations.filter(([d]) => d <= at);
   if (!g.length) return null;
   const days = [...new Set(g.map(([d]) => d))], gaps = days.slice(1).map((d, i) => d - days[i]), last = days.at(-1);
   return {
@@ -31,10 +31,10 @@ function summary(gifts, at, firstGap) {
 const WINDOW = 90, ENOUGH = { givers: 50, others: 50 };
 function sample(by, at, firstGap) {
   const rows = [];
-  for (const gifts of by.values()) {
-    const r = summary(gifts, at, firstGap);
+  for (const donations of by.values()) {
+    const r = summary(donations, at, firstGap);
     if (!r) continue;
-    const next = gifts.filter(([d]) => d > at && d <= at + WINDOW);
+    const next = donations.filter(([d]) => d > at && d <= at + WINDOW);
     rows.push({ x: vector(r), gave: next.length ? 1 : 0, amount: next.reduce((n, [, p]) => n + p, 0) / 100 });
   }
   return rows;
@@ -53,7 +53,7 @@ function learn(by, today, firstGap) {
 function states() {
   const person = 'SELECT coalesce(d.merged_into, d.id) AS id', set = (from) => new Set(all(`${person} FROM ${from}`).map((r) => r.id));
   const complaint = set("task t JOIN donor d ON d.id = t.donor_id WHERE t.kind = 'Complaint' AND t.closed_at IS NULL"), monthly = set("subscription s JOIN donor d ON d.id = s.donor_id WHERE s.status = 'active'");
-  // "Your gift has been used" does not count as a report here: donors with and without it must be asked at the same time, or the comparison would be unfair.
+  // "Your donation has been used" does not count as a report here: donors with and without it must be asked at the same time, or the comparison would be unfair.
   const report = new Map(all(`${person}, max(coalesce(m.sent_at, m.created_at)) AS at FROM message m JOIN donor d ON d.id = m.donor_id WHERE m.cycle IS NOT NULL AND m.donation_id IS NULL AND m.status IN ('sent','delivered','read','simulated') GROUP BY 1`).map((r) => [r.id, r.at]));
   return all('SELECT id, opted_out_at, (phone IS NULL AND email IS NULL AND wa_user_id IS NULL) AS unreachable FROM donor WHERE merged_into IS NULL')
     .map((d) => ({ ...d, complaint: complaint.has(d.id), monthly: monthly.has(d.id), report_at: report.get(d.id) }));
@@ -66,23 +66,23 @@ function place(d, r, today, rules, high) {
   if (d.complaint) return ['Complaint open', 'none', 'Wait until the complaint is closed'];
   if (d.unreachable) return ['No contact', 'none', 'No phone number or email'];
   if (r.yearPaise >= high) return ['High value', 'call', `Gave ${inr(r.yearPaise)} in the last 12 months. A personal call, never an automatic message`];
-  if (r.tenureDays <= rules.newDays) return ['New', 'thank', 'First gift within the last ' + rules.newDays + ' days. Thank them and send the first report; do not ask yet'];
+  if (r.tenureDays <= rules.newDays) return ['New', 'thank', 'First donation within the last ' + rules.newDays + ' days. Thank them and send the first report; do not ask yet'];
   if (r.recencyDays <= 365 && r.years >= rules.loyalYears) return ['Loyal', 'report', `Gave in ${r.years} of the last 5 years. Extra requests can reduce giving here`];
   if (d.monthly) return ['Monthly', 'report', 'Gives every month already'];
-  if (r.recencyDays > rules.lapsedDays) return ['Lapsed', 'winback', `Last gift ${months} months ago. One message about their past cause`];
+  if (r.recencyDays > rules.lapsedDays) return ['Lapsed', 'winback', `Last donation ${months} months ago. One message about their past cause`];
   if (overdue) {
     const since = d.report_at ? today - num(d.report_at) : null, ready = since !== null && since >= rules.askAfterReportDays && since <= 90;
-    const why = `Usually gives every ${Math.round(r.usualGapDays)} days; last gift was ${r.recencyDays} days ago`;
+    const why = `Usually gives every ${Math.round(r.usualGapDays)} days; last donation was ${r.recencyDays} days ago`;
     return ready ? ['At risk', 'ask', `${why}. A report went out ${since} days ago`] : ['At risk', 'report', `${why}. Send a report first, and ask about ${rules.askAfterReportDays} days later`];
   }
-  if (r.recentCount >= rules.repeatGifts) return ['Repeat', 'autopay', `Gave ${r.recentCount} times in 12 months. Offer monthly giving`];
+  if (r.recentCount >= rules.repeatDonations) return ['Repeat', 'autopay', `Gave ${r.recentCount} times in 12 months. Offer monthly giving`];
   return ['Active', 'report', 'Nothing to ask now. Keep them informed'];
 }
 
 export function scoreDonors() {
   const by = histories(), today = num(istDay()), rules = setting('rules'), learned = learn(by, today, rules.firstGapDays), version = istDay(), cost = setting('messageCost');
   const known = new Map(), years = [];
-  for (const [id, gifts] of by) { const r = summary(gifts, today, rules.firstGapDays); if (!r) continue; known.set(id, r); if (r.yearPaise) years.push(r.yearPaise); }
+  for (const [id, donations] of by) { const r = summary(donations, today, rules.firstGapDays); if (!r) continue; known.set(id, r); if (r.yearPaise) years.push(r.yearPaise); }
   years.sort((a, b) => b - a);
   const high = years.length >= 20 ? Math.max(years[Math.floor((years.length * rules.highPercent) / 100)], 1) : Infinity; // a top 5% of three people means nothing
   const people = states();

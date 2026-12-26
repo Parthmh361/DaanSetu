@@ -27,7 +27,7 @@ export function factSentences(html) {
   for (const line of lines(html)) for (const { segment } of sentencesIn.segment(line)) {
     const text = segment.trim(), low = text.toLowerCase();
     if (text.length < 40 || text.length > 300 || !/[.!]["”’]?$/.test(text) || PRIVATE.test(text) || HANGS.test(text)) continue;
-    if (redact(text) !== text || checkSentence(text, new Set(numbers(text).map((n) => n.value)), [], false, true).length) continue; // phone numbers, money, "your gift"
+    if (redact(text) !== text || checkSentence(text, new Set(numbers(text).map((n) => n.value)), [], false, true).length) continue; // phone numbers, money, "your donation"
     const score = (AMOUNT.test(text) ? 2 : 0) + (DID.test(text) ? 1 : 0) + (low.includes(ORG.toLowerCase()) || /\b(?:our|we|centres?|centers?|volunteers|interns)\b/.test(low) || places.some((p) => low.includes(p)) ? 1 : 0);
     if (score > 2 && !out.some((o) => o.text === text)) out.push({ text, score });
   }

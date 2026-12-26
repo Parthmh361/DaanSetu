@@ -110,7 +110,7 @@ test('donate page to receipt: nothing is paid without a signed bank message, and
   assert.ok(!receipt.includes('ABCDE1234F'));
   assert.ok(!get('SELECT donor_pan FROM intent').donor_pan.includes('ABCDE1234F'));
   await new Promise((r) => setTimeout(r, 50));
-  assert.equal(sent.filter((t) => /received your gift/.test(t)).length, 1);
+  assert.equal(sent.filter((t) => /received your donation/.test(t)).length, 1);
 });
 
 test('unsigned machine messages are refused', async () => {
@@ -134,14 +134,14 @@ test('PAN: only Accounts can open it, and each look is recorded', async () => {
 });
 
 test('imports, corrections and the export', async () => {
-  const csv = 'Payment ID,Amount,Currency,Status,Payment Method,Customer Email,Customer Contact,Created At,Amount Refunded,Description,International\npay_HTTPAAAAAAAA01,500,INR,captured,upi,=1+1@example.com,+919820000009,14/12/2026 10:00:00,0,Web gift,false\n';
+  const csv = 'Payment ID,Amount,Currency,Status,Payment Method,Customer Email,Customer Contact,Created At,Amount Refunded,Description,International\npay_HTTPAAAAAAAA01,500,INR,captured,upi,=1+1@example.com,+919820000009,14/12/2026 10:00:00,0,Web donation,false\n';
   const ask = await call('/api/imports?source=&file=x.csv', { cookie: as.accounts, body: csv });
   assert.deepEqual([ask.status, ask.data.ask], [409, 'unit']);
   assert.equal((await api('accounts', '/api/imports?unit=rupees&file=x.csv', csv)).matched, 1);
-  const gift = (await api('fund', '/api/donations?q=pay_HTTPAAAAAAAA01'))[0];
-  assert.equal(gift.amount_paise, 50000);
-  assert.equal((await call(`/api/donations/${gift.id}/correct`, { cookie: as.accounts, body: { amount: '400' } })).status, 400);
-  const { id } = await api('accounts', `/api/donations/${gift.id}/correct`, { amount: '400', reason: 'typing mistake' });
+  const donation = (await api('fund', '/api/donations?q=pay_HTTPAAAAAAAA01'))[0];
+  assert.equal(donation.amount_paise, 50000);
+  assert.equal((await call(`/api/donations/${donation.id}/correct`, { cookie: as.accounts, body: { amount: '400' } })).status, 400);
+  const { id } = await api('accounts', `/api/donations/${donation.id}/correct`, { amount: '400', reason: 'typing mistake' });
   assert.equal(get('SELECT amount_paise FROM donation WHERE id = ?', id).amount_paise, 40000);
   const file = await call('/api/export/donations.csv', { cookie: as.accounts });
   assert.match(file.data, /"'=cmd\(\)"/, 'a name cannot run as a spreadsheet formula');
@@ -151,18 +151,18 @@ test('year-end list: one line per donor and way of paying, with the PAN and what
   const [d, joined, other] = ['Asha Rao', 'Asha R', 'Ravi Das'].map((n) => Number(run('INSERT INTO donor(name) VALUES (?)', n).lastInsertRowid));
   await api('accounts', `/api/donors/${joined}/pan`, { pan: 'PQRSX9876Z' });
   await api('fund', '/api/merge', { from: joined, to: d });
-  const gift = (donor, rupees, method, at, more = {}) => run('INSERT INTO donation(donor_id, amount_paise, refunded_paise, method, channel, payer_name, status, received_at) VALUES (?,?,?,?,?,?,?,?)', donor, rupees * 100, (more.back ?? 0) * 100, method, more.channel ?? 'offline', more.payer ?? null, more.status ?? 'received', at);
-  gift(d, 500, 'upi', '2025-03-31 18:29:00'); // 11:59 pm on 31 March in India: the year before
-  gift(d, 1000, 'upi', '2025-03-31 18:31:00');
-  gift(joined, 700, 'card', '2025-06-01 06:30:00', { back: 200, payer: 'Vikram Rao' });
-  gift(d, 2500, 'cash', '2026-03-31 06:30:00');
-  gift(d, 900, 'upi', '2025-07-01 06:30:00', { status: 'void' });
-  gift(other, 300, 'upi', '2025-08-01 06:30:00', { channel: 'platform' });
+  const donation = (donor, rupees, method, at, more = {}) => run('INSERT INTO donation(donor_id, amount_paise, refunded_paise, method, channel, payer_name, status, received_at) VALUES (?,?,?,?,?,?,?,?)', donor, rupees * 100, (more.back ?? 0) * 100, method, more.channel ?? 'offline', more.payer ?? null, more.status ?? 'received', at);
+  donation(d, 500, 'upi', '2025-03-31 18:29:00'); // 11:59 pm on 31 March in India: the year before
+  donation(d, 1000, 'upi', '2025-03-31 18:31:00');
+  donation(joined, 700, 'card', '2025-06-01 06:30:00', { back: 200, payer: 'Vikram Rao' });
+  donation(d, 2500, 'cash', '2026-03-31 06:30:00');
+  donation(d, 900, 'upi', '2025-07-01 06:30:00', { status: 'void' });
+  donation(other, 300, 'upi', '2025-08-01 06:30:00', { channel: 'platform' });
   const { status, data } = await call('/api/export/year.csv?from=2025', { cookie: as.accounts });
   assert.equal(status, 200);
   assert.deepEqual(data.replace('\uFEFF', '').split('\r\n').slice(1), [
     `"${d}","Asha Rao","PQRSX9876Z","","Electronic or cheque","2","1500.00","Paid by Vikram Rao"`,
-    `"${d}","Asha Rao","PQRSX9876Z","","Cash","1","2500.00","A cash gift above 2,000 rupees gives no tax deduction"`,
+    `"${d}","Asha Rao","PQRSX9876Z","","Cash","1","2500.00","A cash donation above 2,000 rupees gives no tax deduction"`,
     `"${other}","Ravi Das","","","Electronic or cheque","1","300.00","PAN missing. Given through another website: check who issues the certificate"`,
   ]);
   assert.equal((await call('/api/export/year.csv?from=abc', { cookie: as.accounts })).status, 400);
@@ -197,7 +197,7 @@ test('report approval over the web: names of children stay hidden from fundraisi
   assert.ok(JSON.stringify(asAdmin.facts).includes('Meena'));
   assert.equal(asFund.donors, 1);
   assert.equal(asFund.photos.length, 1);
-  assert.match(asFund.sample.body, /Your gift of ₹500(\.\d\d)? on .* supported Education at UPAY/);
+  assert.match(asFund.sample.body, /Your donation of ₹500(\.\d\d)? on .* supported Education at UPAY/);
   const pdf = await fetch(`${base}/api/reports/${id}/pdf?donor=${asFund.sample.donor}`, { headers: { cookie: as.fund } });
   assert.equal(pdf.headers.get('content-type'), 'application/pdf');
   assert.equal((await api('fund', `/api/reports/${id}/decide`, { approve: true })).queued, 1);
@@ -210,17 +210,17 @@ test('growth and settings: the 30-day limit cannot be lowered', async () => {
   assert.ok((await api('fund', '/api/rules', { ...rules, appealGapDays: 45 })).donors > 0);
   const { growth } = await api('fund', '/api/insights');
   assert.equal(growth.months.length, 24);
-  assert.equal((await call('/api/settings', { cookie: as.admin, body: { causes: ['Education'], largeGift: 50000, messageCost: 1 } })).status, 400, 'there is always a "needed most" choice');
+  assert.equal((await call('/api/settings', { cookie: as.admin, body: { causes: ['Education'], largeDonation: 50000, messageCost: 1 } })).status, 400, 'there is always a "needed most" choice');
 });
 
-test('an Excel sheet asks what it does not say; then the gift page turns to "Used" and the month can be approved', async () => {
+test('an Excel sheet asks what it does not say; then the donation page turns to "Used" and the month can be approved', async () => {
   const { xlsx } = await import('../scripts/xlsx.js'), { token } = (await call('/api/donate', { body: { amount: 300, name: 'Leela Nair', phone: '9820000077', purpose: 'Child Education', updates: true } })).data;
   await api('accounts', `/api/intents/${get('SELECT id FROM intent WHERE token = ?', token).id}/paid`, { ref: 'cash book 7' });
-  const { gift_url } = (await call(`/api/donate/${token}`)).data;
-  assert.match(gift_url, /^\/g\/[\w-]{22}$/);
-  assert.match((await call(gift_url)).data, /Waiting/);
-  assert.match((await call(`/r/${token}`)).data, /This gift<\/th><td>Waiting to be used/);
-  assert.equal((await call('/g/not-a-gift')).status, 404);
+  const { donation_url } = (await call(`/api/donate/${token}`)).data;
+  assert.match(donation_url, /^\/g\/[\w-]{22}$/);
+  assert.match((await call(donation_url)).data, /Waiting/);
+  assert.match((await call(`/r/${token}`)).data, /This donation<\/th><td>Waiting to be used/);
+  assert.equal((await call('/g/not-a-donation')).status, 404);
 
   const sheet = xlsx({ Sheet1: [['S.No', 'Budget Head', 'Particulars', 'Voucher No', 'Amount'], [1, 'BH01 Center Operations', 'Room rent, Mr Ramesh 98200 12345', 'V1', 90000], [2, 'BH01 Center Operations', 'Tea', 'V2', 'free'], ['', '', 'Total', '', 90000]] });
   const send = (query, who = 'accounts') => call(`/api/imports?file=dec.xlsx${query}`, { cookie: as[who], method: 'POST', body: sheet, headers: { 'content-type': 'application/octet-stream' } });
@@ -235,15 +235,15 @@ test('an Excel sheet asks what it does not say; then the gift page turns to "Use
   assert.deepEqual([money.months[0].month, money.months[0].approved, one.lines.length, one.tell + one.hold > 0], [month, null, 1, true]);
   assert.match((await call('/funds')).data, /The first list is being prepared/);
   await api('fund', `/api/money/${month}/tell`, {});
-  const gift = (await call(gift_url)).data, list = (await call('/funds')).data;
-  assert.match(gift, /This gift has been used[\s\S]*Nagpur[\s\S]*room rent/);
+  const donation = (await call(donation_url)).data, list = (await call('/funds')).data;
+  assert.match(donation, /This donation has been used[\s\S]*Nagpur[\s\S]*room rent/);
   assert.match(list, /₹90,000/);
-  const { sent: out } = await api('fund', `/api/money/${month}`), donor = await api('fund', `/api/donors/${get('SELECT donor_id FROM donation WHERE view_token = ?', gift_url.slice(3)).donor_id}`), mine = donor.gifts.find((g) => g.gift_url === gift_url);
+  const { sent: out } = await api('fund', `/api/money/${month}`), donor = await api('fund', `/api/donors/${get('SELECT donor_id FROM donation WHERE view_token = ?', donation_url.slice(3)).donor_id}`), mine = donor.donations.find((g) => g.donation_url === donation_url);
   assert.equal((out.queued ?? 0) + (out.held ?? 0), one.tell + one.hold, 'the month says who was told and who was left out by chance');
   assert.deepEqual([mine.used_paise, 'view_token' in mine], [mine.amount_paise, false]);
-  for (const page of [gift, list]) assert.doesNotMatch(page, /Leela|Ramesh|98200|₹300/);
+  for (const page of [donation, list]) assert.doesNotMatch(page, /Leela|Ramesh|98200|₹300/);
   assert.match((await call(`/r/${token}`)).data, /<td>Used/);
-  assert.ok((await api('fund', `/api/expenses/${one.lines[0].id}`)).gifts > 0);
+  assert.ok((await api('fund', `/api/expenses/${one.lines[0].id}`)).donations > 0);
   assert.equal((await call(`/api/expenses/${one.lines[0].id}`, { cookie: as.accounts, body: { label: 'travel' } })).status, 400, 'a change needs a reason');
 });
 
@@ -256,7 +256,7 @@ test('documents download as Word files, and settings keep websites and budget he
   assert.equal((await get2('/api/documents/proposal?cause=x', 'accounts')).status, 403);
   assert.equal((await get2('/api/documents/statement?donor=99999', 'accounts')).status, 400);
 
-  const { causes, largeGift, messageCost, heads } = await api('admin', '/api/settings'), save = (more) => call('/api/settings', { cookie: as.admin, body: { causes, largeGift, messageCost, ...more } });
+  const { causes, largeDonation, messageCost, heads } = await api('admin', '/api/settings'), save = (more) => call('/api/settings', { cookie: as.admin, body: { causes, largeDonation, messageCost, ...more } });
   assert.equal(heads.length, 12);
   assert.equal((await save({ websites: ['http://upayngo.org'] })).status, 400);
   assert.equal((await save({ heads: { BH01: 'Rockets' } })).status, 400);

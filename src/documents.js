@@ -1,8 +1,8 @@
 // Word documents made from the records the app already has. All of them are drafts: staff read, change and send them.
-import { all, get, setting, istDay, rootOf, giftsOf, DEMO } from './db.js';
+import { all, get, setting, istDay, rootOf, donationsOf, DEMO } from './db.js';
 import { inr, clean, UserError } from './payments.js';
 import { niceDate } from './text.js';
-import { spending, addUp, start, fundFlow, lastDay, giftState } from './ledger.js';
+import { spending, addUp, start, fundFlow, lastDay, donationState } from './ledger.js';
 import { approvedMonths, donorsBehind, monthName, dayName, list, theCentre } from './notice.js';
 import { cycleOf, cycleName, range, writeUp } from './reports.js';
 import { docx } from './docx.js';
@@ -11,12 +11,12 @@ const ORG = process.env.ORG_NAME || 'UPAY', DOCX = 'application/vnd.openxmlforma
 const file = (name, d) => ({ name: `${name}.docx`.replace(/[^\w ,.()-]/g, ''), type: DOCX, data: docx({ org: ORG, ...d, blocks: [...(DEMO ? [['note', DEMO]] : []), ...d.blocks] }) });
 const sum = (rows, key = 'paise') => rows.reduce((n, r) => n + r[key], 0), site = () => (process.env.PUBLIC_URL?.startsWith('https://') ? process.env.PUBLIC_URL : null);
 const fund = (wish) => ({ '': 'Where needed most', '-': 'Kept (corpus, membership)', '?': 'Purpose being checked' })[wish] ?? wish;
-const RULE = 'All gifts go into one bank account. In each fund the oldest gift is used first. Money given for one cause or centre never pays for another, and running costs are paid only from gifts for where it is needed most.';
+const RULE = 'All donations go into one bank account. In each fund the oldest donation is used first. Money given for one cause or centre never pays for another, and running costs are paid only from donations for where it is needed most.';
 
 // ---------- The quarterly Donor Utilisation Report ----------
 export function utilisationReport(cycle) {
   const [q1, q2] = range(cycle), today = istDay(), from = q1 < start() ? start() : q1, end = lastDay(q2.slice(0, 7)), to = end < today ? end : today;
-  if (from > to) throw new UserError(`The list of gifts and expenses starts on ${niceDate(start())}. There is nothing for ${cycleName(cycle)}.`);
+  if (from > to) throw new UserError(`The list of donations and expenses starts on ${niceDate(start())}. There is nothing for ${cycleName(cycle)}.`);
   const flow = fundFlow(from, to), spent = spending(from, to), total = sum(spent), used = sum(flow, 'used'), money = (n) => inr(n);
   const lines = get("SELECT count(*) AS n, count(DISTINCT file) AS files FROM expense WHERE status = 'counted' AND spent_on BETWEEN ? AND ?", from, to), people = donorsBehind(from, to), open = approvedMonths().map((m) => m.month).filter((m) => m >= from.slice(0, 7) && m <= to.slice(0, 7)).sort();
   const news = all("SELECT a.date, a.summary, a.source_url AS url, c.name AS centre FROM activity a LEFT JOIN centre c ON c.id = a.centre_id WHERE a.status = 'confirmed' AND a.concern IS NULL AND a.source_url IS NOT NULL AND a.date BETWEEN ? AND ? ORDER BY a.date", from, to);
@@ -28,43 +28,43 @@ export function utilisationReport(cycle) {
     title: 'Donor Utilisation Report', subtitle: `${ORG}, ${from === q1 && to === end ? cycleName(cycle) : `${niceDate(from)} to ${niceDate(to)}`}`,
     blocks: [
       ['note', `Draft, made on ${niceDate(today)} from ${lines.n.toLocaleString('en-IN')} expense lines in ${lines.files} ${lines.files === 1 ? 'sheet' : 'sheets'}. Please check it before it is sent or published.${to === end ? '' : ' The quarter is not over yet.'}`],
-      ['p', `Donors gave ${money(sum(flow, 'received'))} in this period. Gifts worth ${money(used)} from ${people.toLocaleString('en-IN')} ${people === 1 ? 'donor' : 'donors'} were used. At the end, ${money(waiting)} was waiting for its turn.`],
+      ['p', `Donors gave ${money(sum(flow, 'received'))} in this period. Donations worth ${money(used)} from ${people.toLocaleString('en-IN')} ${people === 1 ? 'donor' : 'donors'} were used. At the end, ${money(waiting)} was waiting for its turn.`],
       ['h1', 'What came in and what was used'],
       ['table', { head: ['Given for', 'At the start', 'Came in', 'Used', 'Left at the end'], rows: flow.map((f) => [fund(f.wish), money(f.opening), money(f.received), money(f.used), money(f.left)]), foot: ['Total', ...['opening', 'received', 'used', 'left'].map((k) => money(sum(flow, k)))], widths: [3, 2, 2, 2, 2], numbers: [1, 2, 3, 4] }],
       ['note', `This list starts on ${niceDate(start())}. Money that came in before that day is not in it.`],
       ...(total ? [
         ['h1', 'What the money was used for'], table('cause', cause, 'Cause', labels),
-        ['p', `The centres and offices spent ${money(total)}. Of this, ${money(used)} is matched to the gifts above. ${total > used ? `The other ${money(total - used)} was paid from money received earlier or from other income.` : ''}`],
+        ['p', `The centres and offices spent ${money(total)}. Of this, ${money(used)} is matched to the donations above. ${total > used ? `The other ${money(total - used)} was paid from money received earlier or from other income.` : ''}`],
         ['h2', 'By budget head'], table('head', head, 'Budget head'), ['h2', 'By centre'], table('centre', centre, 'Centre', children),
       ] : [['p', 'No expense sheet has been imported for this period yet.']]),
       ...(news.length ? [['h1', 'News we published'], ...news.map((n) => ['li', [`${niceDate(n.date)}${n.centre ? `, ${n.centre}` : ''}: ${n.summary} `, { text: 'Read it', link: n.url }]])] : []),
       ['h1', 'How we count'], ['p', RULE],
-      ['p', [open.length ? `The lists for ${list(open.map(monthName))} are approved and public` : 'No month of this period is approved and public yet', ...(open.length && site() ? [' at ', { text: `${site().replace('https://', '')}/funds`, link: `${site()}/funds` }] : []), '. Every donor can see on a page of their own whether their gift was used.']],
+      ['p', [open.length ? `The lists for ${list(open.map(monthName))} are approved and public` : 'No month of this period is approved and public yet', ...(open.length && site() ? [' at ', { text: `${site().replace('https://', '')}/funds`, link: `${site()}/funds` }] : []), '. Every donor can see on a page of their own whether their donation was used.']],
       ['table', { head: ['Prepared by', 'Checked by the treasurer', 'Date'], rows: [[' ', ' ', ' ']] }],
     ],
   });
 }
 
-// ---------- What one donor's gifts were used for, for a company's accountant ----------
+// ---------- What one donor's donations were used for, for a company's accountant ----------
 export function statement(donorId) {
   const id = rootOf(Number(donorId) || 0);
   if (!id) throw new UserError('That donor was not found.');
-  const d = get('SELECT name FROM donor WHERE id = ?', id), gifts = giftsOf(id, istDay(Date.parse(start()) - 864e5)).map((g) => ({ ...g, state: giftState(g.id) })).filter((g) => g.state.day >= start());
-  if (!gifts.length) throw new UserError(`This donor has no gifts since ${niceDate(start())}, when the list starts.`);
-  const ids = JSON.stringify(gifts.map((g) => g.id)), rows = all(`SELECT e.spent_on AS day, c.name AS centre, e.head, e.label, e.voucher, sum(u.paise) AS paise FROM used u JOIN expense e ON e.id = u.expense_id LEFT JOIN centre c ON c.id = e.centre_id
-    WHERE u.donation_id IN (SELECT value FROM json_each(?)) GROUP BY e.id ORDER BY e.spent_on, e.id`, ids), used = sum(rows), given = sum(gifts);
+  const d = get('SELECT name FROM donor WHERE id = ?', id), donations = donationsOf(id, istDay(Date.parse(start()) - 864e5)).map((g) => ({ ...g, state: donationState(g.id) })).filter((g) => g.state.day >= start());
+  if (!donations.length) throw new UserError(`This donor has no donations since ${niceDate(start())}, when the list starts.`);
+  const ids = JSON.stringify(donations.map((g) => g.id)), rows = all(`SELECT e.spent_on AS day, c.name AS centre, e.head, e.label, e.voucher, sum(u.paise) AS paise FROM used u JOIN expense e ON e.id = u.expense_id LEFT JOIN centre c ON c.id = e.centre_id
+    WHERE u.donation_id IN (SELECT value FROM json_each(?)) GROUP BY e.id ORDER BY e.spent_on, e.id`, ids), used = sum(rows), given = sum(donations);
   return file(`${ORG} statement of expenditure ${d.name ?? id}`, {
     title: 'Statement of expenditure', subtitle: `${ORG}, for ${d.name ?? `donor ${id}`}, ${niceDate(start())} to ${niceDate(istDay())}`,
     blocks: [
       ['note', 'Draft for the accountant. This is not a certificate. The accountant checks each line against its voucher first.'],
       ['p', `${inr(given)} received, ${inr(used)} used, ${inr(given - used)} not used yet.`],
       ['h1', 'Received'],
-      ['table', { head: ['Date', 'Receipt', 'Given for', 'Amount', 'Used', 'Not used yet'], rows: gifts.map((g) => [niceDate(g.received_at), get('SELECT receipt_no AS n FROM donation WHERE id = ?', g.id).n ?? '', `${fund(g.state.wish)}${g.state.centre ? `, ${g.state.centre}` : ''}`, inr(g.paise), inr(g.state.used), inr(g.paise - g.state.used)]), foot: ['Total', '', '', inr(given), inr(used), inr(given - used)], widths: [3, 3, 4, 3, 3, 3], numbers: [3, 4, 5] }],
+      ['table', { head: ['Date', 'Receipt', 'Given for', 'Amount', 'Used', 'Not used yet'], rows: donations.map((g) => [niceDate(g.received_at), get('SELECT receipt_no AS n FROM donation WHERE id = ?', g.id).n ?? '', `${fund(g.state.wish)}${g.state.centre ? `, ${g.state.centre}` : ''}`, inr(g.paise), inr(g.state.used), inr(g.paise - g.state.used)]), foot: ['Total', '', '', inr(given), inr(used), inr(given - used)], widths: [3, 3, 4, 3, 3, 3], numbers: [3, 4, 5] }],
       ...(rows.length ? [['h1', 'Used for'],
         ['table', { head: ['Budget head', 'Amount'], rows: addUp(rows.map((r) => ({ ...r, head: r.head ?? 'No budget head' })), 'head').map((h) => [h.name, inr(h.paise)]), foot: ['Total', inr(used)], widths: [5, 2], numbers: [1] }],
         ['h1', 'Every expense'],
         ['table', { head: ['Date', 'Centre', 'Budget head', 'What for', 'Voucher', 'Amount'], rows: rows.map((r) => [niceDate(r.day), r.centre ?? 'Office', r.head ?? '', r.label, r.voucher ?? '', inr(r.paise)]), foot: ['Total', '', '', '', '', inr(used)], widths: [5, 6, 8, 7, 5, 5], numbers: [5] }]] : []),
-      ['h1', 'How the amounts were worked out'], ['p', RULE], ['p', 'Where several gifts paid for one expense, only the part that belongs to this donor is listed.'],
+      ['h1', 'How the amounts were worked out'], ['p', RULE], ['p', 'Where several donations paid for one expense, only the part that belongs to this donor is listed.'],
     ],
   });
 }
@@ -99,7 +99,7 @@ export async function proposal({ cause, centreId, children, months, company }) {
       ['h1', 'What it costs'], ['p', `These are not estimates. They are what ${cost.centres === 1 && centre ? where : `${cost.centres} ${cost.centres === 1 ? 'centre' : 'centres'}`} really spent on ${cause} in ${list(cost.months.map(monthName))}, divided by the children there.`],
       ['table', { head: ['What for', 'Spent per child and month', `For ${n.toLocaleString('en-IN')} children, ${m} ${m === 1 ? 'month' : 'months'}`], rows: plan.map((i) => [i.name, inr(Math.round(i.paise)), inr(i.total)]), foot: ['Total', inr(each), inr(total)], widths: [4, 3, 3], numbers: [1, 2] }],
       ['h1', 'How you will know what your money did'],
-      ['li', 'A web page for your gift that shows whether it is used, where, when and for what.'], ['li', 'A utilisation report every quarter: what came in, what was used and what is left.'], ['li', 'A statement of every expense with its voucher number, ready for your accountant.'],
+      ['li', 'A web page for your donation that shows whether it is used, where, when and for what.'], ['li', 'A utilisation report every quarter: what came in, what was used and what is left.'], ['li', 'A statement of every expense with its voucher number, ready for your accountant.'],
       ...(facts.length ? [['h1', `About ${ORG}`], ...facts.map((f) => ['li', [{ text: `${f.question} `, bold: true }, `${f.answer} (${f.source})`]])] : []),
     ],
   });

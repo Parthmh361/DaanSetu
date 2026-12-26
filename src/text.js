@@ -196,7 +196,7 @@ export function checkSentence(text, allowed, childNames = [], appeal = false, qu
   const vague = !quote && text.match(VAGUE)?.[0];
   if (vague) problems.push(`"${vague}" is a claim about quantity that the source record does not make`);
   if (/₹|\brs\.?\s*\d|\brupees?\b/i.test(text) || (!appeal && /\byour (?:gift|donation|money|contribution|support)\b/i.test(text)))
-    problems.push('Leave money and "your gift" out; that line is added for each donor in approved wording');
+    problems.push('Leave money and "your donation" out; that line is added for each donor in approved wording');
   const child = childNames.find((n) => new RegExp(`(?<![\\p{L}])${n}(?![\\p{L}])`, 'iu').test(text));
   if (child) problems.push(`"${child}" is a child's name without recorded consent`);
   return problems;

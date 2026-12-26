@@ -10,7 +10,7 @@ import { queue, sendSaved } from './outbox.js';
 import { setConsent, stopOutreach, resumeOutreach } from './donors.js';
 import { newActivity, readText, getActivity, setFields, withCause, missing, confirmActivity, savePhoto, setPhotoConsent } from './activities.js';
 import { canStorePan } from './secure.js';
-import { giftState, giftToken } from './ledger.js';
+import { donationState, donationToken } from './ledger.js';
 import { sortDonorMessage } from './ai.js';
 
 const env = process.env, ORG = env.ORG_NAME || 'UPAY';
@@ -65,8 +65,8 @@ async function donorSays(c) {
   }
   if (s.ask === 'confirm' && YES.test(m.text)) return onTap(c, 'yes');
   if (s.ask === 'confirm' && NO.test(m.text)) return onTap(c, 'no');
-  if (s.ask === 'amount' && readAmount(m.text).amount) return startGift(c, { ...s.gift, ...pickGift(read), amount: readAmount(m.text).amount });
-  if (s.ask === 'cause' && readCause(m.text, causes).cause) return startGift(c, { ...s.gift, cause: readCause(m.text, causes).cause });
+  if (s.ask === 'amount' && readAmount(m.text).amount) return startDonation(c, { ...s.donation, ...pickDonation(read), amount: readAmount(m.text).amount });
+  if (s.ask === 'cause' && readCause(m.text, causes).cause) return startDonation(c, { ...s.donation, cause: readCause(m.text, causes).cause });
   if (read.intent !== 'unknown' && read.intent !== 'question') return DO[read.intent](c, read);
   if (/\b(?:aaye|aae|present|attendance|attended|came|hazir|upasthit)\b/i.test(m.text) && readUpdate(m.text, istDay()).child_count)
     return reply(c, { text: 'This number is not registered for centre updates, so nothing was saved. Please ask the office to add your number.' });
@@ -79,9 +79,9 @@ async function donorSays(c) {
   return read.intent === 'question' ? listFacts(c) : menu(c);
 }
 
-const pickGift = ({ amount, cause, dedication }) => Object.fromEntries(Object.entries({ amount, cause, dedication }).filter(([, v]) => v));
+const pickDonation = ({ amount, cause, dedication }) => Object.fromEntries(Object.entries({ amount, cause, dedication }).filter(([, v]) => v));
 const DO = {
-  donate: (c, read) => startGift(c, { ...(c.state.ask && c.state.gift), ...pickGift(read) }),
+  donate: (c, read) => startDonation(c, { ...(c.state.ask && c.state.donation), ...pickDonation(read) }),
   stop(c) {
     if (c.donorId) stopOutreach(c.donorId, `WhatsApp message ${c.m.id}`);
     c.state = {};
@@ -109,16 +109,16 @@ const DO = {
     return reply(c, { text: 'Your recent donations:\n' + rows.map((g) => `• ${inr(g.amount_paise)}${g.cause ? ` for ${g.cause}` : ''}, ${niceDate(g.received_at)}${g.status === 'refunded' ? ' (refunded)' : whereIs(g.id)}${g.receipt_no ? `\n   Receipt ${g.receipt_no}${g.token && site() ? `: ${site()}/r/${g.token}` : ''}` : ''}`).join('\n') });
   },
   monthly: (c) => handOver(c, 'Monthly giving', 'Thank you! Monthly giving works through UPI AutoPay. A team member will set it up with you here.'),
-  foreign: (c) => handOver(c, 'Foreign donor', 'Thank you for thinking of us. Gifts from outside India follow special rules, so a team member will reply here before you pay anything.'),
-  corporate: (c) => handOver(c, 'Company donor', 'Thank you! Company gifts are handled by our team. Someone will reply here soon.'),
+  foreign: (c) => handOver(c, 'Foreign donor', 'Thank you for thinking of us. Donations from outside India follow special rules, so a team member will reply here before you pay anything.'),
+  corporate: (c) => handOver(c, 'Company donor', 'Thank you! Company donations are handled by our team. Someone will reply here soon.'),
   complaint: (c) => handOver(c, 'Complaint', 'I am sorry about this. A team member will look into it and reply here. We will not send you any requests in the meantime.'),
 };
 DO.question = listFacts;
 
 // The answer to "what happened to my money?"
 function whereIs(donationId) {
-  const { state } = giftState(donationId), word = { used: ', used', part: ', partly used', waiting: ', waiting to be used' }[state];
-  return word ? `${word}${site() ? `: ${site()}/g/${giftToken(donationId)}` : ''}` : '';
+  const { state } = donationState(donationId), word = { used: ', used', part: ', partly used', waiting: ', waiting to be used' }[state];
+  return word ? `${word}${site() ? `: ${site()}/g/${donationToken(donationId)}` : ''}` : '';
 }
 
 // First contact: they have just written, so free-form replies are allowed for the next 24 hours.
@@ -129,31 +129,31 @@ function handOver(c, kind, text) {
   return reply(c, { text });
 }
 
-async function startGift(c, gift) {
+async function startDonation(c, donation) {
   const s = c.state;
-  s.gift = gift;
-  if (gift.amount >= setting('largeGift')) {
-    delete s.gift;
-    return handOver(c, 'Large gift', `Thank you so much! For a gift of ${inr(gift.amount * 100)} a team member will contact you personally and help with the payment.`);
+  s.donation = donation;
+  if (donation.amount >= setting('largeDonation')) {
+    delete s.donation;
+    return handOver(c, 'Large donation', `Thank you so much! For a donation of ${inr(donation.amount * 100)} a team member will contact you personally and help with the payment.`);
   }
-  if (!gift.amount) {
+  if (!donation.amount) {
     s.ask = 'amount';
-    return reply(c, { text: `Thank you! How much would you like to give${gift.cause ? ` for ${gift.cause}` : ''}? Choose, or type any amount.`, options: [500, 1000, 2500].map((n) => opt(`amount:${n}`, inr(n * 100))) });
+    return reply(c, { text: `Thank you! How much would you like to give${donation.cause ? ` for ${donation.cause}` : ''}? Choose, or type any amount.`, options: [500, 1000, 2500].map((n) => opt(`amount:${n}`, inr(n * 100))) });
   }
-  if (!gift.cause) {
+  if (!donation.cause) {
     s.ask = 'cause';
-    return reply(c, { text: `${inr(gift.amount * 100)}, thank you! What should your gift support?`, options: setting('causes').map((x) => opt(`cause:${x}`, x)) });
+    return reply(c, { text: `${inr(donation.amount * 100)}, thank you! What should your donation support?`, options: setting('causes').map((x) => opt(`cause:${x}`, x)) });
   }
   s.ask = 'confirm';
-  return reply(c, { text: `*${inr(gift.amount * 100)}* for *${gift.cause}*${gift.dedication ? `, ${gift.dedication}` : ''}.\n\nShall I send the payment link?`, options: [opt('yes', 'Yes, send it'), opt('change', 'Change'), opt('no', 'Not now')] });
+  return reply(c, { text: `*${inr(donation.amount * 100)}* for *${donation.cause}*${donation.dedication ? `, ${donation.dedication}` : ''}.\n\nShall I send the payment link?`, options: [opt('yes', 'Yes, send it'), opt('change', 'Change'), opt('no', 'Not now')] });
 }
 
 async function onTap(c, id) {
   const { state: s } = c, [what, ...rest] = id.split(':'), value = rest.join(':');
-  if (what === 'amount') return startGift(c, { ...s.gift, amount: Number(value) });
-  if (what === 'cause') return startGift(c, { ...s.gift, cause: value });
-  if (what === 'give' || what === 'change') return startGift(c, what === 'change' && s.gift?.dedication ? { dedication: s.gift.dedication } : {});
-  if (what === 'no') { delete s.gift; delete s.ask; return reply(c, { text: 'No problem. Send a message here whenever you like.' }); }
+  if (what === 'amount') return startDonation(c, { ...s.donation, amount: Number(value) });
+  if (what === 'cause') return startDonation(c, { ...s.donation, cause: value });
+  if (what === 'give' || what === 'change') return startDonation(c, what === 'change' && s.donation?.dedication ? { dedication: s.donation.dedication } : {});
+  if (what === 'no') { delete s.donation; delete s.ask; return reply(c, { text: 'No problem. Send a message here whenever you like.' }); }
   if (what === 'yes') return sendPayment(c);
   if (what === 'status') return DO.status(c);
   if (what === 'ask') return listFacts(c);
@@ -168,12 +168,12 @@ async function onTap(c, id) {
 }
 
 async function sendPayment(c) {
-  const { state: s, m } = c, g = s.gift;
-  if (!g?.amount || !g.cause) return startGift(c, g ?? {});
+  const { state: s, m } = c, g = s.donation;
+  if (!g?.amount || !g.cause) return startDonation(c, g ?? {});
   delete s.ask;
   const open = c.donorId && openIntent(c.donorId), again = open && open.amount_paise === g.amount * 100 && open.purpose === g.cause;
   const i = again ? open : await requestPayment({ ...c.to, name: m.name, amount: g.amount, purpose: g.cause, dedication: g.dedication, channel: 'whatsapp' });
-  delete s.gift;
+  delete s.donation;
   if (!c.donorId) remember(c, findDonor(c.to));
   if (i.link_url) {
     return reply(c, {
@@ -203,36 +203,36 @@ function askConsent(c, hello = '', memorial = false) {
   return reply(c, { text: `${hello}May we write to you here? We share short reports from the centres, and may ask for support at most once a month.`, options: [opt('agree:all', 'News and requests'), ...news] });
 }
 
-const gift = (id) => get(`SELECT g.*, i.token, i.wants, i.donor_pan, coalesce(i.donor_name, d.name) AS name, coalesce(d.merged_into, d.id) AS root, r.phone, r.jid, r.wa_user_id, r.last_inbound_at FROM donation g
+const donation = (id) => get(`SELECT g.*, i.token, i.wants, i.donor_pan, coalesce(i.donor_name, d.name) AS name, coalesce(d.merged_into, d.id) AS root, r.phone, r.jid, r.wa_user_id, r.last_inbound_at FROM donation g
   JOIN donor d ON d.id = g.donor_id JOIN donor r ON r.id = coalesce(d.merged_into, d.id) LEFT JOIN intent i ON i.id = g.intent_id WHERE g.id = ?`, id);
 const keyOf = (d) => d.phone ?? d.wa_user_id ?? d.jid;
 
 async function thankNow(id, c) {
-  const g = gift(id);
-  if (!g || get("SELECT 1 FROM message WHERE donation_id = ? AND category = 'receipt' AND status != 'failed'", id)) return; // one acknowledgement per gift
+  const g = donation(id);
+  if (!g || get("SELECT 1 FROM message WHERE donation_id = ? AND category = 'receipt' AND status != 'failed'", id)) return; // one acknowledgement per donation
   const lines = [
-    `✅ We received your ${g.method === 'cash' ? 'cash ' : ''}gift of *${inr(g.amount_paise)}*${g.cause ? ` for *${g.cause}*` : ''}${g.dedication ? `, ${g.dedication}` : ''}.`,
+    `✅ We received your ${g.method === 'cash' ? 'cash ' : ''}donation of *${inr(g.amount_paise)}*${g.cause ? ` for *${g.cause}*` : ''}${g.dedication ? `, ${g.dedication}` : ''}.`,
     `${g.receipt_no ? `Acknowledgement no. ${g.receipt_no}, ` : ''}${niceDate(g.received_at)}`,
     isMemorial(g.dedication) ? `Thank you${g.name ? `, ${g.name}` : ''}. We are honoured to remember them with you.` : `Thank you${g.name ? `, ${g.name}` : ''}!`,
     g.token && site() && `Receipt: ${site()}/r/${g.token}`,
-    site() && `See what your gift does: ${site()}/g/${giftToken(id)}`,
+    site() && `See what your donation does: ${site()}/g/${donationToken(id)}`,
     // The tax certificate is a separate yearly document, so this message never claims to be one.
     g.token && site() && env.ORG_80G_NO && !g.donor_pan && canStorePan() && `For a tax certificate, add your PAN here (please never send it in this chat): ${site()}/p/${g.token}`,
   ];
   await sendSaved(queue({ donorId: g.root, category: 'receipt', body: lines.filter(Boolean).join('\n\n'), donationId: id }),
     { template: { name: 'donation_ack', values: [g.name || 'friend', inr(g.amount_paise), g.cause || 'our work', niceDate(g.received_at), g.receipt_no || 'pending', ORG] } });
-  if (g.wants) return setConsent(g.root, Object.fromEntries(g.wants.split(',').map((w) => [w, true])), `Donate page, gift ${id}`);
+  if (g.wants) return setConsent(g.root, Object.fromEntries(g.wants.split(',').map((w) => [w, true])), `Donate page, donation ${id}`);
   if (g.wants !== null || !keyOf(g) || !g.last_inbound_at || get('SELECT 1 FROM consent WHERE donor_id = ?', g.root)) return;
   const own = c ?? { key: keyOf(g), donorId: g.root, state: load(keyOf(g)) };
   await askConsent(own, '', isMemorial(g.dedication));
   if (!c) save(own.key, own.state);
 }
 const forDonor = (d, job) => inOrder(keyOf(d) ?? `donor:${d.root ?? d.id}`, job);
-export const thank = (donationId) => { const g = gift(donationId); return g ? forDonor(g, () => thankNow(donationId)) : null; };
+export const thank = (donationId) => { const g = donation(donationId); return g ? forDonor(g, () => thankNow(donationId)) : null; };
 
 const tell = (donorId, text) => sendSaved(queue({ donorId, category: 'chat', body: text }));
 export const tellFailed = (i) => tell(rootOf(i.donor_id), `Your payment of ${inr(i.payable_paise)} did not go through. If any money left your account, your bank normally returns it within a few days. You can try again with the same link: ${i.link_url}`);
-export const tellRefund = (donationId) => { const g = gift(donationId); return tell(g.root, `${inr(g.refunded_paise)} of your gift from ${niceDate(g.received_at)} has been refunded to you. Banks normally need a few days to show it. If you did not expect this, please reply here.`); };
+export const tellRefund = (donationId) => { const g = donation(donationId); return tell(g.root, `${inr(g.refunded_paise)} of your donation from ${niceDate(g.received_at)} has been refunded to you. Banks normally need a few days to show it. If you did not expect this, please reply here.`); };
 
 // One reminder for a link that was not used, then it simply expires.
 export async function remindUnpaid() {

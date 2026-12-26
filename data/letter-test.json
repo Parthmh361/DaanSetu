@@ -1,6 +1,6 @@
 {
  "source": "DonorsChoose.org open data, August 2015",
- "gifts": 4631338,
+ "donations": 4631338,
  "donors": 1713621,
  "projects": 878852,
  "first": 838074,
@@ -23,7 +23,7 @@
    "low": 0.843,
    "high": 1.032
   },
-  "gifts": [
+  "donations": [
    3039,
    3410
   ],
@@ -46,7 +46,7 @@
    "low": 0.998,
    "high": 1.161
   },
-  "gifts": [
+  "donations": [
    6522,
    5697
   ],
@@ -81,7 +81,7 @@
    "low": 0.85,
    "high": 1.084
   },
-  "gifts": [
+  "donations": [
    1748,
    1888
   ],
@@ -104,7 +104,7 @@
    "low": 0.768,
    "high": 1.04
   },
-  "gifts": [
+  "donations": [
    1291,
    1522
   ],
@@ -127,7 +127,7 @@
    "low": 1.01,
    "high": 1.358
   },
-  "gifts": [
+  "donations": [
    993,
    866
   ],
@@ -150,7 +150,7 @@
    "low": 0.751,
    "high": 0.959
   },
-  "gifts": [
+  "donations": [
    2046,
    2544
   ],

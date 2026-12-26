@@ -81,7 +81,7 @@ export async function writeStory({ centre, period, records, reader }, names) {
     `You write for ${reader} of an Indian education charity, in warm, plain English that a school teacher would use.
 Write 3 to 6 sentences about ${centre} for ${period}, using only the records given. ${DATA_ONLY}
 Each sentence must list the ids of the records it is based on. Copy numbers and dates exactly; never add, total, estimate or compare them.
-Do not mention amounts of money, gifts or "your". A record of the kind "Money used" says what money was spent on; you may say that in plain words. Do not name any person. Do not use words like many, most, half or dozens. No greeting and no closing line.`,
+Do not mention amounts of money, donations or "your". A record of the kind "Money used" says what money was spent on; you may say that in plain words. Do not name any person. Do not use words like many, most, half or dozens. No greeting and no closing line.`,
     { records }, object({ sentences: { type: 'array', items: object({ text: str, sources: { type: 'array', items: int } }) } }), names);
   return r?.sentences?.length ? r.sentences : null;
 }
@@ -89,7 +89,7 @@ Do not mention amounts of money, gifts or "your". A record of the kind "Money us
 export async function writeAppeal({ situation, cause, story }) {
   const r = await ask(
     `You write one short WhatsApp message (2 to 3 sentences, at most 60 words) from an Indian education charity to past donors who gave for ${cause}.
-Situation: ${situation}. Be grateful and specific, never guilt-tripping or urgent. Do not state any number or amount, do not promise what a gift will buy,
+Situation: ${situation}. Be grateful and specific, never guilt-tripping or urgent. Do not state any number or amount, do not promise what a donation will buy,
 and do not include a greeting, a name, a link or an opt-out line: those are added afterwards. ${DATA_ONLY}`,
     { recent_story: story }, object({ message: str }));
   return r?.message?.trim() || null;

@@ -17,15 +17,15 @@ function basics(d) {
   const form = h('form.view', { onsubmit: (e) => e.preventDefault() }, h('div.grid2',
     field({ name: 'causes', label: 'Causes, one per line', type: 'textarea', rows: 5, value: d.causes.join('\n'), help: 'Shown on WhatsApp and the donate page. Keep one “needed most” choice.' }),
     field({ name: 'prices', label: 'Examples on the donate page, one per line', type: 'textarea', rows: 5, value: Object.entries(d.prices).map(([c, text]) => `${c}: ${text}`).join('\n'), help: 'The cause, a colon, then what an amount pays for.' }),
-    h('div.view', field({ name: 'largeGift', label: 'From this amount in rupees, a person takes over the chat', type: 'number', min: 1000, value: d.largeGift }), field({ name: 'messageCost', label: 'Cost of one WhatsApp message in rupees', type: 'number', min: 0, step: '0.01', value: d.messageCost }), field({ name: 'reportMinutesByHand', label: 'Minutes one donor report takes by hand', type: 'number', min: 1, value: d.reportMinutesByHand, help: 'Leave empty if unknown. The dashboard then shows no saved hours.' }))),
-    h('div.acts.left', btn('Save', async () => { const v = values(form); await saved(api('/api/settings', { ...v, causes: v.causes.split('\n'), prices: v.prices.split('\n'), largeGift: Number(v.largeGift), messageCost: Number(v.messageCost), reportMinutesByHand: v.reportMinutesByHand || null })); say('Saved.'); }, 'pri')));
+    h('div.view', field({ name: 'largeDonation', label: 'From this amount in rupees, a person takes over the chat', type: 'number', min: 1000, value: d.largeDonation }), field({ name: 'messageCost', label: 'Cost of one WhatsApp message in rupees', type: 'number', min: 0, step: '0.01', value: d.messageCost }), field({ name: 'reportMinutesByHand', label: 'Minutes one donor report takes by hand', type: 'number', min: 1, value: d.reportMinutesByHand, help: 'Leave empty if unknown. The dashboard then shows no saved hours.' }))),
+    h('div.acts.left', btn('Save', async () => { const v = values(form); await saved(api('/api/settings', { ...v, causes: v.causes.split('\n'), prices: v.prices.split('\n'), largeDonation: Number(v.largeDonation), messageCost: Number(v.messageCost), reportMinutesByHand: v.reportMinutesByHand || null })); say('Saved.'); }, 'pri')));
   return card('Causes and numbers', form);
 }
 
 function heads(d) {
   const form = h('form.view', { onsubmit: (e) => e.preventDefault() }, h('div.grid2', d.heads.map((x) => field({ name: x.code, label: `${x.code} ${x.name}`, type: 'select', value: x.cause ?? '', options: [['', 'Running costs'], ...d.causes.filter((c) => !/needed most/i.test(c)).map((c) => [c, c])] }))),
     h('div.acts.left', btn('Save', async () => { await api('/api/settings', { heads: values(form) }); say('Saved. It counts for sheets you import from now on.'); }, 'pri')));
-  return card('Which gifts pay for which budget head', note('The treasurer decides this once. Running costs are paid only from “Where needed most”.'), h('details', h('summary', 'Show the 12 budget heads'), form));
+  return card('Which donations pay for which budget head', note('The treasurer decides this once. Running costs are paid only from “Where needed most”.'), h('details', h('summary', 'Show the 12 budget heads'), form));
 }
 
 function website(d) {

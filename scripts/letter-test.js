@@ -1,12 +1,12 @@
-// Does telling donors what their gift did bring them back? Tested on real money gifts: DonorsChoose's open data,
-// which holds every gift to a US school project and the day the package "what your gift did" was mailed to its donors.
+// Does telling donors what their donation did bring them back? Tested on real donations of money: DonorsChoose's open data,
+// which holds every donation to a US school project and the day the package "what your donation did" was mailed to its donors.
 // The method was fixed before the first look at a result:
-//   Who: people whose first gift ever was their own money for one project that was then funded. No teachers.
+//   Who: people whose first donation ever was their own money for one project that was then funded. No teachers.
 //   Left out: packages dated less than 4 weeks after the funding. From 2006 to 2008 only 1 in 100 came that fast; since 2010 up to a third are dated in the first week, which looks like an automatic entry without a package.
-//   Fair pairs: projects funded in the same week, seen in the same month, similar gifts. Some donors got the package in the last 8 weeks, the others get it in the coming 8.
-//   Counted: the second gift, above all to another teacher's class, because the same teacher may simply ask again.
+//   Fair pairs: projects funded in the same week, seen in the same month, similar donations. Some donors got the package in the last 8 weeks, the others get it in the coming 8.
+//   Counted: the second donation, above all to another teacher's class, because the same teacher may simply ask again.
 //   Counter-check: the same comparison 8 weeks earlier, when nobody has the package yet. A difference there comes from the teachers (quick ones may have more loyal donors), so the result is divided by it.
-// Added after the first result, to see why the usual comparison looks so good: who gave again within a year, with and without a package, and how many of those gifts came before the package was even sent.
+// Added after the first result, to see why the usual comparison looks so good: who gave again within a year, with and without a package, and how many of those donations came before the package was even sent.
 // Usage: npm run letter-test [-- folder]      Downloads about 750 MB the first time; a stopped download goes on where it was.
 import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync, renameSync, openSync, readSync, closeSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,7 +84,7 @@ export async function analyse(dir) {
     [funded, mailed, by] = [grow(funded, p), grow(mailed, p), grow(by, p)];
     by[p] = teacher(t(1)); funded[p] = t(2) === 'completed' ? dayOf(t(3)) : -1; mailed[p] = dayOf(t(4));
   });
-  // Gifts, in the order of the file
+  // Donations, in the order of the file
   const donor = ids();
   let who = new Int32Array(1 << 20), what = new Int32Array(1 << 20), when = new Int32Array(1 << 20), dollars = new Float32Array(1 << 20), marks = new Uint8Array(1 << 20), n = 0, last = 0;
   await readCsv(join(dir, 'donations.zip'), ['_projectid', '_donor_acctid', 'is_teacher_acct', 'donation_timestamp', 'donation_total', 'payment_method', 'via_giving_page', 'thank_you_packet_mailed'], (t) => {
@@ -94,17 +94,17 @@ export async function analyse(dir) {
     who[n] = donor(t(1)); what[n] = project.find(t(0)); when[n] = day; dollars[n] = Number(t(4)) || 0; last = Math.max(last, day);
     marks[n++] = (OWN.has(t(5)) ? 1 : 0) | (t(2) === 't' ? 2 : 0) | (t(6) === 't' ? 4 : 0) | (t(7) === 't' ? 8 : 0);
   });
-  // The gifts of each donor side by side
+  // The donations of each donor side by side
   const start = new Int32Array(donor.count() + 1), order = new Int32Array(n);
   for (let i = 0; i < n; i++) start[who[i] + 1]++;
   for (let d = 0; d < donor.count(); d++) start[d + 1] += start[d];
   const fill = start.slice();
   for (let i = 0; i < n; i++) order[fill[who[i]]++] = i;
 
-  // Days watched and second gifts, for each window around the package, in each group of comparable donors. GROUPS is only for the range of the result.
+  // Days watched and second donations, for each window around the package, in each group of comparable donors. GROUPS is only for the range of the result.
   const months = Math.ceil((last - FROM) / 30.4375) + 1, STRATA = months * WEEKS * 12, size = STRATA * WINDOWS.length * GROUPS;
-  const time = new Uint32Array(size), any = new Uint16Array(size), other = new Uint16Array(size), waits = [], out = { gifts: n, donors: donor.count(), projects: project.count(), first: 0, used: 0 };
-  const people = []; // [stratum without time, funded, mailed, second gift, to another teacher, group]
+  const time = new Uint32Array(size), any = new Uint16Array(size), other = new Uint16Array(size), waits = [], out = { donations: n, donors: donor.count(), projects: project.count(), first: 0, used: 0 };
+  const people = []; // [stratum without time, funded, mailed, second donation, to another teacher, group]
   const usual = Object.fromEntries(['withPackage', 'without'].map((k) => [k, { donors: 0, again: 0, toAnotherTeacher: 0, beforeThePackage: 0 }]));
   for (let d = 0; d < donor.count(); d++) {
     let first = Infinity, second = Infinity, elsewhere = false, one = -1, fine = true;
@@ -115,7 +115,7 @@ export async function analyse(dir) {
     const p = what[one], f = funded[p], m = mailed[p];
     if (second < Infinity) for (let k = start[d]; k < start[d + 1]; k++) { const i = order[k]; if (when[i] === second && marks[i] & 1 && what[i] >= 0 && by[what[i]] !== by[p]) elsewhere = true; }
     if (f >= first && first + 365 <= last) { const s = usual[m < 0 ? 'without' : 'withPackage']; s.donors++; if (second <= first + 365) { s.again++; s.toAnotherTeacher += elsewhere ? 1 : 0; s.beforeThePackage += second < m ? 1 : 0; } }
-    if (f < first || m - f < FASTEST || f + WEEKS * 7 > last || second <= f) continue; // funded after the gift, a package that can be real, a full year to watch, and still a one-time donor when it was funded
+    if (f < first || m - f < FASTEST || f + WEEKS * 7 > last || second <= f) continue; // funded after the donation, a package that can be real, a full year to watch, and still a one-time donor when it was funded
     out.used++; waits.push(m - f);
     people.push([((marks[one] & 4 ? 1 : 0) * 3 + (dollars[one] < 50 ? 0 : dollars[one] < 100 ? 1 : 2)) * 2 + (marks[one] & 8 ? 1 : 0), f, m, second, elsewhere, p % GROUPS]);
   }
@@ -142,7 +142,7 @@ export async function analyse(dir) {
       }
     }
     const log = Array.from(num, (v, g) => Math.log(v / den[g]));
-    return { log, gifts: got, rate: (got[0] / watched[0]) * SPAN * 100 }; // rate: second gifts of 100 donors in 8 weeks
+    return { log, donations: got, rate: (got[0] / watched[0]) * SPAN * 100 }; // rate: second donations of 100 donors in 8 weeks
   }
   const round = (v) => Math.round(v * 1000) / 1000;
   function range(log) {
@@ -152,7 +152,7 @@ export async function analyse(dir) {
   // The comparison, the counter-check, and the comparison divided by the counter-check
   function result(events, keep) {
     const main = compare(events, 0, -1, keep), check = compare(events, -1, -2, keep), fair = main.log.map((v, g) => v - check.log[g]);
-    return { plain: range(main.log), check: range(check.log), fair: range(fair), gifts: main.gifts, with: round(main.rate), without: round(main.rate / Math.exp(fair.at(-1))) };
+    return { plain: range(main.log), check: range(check.log), fair: range(fair), donations: main.donations, with: round(main.rate), without: round(main.rate / Math.exp(fair.at(-1))) };
   }
   return {
     ...out, until: new Date(last * DAY).toISOString().slice(0, 10), waitDays: waits.sort((a, b) => a - b)[Math.floor(waits.length / 2)],

@@ -1,5 +1,5 @@
-// What the gifts did: reads the centres' monthly expense sheets and decides which gift is counted for which expense.
-// One rule for everybody: in each fund the oldest gift is used first, and money given for one purpose never pays for another.
+// What the donations did: reads the centres' monthly expense sheets and decides which donation is counted for which expense.
+// One rule for everybody: in each fund the oldest donation is used first, and money given for one purpose never pays for another.
 import { randomBytes } from 'node:crypto';
 import { all, get, run, tx, audit, setting, saveSetting, istDay } from './db.js';
 import { sha256 } from './secure.js';
@@ -62,7 +62,7 @@ const COLUMNS = {
 function columnsOf(row) {
   const heads = row.map(snake), has = (re) => heads.some((h) => re.test(h)), col = Object.fromEntries(Object.entries(COLUMNS).map(([k, tries]) => [k, pickColumn(heads, tries)]));
   const lines = col.item >= 0 || col.date >= 0 || col.voucher >= 0, comesIn = has(/credit|deposit|donor|donation|collected/);
-  // Without a budget head, a list with vouchers and names could also be a list of gifts, so a person has to say what it is.
+  // Without a budget head, a list with vouchers and names could also be a list of donations, so a person has to say what it is.
   return { col, usable: col.amount >= 0 && (lines || col.head >= 0), sure: col.amount >= 0 && !comesIn && (col.head >= 0 ? lines : col.voucher >= 0 && col.item >= 0 && !has(/name|paid_to|phone|mobile/)), total: col.amount >= 0 && !comesIn && col.head >= 0 };
 }
 const headerIn = (rows, kind) => rows.slice(0, 40).findIndex((r) => columnsOf(r)[kind]);
@@ -161,8 +161,8 @@ export function importExpenses(sheets, { centre, month, file = null }, by) {
   });
 }
 
-// ---------- Which gift paid for what ----------
-// What a gift may be used for: a cause, '' for anything, '-' for money that is kept (corpus), '?' when we do not understand it, because nobody but the donor or staff may decide that.
+// ---------- Which donation paid for what ----------
+// What a donation may be used for: a cause, '' for anything, '-' for money that is kept (corpus), '?' when we do not understand it, because nobody but the donor or staff may decide that.
 export function wishReader() {
   const causes = setting('causes'), said = setting('wishes'), known = new Map();
   const read = (text) => {
@@ -171,16 +171,16 @@ export function wishReader() {
   };
   return (text) => { if (!text?.trim()) return ''; if (!known.has(text)) known.set(text, read(text.trim())); return known.get(text); };
 }
-const GIFT_DAY = "date(g.received_at, '+330 minutes')";
-// Every received gift since the list began, oldest first, with how much of it is used.
-function gifts() {
+const DONATION_DAY = "date(g.received_at, '+330 minutes')";
+// Every received donation since the list began, oldest first, with how much of it is used.
+function donations() {
   const wish = wishReader();
-  return all(`SELECT g.id, ${GIFT_DAY} AS day, coalesce(g.centre_id, p.centre_id) AS centre, coalesce(g.cause, p.cause) AS cause, g.amount_paise - g.refunded_paise AS paise, coalesce(u.paise, 0) AS used, u.done
+  return all(`SELECT g.id, ${DONATION_DAY} AS day, coalesce(g.centre_id, p.centre_id) AS centre, coalesce(g.cause, p.cause) AS cause, g.amount_paise - g.refunded_paise AS paise, coalesce(u.paise, 0) AS used, u.done
     FROM donation g LEFT JOIN campaign p ON p.id = g.campaign_id LEFT JOIN (SELECT x.donation_id, sum(x.paise) AS paise, max(e.spent_on) AS done FROM used x JOIN expense e ON e.id = x.expense_id GROUP BY x.donation_id) u ON u.donation_id = g.id
     WHERE g.status = 'received' AND g.received_at >= datetime(?, '-330 minutes') ORDER BY g.received_at, g.id`, start()).map((g) => ({ ...g, wish: wish(g.cause) }));
 }
 
-// Pairs open expenses with unused gifts and returns how many gifts are now used up. Repeating it changes nothing: a pair stays, unless a refund or a correction took the money away.
+// Pairs open expenses with unused donations and returns how many donations are now used up. Repeating it changes nothing: a pair stays, unless a refund or a correction took the money away.
 // shortcut: money carried over from before the start is not in the list, add an opening balance per fund if the treasurer wants it counted first
 export function allocate() {
   for (const g of all(`SELECT u.donation_id AS id, sum(u.paise) - max(CASE g.status WHEN 'received' THEN g.amount_paise - g.refunded_paise ELSE 0 END) AS over FROM used u JOIN donation g ON g.id = u.donation_id GROUP BY u.donation_id HAVING over > 0`)) {
@@ -193,14 +193,14 @@ export function allocate() {
     }
   }
   const pools = new Map(), wish = wishReader();
-  for (const g of gifts()) if (g.used < g.paise) { const key = `${g.centre ?? ''}|${g.wish}`, p = pools.get(key) ?? pools.set(key, { list: [], at: 0 }).get(key); p.list.push({ id: g.id, day: g.day, left: g.paise - g.used }); }
+  for (const g of donations()) if (g.used < g.paise) { const key = `${g.centre ?? ''}|${g.wish}`, p = pools.get(key) ?? pools.set(key, { list: [], at: 0 }).get(key); p.list.push({ id: g.id, day: g.day, left: g.paise - g.used }); }
   let finished = 0;
   for (const e of all(`SELECT e.id, e.spent_on AS day, e.centre_id AS centre, e.cause, e.amount_paise - coalesce(u.paise, 0) AS need FROM expense e LEFT JOIN (SELECT expense_id, sum(paise) AS paise FROM used GROUP BY expense_id) u ON u.expense_id = e.id
       WHERE e.status = 'counted' AND e.amount_paise > coalesce(u.paise, 0) ORDER BY e.spent_on, e.id`)) {
     const said = wish(e.cause), cause = said === '?' || said === '-' ? '' : said, at = e.centre ?? '', keys = new Set([`${at}|${cause}`, `${at}|`, `|${cause}`, '|']); // the narrowest wish first, "where needed most" last
     for (const key of keys) {
       const p = pools.get(key);
-      while (p && e.need && p.at < p.list.length && p.list[p.at].day <= e.day) { // a gift cannot pay for something bought before it came
+      while (p && e.need && p.at < p.list.length && p.list[p.at].day <= e.day) { // a donation cannot pay for something bought before it came
         const g = p.list[p.at], paise = Math.min(g.left, e.need);
         run('INSERT INTO used(expense_id, donation_id, paise) VALUES (?,?,?) ON CONFLICT(expense_id, donation_id) DO UPDATE SET paise = paise + excluded.paise', e.id, g.id, paise);
         e.need -= paise; g.left -= paise;
@@ -232,11 +232,11 @@ const median = (a) => (a.length ? a.sort((x, y) => x - y)[Math.floor(a.length / 
 // Per fund, since the start: what came in, what was used, what waits, and how long it takes.
 export function funds() {
   const by = new Map(), unknown = new Map();
-  for (const g of gifts()) {
-    const f = by.get(g.wish) ?? by.set(g.wish, { wish: g.wish, gifts: 0, received: 0, used: 0, waiting: 0, oldest: null, took: [] }).get(g.wish);
-    f.gifts++; f.received += g.paise; f.used += g.used;
+  for (const g of donations()) {
+    const f = by.get(g.wish) ?? by.set(g.wish, { wish: g.wish, donations: 0, received: 0, used: 0, waiting: 0, oldest: null, took: [] }).get(g.wish);
+    f.donations++; f.received += g.paise; f.used += g.used;
     if (g.used < g.paise) { f.waiting++; f.oldest ??= g.day; } else if (g.done) f.took.push(days(g.day, g.done));
-    if (g.wish === '?') { const u = unknown.get(g.cause) ?? unknown.set(g.cause, { text: g.cause, gifts: 0, paise: 0 }).get(g.cause); u.gifts++; u.paise += g.paise; }
+    if (g.wish === '?') { const u = unknown.get(g.cause) ?? unknown.set(g.cause, { text: g.cause, donations: 0, paise: 0 }).get(g.cause); u.donations++; u.paise += g.paise; }
   }
   const spent = get("SELECT coalesce(sum(amount_paise), 0) AS paise FROM expense WHERE status = 'counted'").paise, covered = get('SELECT coalesce(sum(paise), 0) AS paise FROM used').paise;
   return { since: start(), spent, covered, unknown: [...unknown.values()], funds: [...by.values()].map(({ took, ...f }) => ({ ...f, days: median(took) })).sort(inOrder()) };
@@ -245,14 +245,14 @@ const inOrder = () => { const order = [...setting('causes').map((c) => (/needed 
 // Per fund, for any period: what was there on the first day, what came in, what was used, and what is left after the last day.
 export function fundFlow(from, to) {
   const wish = wishReader(), by = new Map(), fund = (cause) => { const w = wish(cause); return by.get(w) ?? by.set(w, { wish: w, opening: 0, received: 0, used: 0 }).get(w); };
-  for (const r of all(`SELECT coalesce(g.cause, p.cause) AS cause, ${GIFT_DAY} < ? AS before, sum(g.amount_paise - g.refunded_paise) AS paise FROM donation g LEFT JOIN campaign p ON p.id = g.campaign_id
-      WHERE g.status = 'received' AND ${GIFT_DAY} BETWEEN ? AND ? GROUP BY 1, 2`, from, start(), to)) fund(r.cause)[r.before ? 'opening' : 'received'] += r.paise;
+  for (const r of all(`SELECT coalesce(g.cause, p.cause) AS cause, ${DONATION_DAY} < ? AS before, sum(g.amount_paise - g.refunded_paise) AS paise FROM donation g LEFT JOIN campaign p ON p.id = g.campaign_id
+      WHERE g.status = 'received' AND ${DONATION_DAY} BETWEEN ? AND ? GROUP BY 1, 2`, from, start(), to)) fund(r.cause)[r.before ? 'opening' : 'received'] += r.paise;
   for (const r of all(`SELECT coalesce(g.cause, p.cause) AS cause, e.spent_on < ? AS before, sum(u.paise) AS paise FROM used u JOIN expense e ON e.id = u.expense_id JOIN donation g ON g.id = u.donation_id LEFT JOIN campaign p ON p.id = g.campaign_id
       WHERE e.spent_on <= ? GROUP BY 1, 2`, from, to)) if (r.before) fund(r.cause).opening -= r.paise; else fund(r.cause).used += r.paise;
   return [...by.values()].map((f) => ({ ...f, left: f.opening + f.received - f.used })).sort(inOrder());
 }
 
-let kept = { at: 0 }; // adding up every gift for each visitor of a public page would be slow
+let kept = { at: 0 }; // adding up every donation for each visitor of a public page would be slow
 export function usualDays(wish) {
   if (Date.now() - kept.at > 600e3) kept = { at: Date.now(), days: new Map(funds().funds.map((f) => [f.wish, f.days])) };
   return kept.days.get(wish) ?? null;
@@ -267,8 +267,8 @@ export function addUp(rows, key) {
   return [...by].map(([name, paise]) => ({ name, paise })).sort((a, b) => b.paise - a.paise);
 }
 
-export function giftState(id) {
-  const g = get(`SELECT g.id, g.donor_id, g.status, g.dedication, ${GIFT_DAY} AS day, coalesce(g.cause, p.cause) AS cause, coalesce(g.centre_id, p.centre_id) AS centre_id, g.amount_paise - g.refunded_paise AS paise FROM donation g LEFT JOIN campaign p ON p.id = g.campaign_id WHERE g.id = ?`, id);
+export function donationState(id) {
+  const g = get(`SELECT g.id, g.donor_id, g.status, g.dedication, ${DONATION_DAY} AS day, coalesce(g.cause, p.cause) AS cause, coalesce(g.centre_id, p.centre_id) AS centre_id, g.amount_paise - g.refunded_paise AS paise FROM donation g LEFT JOIN campaign p ON p.id = g.campaign_id WHERE g.id = ?`, id);
   if (!g) return null;
   const parts = all(`SELECT substr(e.spent_on, 1, 7) AS month, c.name AS centre, c.children, c.source_url, e.label, sum(u.paise) AS paise, max(e.spent_on) AS done FROM used u JOIN expense e ON e.id = u.expense_id LEFT JOIN centre c ON c.id = e.centre_id
     WHERE u.donation_id = ? GROUP BY month, e.centre_id, e.label ORDER BY month, paise DESC`, id), used = parts.reduce((n, p) => n + p.paise, 0), wish = wishReader()(g.cause);
@@ -277,8 +277,8 @@ export function giftState(id) {
   const state = g.status !== 'received' ? g.status : used ? (used < g.paise ? 'part' : 'used') : g.day < start() ? 'before' : wish === '-' ? 'kept' : wish === '?' ? 'unknown' : 'waiting';
   return { ...g, wish, state, used, others, parts, centre: g.centre_id && get('SELECT name FROM centre WHERE id = ?', g.centre_id).name };
 }
-// The address of a gift's own page. It is unguessable, and made only when somebody needs it.
-export function giftToken(id) {
+// The address of a donation's own page. It is unguessable, and made only when somebody needs it.
+export function donationToken(id) {
   run('UPDATE donation SET view_token = coalesce(view_token, ?) WHERE id = ?', randomBytes(16).toString('base64url'), id);
   return get('SELECT view_token AS t FROM donation WHERE id = ?', id).t;
 }

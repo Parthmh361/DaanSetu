@@ -15,7 +15,7 @@ const id = (r) => Number(r.lastInsertRowid), month = (back) => { const d = new D
 saveSetting('ledgerStart', `${month(7)}-01`);
 const [kumbhari, wadoda] = [['Kumbhari', 50], ['Wadoda', 100]].map(([name, children]) => id(run('INSERT INTO centre(name, children, read_on) VALUES (?,?,?)', name, children, istDay())));
 const donor = (name, type = 'individual') => id(run('INSERT INTO donor(name, type) VALUES (?,?)', name, type)), acme = donor('Acme Tools Ltd', 'corporate'), others = ['Asha Rao', 'Ravi Das'].map((n) => donor(n));
-const gift = (d, rupees, cause, day, centre = null) => id(run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, centre_id, status, received_at) VALUES (?,?,'bank','bank',?,?,'received',?)", d, rupees * 100, cause, centre, `${day} 06:30:00`));
+const donation = (d, rupees, cause, day, centre = null) => id(run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, centre_id, status, received_at) VALUES (?,?,'bank','bank',?,?,'received',?)", d, rupees * 100, cause, centre, `${day} 06:30:00`));
 let voucher = 0;
 const spend = (rupees, cause, centre, day, item = 'x', label = 'room rent') => run("INSERT INTO expense(row_hash, file, spent_on, centre_id, head, item, label, cause, amount_paise, voucher, created_by) VALUES (?,'dec.xlsx',?,?,'BH01 Center Operations',?,?,?,?,?,'accounts')", `h${++voucher}`, day, centre, item, label, cause, rupees * 100, `V-${voucher}`);
 
@@ -34,7 +34,7 @@ function read(doc) {
 
 test('opening + received − used = left, and each quarter starts where the last one ended', () => {
   const pick = random(7), causes = ['Child Education', 'Women Empowerment', 'Where needed most', 'Corpus', 'what my friend said'], day = () => `${month(Math.floor(pick() * 7) + 1)}-${String(1 + Math.floor(pick() * 27)).padStart(2, '0')}`;
-  for (let k = 0; k < 150; k++) gift(others[k % 2], 10 + Math.floor(pick() * 900), causes[Math.floor(pick() * 5)], day(), pick() < 0.2 ? kumbhari : null);
+  for (let k = 0; k < 150; k++) donation(others[k % 2], 10 + Math.floor(pick() * 900), causes[Math.floor(pick() * 5)], day(), pick() < 0.2 ? kumbhari : null);
   for (let k = 0; k < 90; k++) spend(5 + Math.floor(pick() * 700), [causes[0], causes[1], null][Math.floor(pick() * 3)], pick() < 0.5 ? kumbhari : wadoda, day(), 'Paid to Ramesh, 98200 12345');
   tx(L.allocate);
   const start = L.start(), cut = `${month(4)}-01`, before = new Date(Date.parse(cut) - 864e5).toISOString().slice(0, 10), all = L.fundFlow(start, istDay()), first = L.fundFlow(start, before), second = L.fundFlow(cut, istDay());
@@ -61,8 +61,8 @@ test('the quarterly report adds up and holds no name, phone number or text from 
 });
 
 test('a company gets every line with its voucher, only its own part, and never the word certificate as a claim', () => {
-  assert.throws(() => statement(acme), /no gifts since/);
-  gift(acme, 1000, 'Health & Nutrition', `${month(2)}-10`); gift(others[0], 500, 'Health & Nutrition', `${month(2)}-11`);
+  assert.throws(() => statement(acme), /no donations since/);
+  donation(acme, 1000, 'Health & Nutrition', `${month(2)}-10`); donation(others[0], 500, 'Health & Nutrition', `${month(2)}-11`);
   spend(1200, 'Health & Nutrition', wadoda, `${month(1)}-05`, 'Snacks', 'snacks and meals'); tx(L.allocate);
   const text = read(statement(acme));
   assert.match(text, /₹1,000 received, ₹1,000 used, ₹0 not used yet/);

@@ -1,10 +1,10 @@
 # DaanSetu
 
-DaanSetu helps an NGO keep its donors. Every donor tool stops at "Thank you". This one also says "Your gift has been used", and checks whether that brings the donor back.
+DaanSetu helps an NGO keep its donors. Every donor tool stops at "Thank you". This one also says "Your donation has been used", and checks whether that brings the donor back.
 
-1. A donor gives on WhatsApp, on the web page, or in cash. Every gift lands on one record per donor, also from Razorpay, bank and offline files.
-2. Once a month, Accounts brings in the expense sheet the centres already send. The software works out which gifts paid for it: in each fund the oldest gift is used first.
-3. Fundraising reads one page and approves it once. Donors whose gift is now used up are told, and every gift has a page of its own.
+1. A donor gives on WhatsApp, on the web page, or in cash. Every donation lands on one record per donor, also from Razorpay, bank and offline files.
+2. Once a month, Accounts brings in the expense sheet the centres already send. The software works out which donations paid for it: in each fund the oldest donation is used first.
+3. Fundraising reads one page and approves it once. Donors whose donation is now used up are told, and every donation has a page of its own.
 4. One in five of these donors, picked by chance, hears it about three months later. So the software can measure whether the message brings people back.
 5. News for the quarterly report comes from the NGO's own website. Nobody types an event a second time.
 6. The utilisation report, a proposal with real costs, and a company's statement of expenditure are Word files made from the same records.
@@ -31,8 +31,8 @@ You need Node.js 22.13 or newer.
 
    `seed` makes 30,000 donors in `demo.db` (about 20 seconds) and prints the staff sign-ins. The centres, causes and website news are UPAY's own; the people and the money are made up, and every page says so. Your real database is never touched.
 3. Open http://localhost:3000/admin. Sign in as `admin`, or as `fund`, `accounts`, `sunita` or `imran` with the printed password. Each role sees its own menu.
-4. Donate on http://localhost:3000, for example ₹500 for Women Empowerment. The demo uses a UPI ID that does not exist, so play the bank yourself: as `accounts`, open **Donations → Payment requests** and press **Mark paid**. The donate page then links to the page of this gift, which says "Waiting".
-5. On **Imports**, bring in `samples/4-expense-sheet.xlsx` and choose this month. The page of the gift now says "Used", with the centre and the reason.
+4. Donate on http://localhost:3000, for example ₹500 for Women Empowerment. The demo uses a UPI ID that does not exist, so play the bank yourself: as `accounts`, open **Donations → Payment requests** and press **Mark paid**. The donate page then links to the page of this donation, which says "Waiting".
+5. On **Imports**, bring in `samples/4-expense-sheet.xlsx` and choose this month. The page of the donation now says "Used", with the centre and the reason.
 6. On **Money used**, open this month and approve it. The donors are told, and http://localhost:3000/funds shows the month to everyone.
 7. The other three files in `samples/` show how bank, Razorpay and offline lists become one record per donor. Import them in the order of their numbers.
 
@@ -73,14 +73,14 @@ The expense sheets and the website need no key. The website addresses are on the
 
 | Name | Type | Text |
 |---|---|---|
-| `donation_ack` | Utility | Namaste {{1}}, we received your gift of {{2}} for {{3}} on {{4}}. Acknowledgement number: {{5}}. Thank you from all of us at {{6}}. |
-| `gift_used` | Utility (Meta may move it to Marketing) | Namaste {{1}}, the gift you gave on {{2}} has been used. It supported {{3}}. See what your gift did: {{4}} Send STOP to end these messages. |
-| `impact_report` | Marketing, document header | Namaste {{1}}, your gift supported {{2}}. Your report for {{3}} is attached. Send STOP to end these reports. |
+| `donation_ack` | Utility | Namaste {{1}}, we received your donation of {{2}} for {{3}} on {{4}}. Acknowledgement number: {{5}}. Thank you from all of us at {{6}}. |
+| `donation_used` | Utility (Meta may move it to Marketing) | Namaste {{1}}, the donation you made on {{2}} has been used. It supported {{3}}. See what your donation did: {{4}} Send STOP to end these messages. |
+| `impact_report` | Marketing, document header | Namaste {{1}}, your donation supported {{2}}. Your report for {{3}} is attached. Send STOP to end these reports. |
 | `gentle_ask` | Marketing | Namaste {{1}}, {{2}} Send STOP to end these messages. |
 | `report_correction` | Utility | Namaste {{1}}, please note this change. {{2}} Reply here if you have a question. |
 | `centre_reminder` | Utility | Namaste! We have no update from {{1}} for {{2}} days. Please type what happened, for example: aaj 42 bachche aaye, maths test hua |
 
-In `gift_used`, {{2}} is for example "3 October for Child Education" and {{3}} "the Jagdish Nagar centre in December: notebooks and books". Reports and requests go out between 9 am and 9 pm, and "has been used" from 5 pm, because in a large trial it worked best in the evening. `SEND_ANY_TIME=1` switches this off for a demo.
+In `donation_used`, {{2}} is for example "3 October for Child Education" and {{3}} "the Jagdish Nagar centre in December: notebooks and books". Reports and requests go out between 9 am and 9 pm, and "has been used" from 5 pm, because in a large trial it worked best in the evening. `SEND_ANY_TIME=1` switches this off for a demo.
 
 A Meta test number can write only to phones registered with it. That is enough for a demo.
 
@@ -128,8 +128,8 @@ Each NGO gets its own copy with its own database file.
 | `src/db.js` | Tables, upgrades of older databases, backups, log |
 | `src/payments.js`, `src/razorpay.js`, `src/alerts.js` | Payment requests, matching, receipts; Razorpay; bank SMS |
 | `src/imports.js`, `src/sheet.js`, `src/zip.js` | Files from Razorpay, the bank, the offline form, other donation websites and the centres; reading CSV and Excel without a package |
-| `src/ledger.js` | Which gift paid for which expense. The only file that decides this |
-| `src/notice.js`, `src/pages.js` | "Your gift has been used": who is told, the text, the comparison; the page of one gift and `/funds` |
+| `src/ledger.js` | Which donation paid for which expense. The only file that decides this |
+| `src/notice.js`, `src/pages.js` | "Your donation has been used": who is told, the text, the comparison; the page of one donation and `/funds` |
 | `src/website.js` | Centres and news from the NGO's website |
 | `src/documents.js`, `src/docx.js` | Utilisation report, statement of expenditure and proposal as Word files |
 | `src/chat.js`, `src/whatsapp.js`, `src/text.js` | WhatsApp conversations; the two ways to connect; reading amounts, dates and Hinglish |
@@ -145,12 +145,12 @@ Each NGO gets its own copy with its own database file.
 
 - `npm test` takes a few seconds and needs no keys.
 - `npm run backtest` repeats the test of the donor model on public data. The script says where to download the file.
-- `npm run letter-test` repeats our test of “it has been used” on 4.6 million public gifts. It takes a minute; the first time it downloads 750 MB to `data/donorschoose/`, which takes one to two hours. The last result is in `data/letter-test.json`.
+- `npm run letter-test` repeats our test of “it has been used” on 4.6 million public donations. It takes a minute; the first time it downloads 750 MB to `data/donorschoose/`, which takes one to two hours. The last result is in `data/letter-test.json`.
 
 ## Known limits
 
 - **Not yet tried against the real services:** Razorpay, the WhatsApp Cloud API, Claude and Brevo were tested with stand-ins. Try each once with test keys before showing it.
-- **"Oldest gift first" is a rule, not a trace.** All money lies in one account, so the app says what a gift *supported*. The NGO's treasurer must agree to the rule and to which budget head belongs to which cause (Settings).
+- **"Oldest donation first" is a rule, not a trace.** All money lies in one account, so the app says what a donation *supported*. The NGO's treasurer must agree to the rule and to which budget head belongs to which cause (Settings).
 - **The list starts on 1 April** of the financial year of the first sheet. Money carried over from before is not in it.
 - **Expense sheets** were tested with our own files, built from the columns in UPAY's Financial Policy. A real sheet may need one more column name in `COLUMNS` in `src/ledger.js`.
 - **Websites** must run on WordPress. Instagram and Facebook are not read, because that needs the NGO's own login.

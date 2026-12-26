@@ -10,7 +10,7 @@ export function setConsent(donorId, wants, proof) {
   for (const [purpose, yes] of Object.entries(wants)) {
     if (!yes) run("UPDATE consent SET withdrawn_at = datetime('now') WHERE donor_id = ? AND purpose = ? AND withdrawn_at IS NULL", donorId, purpose);
     else if (!agreed(donorId, purpose)) run('INSERT INTO consent(donor_id, purpose, proof) VALUES (?,?,?)', donorId, purpose, proof);
-    // A "no" is kept too, so the chat does not ask again after every gift.
+    // A "no" is kept too, so the chat does not ask again after every donation.
     if (!yes && !get('SELECT 1 FROM consent WHERE donor_id = ? AND purpose = ?', donorId, purpose)) run("INSERT INTO consent(donor_id, purpose, proof, withdrawn_at) VALUES (?,?,?, datetime('now'))", donorId, purpose, proof);
   }
 }
@@ -54,7 +54,7 @@ export function mergeDonors(fromId, toId, by) {
     return id;
   });
 }
-// shortcut: gifts that arrived after the merge stay with the surviving record, move them by hand if a merge is ever undone late
+// shortcut: donations that arrived after the merge stay with the surviving record, move them by hand if a merge is ever undone late
 export function undoMerge(mergeId, by) {
   tx(() => {
     const l = get('SELECT * FROM merge_log WHERE id = ? AND undone_at IS NULL', Number(mergeId));
@@ -72,10 +72,10 @@ export function undoMerge(mergeId, by) {
 }
 
 // Money entries are never edited. The wrong one becomes void and a new one, with a new receipt number, points back to it.
-export function correctGift(id, { amount, donorId, reason, cancel }, by) {
+export function correctDonation(id, { amount, donorId, reason, cancel }, by) {
   return tx(() => {
     const g = get("SELECT * FROM donation WHERE id = ? AND status IN ('received','pending')", Number(id));
-    if (!g) throw new UserError('Only a received or waiting gift can be corrected.');
+    if (!g) throw new UserError('Only a received or waiting donation can be corrected.');
     if (!clean(reason)) throw new UserError('Please give a reason.');
     const paise = amount ? toPaise(amount) : g.amount_paise, to = donorId ? get('SELECT coalesce(merged_into, id) AS id FROM donor WHERE id = ?', Number(donorId))?.id : g.donor_id;
     if (!paise || !to) throw new UserError(paise ? 'That donor was not found.' : 'Please enter a valid amount.');
@@ -107,14 +107,14 @@ export function yearList(year) {
       FROM donation g JOIN donor d ON d.id = g.donor_id JOIN donor r ON r.id = coalesce(d.merged_into, d.id) LEFT JOIN intent i ON i.id = g.intent_id
       WHERE g.status = 'received' AND g.amount_paise > g.refunded_paise AND date(g.received_at, '+330 minutes') BETWEEN ? AND ? ORDER BY r.id, g.received_at`, `${year}-04-01`, `${year + 1}-03-31`)) {
     const pan = openPan(g.sealed), paid = { cash: 'Cash', other: 'Other' }[g.method] ?? 'Electronic or cheque', key = [g.id, pan, paid].join('|');
-    const line = lines.get(key) ?? lines.set(key, { ...g, pan, paid, gifts: 0, total: 0, check: new Set() }).get(key);
-    line.gifts++;
+    const line = lines.get(key) ?? lines.set(key, { ...g, pan, paid, donations: 0, total: 0, check: new Set() }).get(key);
+    line.donations++;
     line.total += g.paise;
     if (!g.name) line.check.add('Name missing');
     if (!pan) line.check.add('PAN missing');
-    if (paid === 'Cash' && g.paise > 200000) line.check.add('A cash gift above 2,000 rupees gives no tax deduction');
+    if (paid === 'Cash' && g.paise > 200000) line.check.add('A cash donation above 2,000 rupees gives no tax deduction');
     if (g.payer_name && g.name && !g.payer_name.includes('@') && !sameName(g.payer_name, g.name)) line.check.add(`Paid by ${g.payer_name}`);
     if (g.channel === 'platform') line.check.add('Given through another website: check who issues the certificate');
   }
-  return [...lines.values()].map((l) => [l.id, l.name, l.pan, l.city, l.paid, l.gifts, rupees(l.total), [...l.check].join('. ')]);
+  return [...lines.values()].map((l) => [l.id, l.name, l.pan, l.city, l.paid, l.donations, rupees(l.total), [...l.check].join('. ')]);
 }

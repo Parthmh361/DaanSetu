@@ -38,8 +38,8 @@ tx(() => {
   for (const [login, name, role, phone, centre] of [['fund', 'Farah (Fundraising)', 'fundraising', null, null], ['accounts', 'Arun (Accounts)', 'accounts', null, null], ['sunita', 'Sunita (Jagdish Nagar)', 'coordinator', '910990000001', 'Jagdish Nagar'], ['imran', 'Imran (Dandekar Pul)', 'coordinator', '910990000002', 'Dandekar Pul']])
     run('INSERT INTO staff(login, name, role, phone, centre_id, pass_hash) VALUES (?,?,?,?,?,?)', login, name, role, phone, centre && centreId(centre), hashPassword(password));
   const read = 'read on 26 Dec 2026'; // what UPAY itself says in public, except the second answer, which is about this software
-  for (const fact of [['Is UPAY registered?', 'Yes. UPAY publishes its registration, NGO Darpan, 12A, 80G and CSR-1 papers on its website.', `upayngo.org, ${read}`], ['How is my gift used?', 'Every gift has its own page that shows whether it is used, where and for what. The link is on your receipt.', 'How this software works'],
-    ['Will I get a tax receipt?', 'Gifts from Indian donors qualify for a 50% tax deduction under section 80G. You get an acknowledgement at once. The certificate follows after the financial year ends.', `contribute.upayngo.org/donate, ${read}`], ['Can I visit a centre?', 'Yes. Please tell us your city, and our team will arrange a time.', `upayngo.org/visit-upay-centre, ${read}`]])
+  for (const fact of [['Is UPAY registered?', 'Yes. UPAY publishes its registration, NGO Darpan, 12A, 80G and CSR-1 papers on its website.', `upayngo.org, ${read}`], ['How is my donation used?', 'Every donation has its own page that shows whether it is used, where and for what. The link is on your receipt.', 'How this software works'],
+    ['Will I get a tax receipt?', 'Donations from Indian donors qualify for a 50% tax deduction under section 80G. You get an acknowledgement at once. The certificate follows after the financial year ends.', `contribute.upayngo.org/donate, ${read}`], ['Can I visit a centre?', 'Yes. Please tell us your city, and our team will arrange a time.', `upayngo.org/visit-upay-centre, ${read}`]])
     run("INSERT INTO fact(question, answer, source, verified_by) VALUES (?,?,?,'demo')", ...fact);
 
   for (let n = 1; n <= DONORS; n++) {
@@ -47,7 +47,7 @@ tx(() => {
     const phone = chance(0.93) ? '910' + String(n).padStart(9, '0') : null, email = !phone || chance(0.45) ? `${first}.${last}.${n}@example.org`.toLowerCase() : null;
     const id = Number(run('INSERT INTO donor(phone, email, name, city, type, created_at) VALUES (?,?,?,?,?,?)', phone, email, `${first} ${last}`, pick(CITIES), kind === 'big' && chance(0.3) ? 'corporate' : 'individual', at(since)).lastInsertRowid);
     const usual = Math.round((kind === 'big' ? 8000 + rnd() * 30000 : 100 * Math.exp(rnd() * 2.6 + 0.6)) / 50) * 50 || 100, cause = weighted(CAUSES), centre = [EDUCATION, HEALTH, ANY].includes(cause) && chance(0.1) ? centreId(pick(taught).name) : null;
-    // How likely another gift is, and after how many days. Some who stop come back after a year or two.
+    // How likely another donation is, and after how many days. Some who stop come back after a year or two.
     const [again, from, to] = { once: [0.24, 60, 420], sometimes: [0.7, 110, 420], yearly: [0.86, 320, 400], often: [0.97, 25, 45], big: [0.85, 120, 320] }[kind];
     for (let ago = since; ago >= 0;) {
       const channel = weighted({ razorpay: 40, whatsapp: ago < 120 ? 30 : 0, web: 12, offline: 22, bank: 10, platform: 12 });
@@ -67,7 +67,7 @@ tx(() => {
     if (kind === 'often' && chance(0.35)) run("INSERT INTO subscription(donor_id, amount_paise, status, next_charge) VALUES (?,?,'active',?)", id, usual * 100, day(-12));
   }
   run("UPDATE donor SET name = 'Demo Company ' || id || ' Ltd' WHERE type = 'corporate'"); // a company's statement needs a company's name
-  // One donor in five is left out of "it has been used" by chance, decided by the donor number. A gift made live on stage must not be one of them,
+  // One donor in five is left out of "it has been used" by chance, decided by the donor number. A donation made live on stage must not be one of them,
   // so the numbers that come next are ones that are told.
   let next = DONORS + 2;
   while (Array.from({ length: 8 }, (_, k) => next + k).some(heldBack)) next++;
@@ -113,7 +113,7 @@ function lines(month, budget, places = PLACES) {
   return out;
 }
 const TITLE = 'UPAY, monthly expenditure of the centres (made-up data)', total = (rows) => rows.reduce((n, r) => n + r.at(-1), 0);
-run("UPDATE donation SET status = 'pending'"); // gifts come back month by month, so nobody is picked for a message with knowledge of what happened later
+run("UPDATE donation SET status = 'pending'"); // donations come back month by month, so nobody is picked for a message with knowledge of what happened later
 for (const m of months) {
   const on = `${[`${following(m)}-05`, day(1)].sort()[0]} 12:30:00`; // each month was approved on the 5th of the next one
   run("UPDATE donation SET status = 'received' WHERE received_at <= ?", on);
@@ -152,10 +152,10 @@ pay_DemoAAAAAAAA03,900.00,INR,failed,upi,,+${d.phone},${ago(4)} 12:00:00,0.00,Do
 pay_DemoAAAAAAAA04,2500.00,INR,captured,card,ben@example.org,+14155550100,${ago(3)} 12:00:00,0.00,Donation,true
 pay_DemoAAAAAAAA05,2000.00,INR,refunded,upi,${d.email ?? ''},+${d.phone},${ago(3)} 13:00:00,2000.00,Donation,false
 `);
-// This month's sheet carries no date on purpose: the app asks for the month and counts the lines from today, so a gift made a minute earlier can be used.
-// Its lines for sanitary pads are ₹5,000 more than all gifts now waiting for them: a gift for Women Empowerment made on stage, up to that amount, turns to "used".
+// This month's sheet carries no date on purpose: the app asks for the month and counts the lines from today, so a donation made a minute earlier can be used.
+// Its lines for sanitary pads are ₹5,000 more than all donations now waiting for them: a donation for Women Empowerment made on stage, up to that amount, turns to "used".
 const waiting = (cause, centre) => get(`SELECT coalesce(sum(g.amount_paise - g.refunded_paise - coalesce((SELECT sum(paise) FROM used WHERE donation_id = g.id), 0)), 0) / 100 AS n FROM donation g WHERE g.status = 'received' AND g.cause = ? AND g.centre_id IS ? AND g.received_at >= ?`, cause, centre, setting('ledgerStart')).n;
-const big = [...taught].sort((x, y) => y.children - x.children).slice(0, 14), stage = 'Jagdish Nagar', girls = [...big.slice(0, 6).filter((c) => c.name !== stage), taught.find((c) => c.name === stage)], open = waiting(WOMEN, null), kept = 6000; // the last line, at this centre, pays for the newest gifts
+const big = [...taught].sort((x, y) => y.children - x.children).slice(0, 14), stage = 'Jagdish Nagar', girls = [...big.slice(0, 6).filter((c) => c.name !== stage), taught.find((c) => c.name === stage)], open = waiting(WOMEN, null), kept = 6000; // the last line, at this centre, pays for the newest donations
 const pads = girls.map((g, i) => [g.name, KIDS, PADS, `${g.name.slice(0, 2).toUpperCase()}/${now.slice(5)}/9${i}`, Math.ceil((waiting(WOMEN, centreId(g.name)) + (i === girls.length - 1 ? kept + 5000 : Math.max(open - kept, 0) / (girls.length - 1))) / 200) * 200]);
 const sheet = [...lines(now, Object.fromEntries([[EDUCATION, 0.6], [HEALTH, 0.6]].map(([c, k]) => [c, k * income(c, `${now}-01`, following(now) + '-01')])), { [EDUCATION]: big, [HEALTH]: big }), ['Jagdishnagar', KIDS, 'Drawing sheets', `JN/${now.slice(5)}/88`, 640], ...pads];
 writeFileSync('samples/4-expense-sheet.xlsx', xlsx({ Expenses: [[TITLE], [], ['Centre', 'Budget Head', 'Particulars', 'Voucher No', 'Amount (Rs)'], ...sheet, ['Total', '', '', '', total(sheet)]] }, { bold: [1, 3, sheet.length + 4], widths: [24, 32, 34, 14, 14] }));
@@ -169,7 +169,7 @@ while (await sendNext()); // one real pass through the sending path
 await draftReport(centreId('Dandekar Pul'), cycleOf(), 'fund'); // waits for approval; the others are left open for the live demo
 scoreDonors();
 const n = (t) => get(`SELECT count(*) AS n FROM ${t}`).n, t = trial();
-console.log(`${FILE}: ${n('donor')} donors, ${n('gift')} gifts, ${n('expense')} expense lines, ${n('used')} matches of gift and expense, ${getReport(r).messages.simulated} simulated report messages.
+console.log(`${FILE}: ${n('donor')} donors, ${n('received_donation')} donations, ${n('expense')} expense lines, ${n('used')} matches of donation and expense, ${getReport(r).messages.simulated} simulated report messages.
 Comparison so far: ${t.told.n} donors told, ${t.held.n} not told, result "${t.verdict}".
 Demo logins: fund, accounts, sunita, imran. Password: ${password}
 The admin login uses ADMIN_PASSWORD from .env. Start it with: npm run demo-data`);

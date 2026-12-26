@@ -7,7 +7,7 @@ const { transport } = await import('../src/whatsapp.js');
 const { setConsent, stopOutreach } = await import('../src/donors.js');
 const { importFile } = await import('../src/imports.js');
 const { recordRefund } = await import('../src/payments.js');
-const { giftPage, fundsPage } = await import('../src/pages.js');
+const { donationPage, fundsPage } = await import('../src/pages.js');
 const { scoreDonors } = await import('../src/growth.js');
 const R = await import('../src/reports.js'), L = await import('../src/ledger.js'), N = await import('../src/notice.js');
 
@@ -19,19 +19,19 @@ const kumbhari = id(run("INSERT INTO centre(name, code, children, source_url) VA
 // Chance decides by donor number who is left out, so the tests look for donors on the side they need.
 const held = (d) => { const { hold } = N.usedAudience(month); return hold.some((g) => g.donorId === d); };
 const donor = (name, { updates = true } = {}) => { const d = id(run('INSERT INTO donor(name, phone) VALUES (?,?)', name, `91982${String(++n).padStart(7, '0')}`)); if (updates) setConsent(d, { updates: true }, 'test'); return d; };
-const gift = (d, days, rupees = 100, ref = null) => id(run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, status, gateway_id, received_at) VALUES (?,?,'upi','web','Child Education','received',?,?)", d, rupees * 100, ref, `${ago(days)} 06:30:00`));
+const donation = (d, days, rupees = 100, ref = null) => id(run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, status, gateway_id, received_at) VALUES (?,?,'upi','web','Child Education','received',?,?)", d, rupees * 100, ref, `${ago(days)} 06:30:00`));
 const spend = (item, rupees, days = 0) => importFile(`Center,Budget Head,Particulars,Date,Amount\nKumbhari,BH01,"${item}",${ago(days)},${rupees}\n`, {}, 'accounts');
 const drain = async () => { out = []; while (await R.sendNext()); return out; };
 const statuses = (d) => all('SELECT status FROM message WHERE donor_id = ? ORDER BY id', d).map((m) => m.status);
 
-const firstTimers = Array.from({ length: 60 }, (_, i) => donor(`Priya Test${i}`)), gifts = new Map(firstTimers.map((d) => [d, gift(d, 40)]));
+const firstTimers = Array.from({ length: 60 }, (_, i) => donor(`Priya Test${i}`)), donations = new Map(firstTimers.map((d) => [d, donation(d, 40)]));
 const regular = donor('Regular'), quiet = donor('Quiet', { updates: false }), stopped = donor('Stopped'), unhappy = donor('Unhappy'), waiting = donor('Waiting');
-const regularGift = gift(regular, 41); gift(regular, 200); gift(quiet, 41); gift(stopped, 41); gift(unhappy, 41);
+const regularDonation = donation(regular, 41); donation(regular, 200); donation(quiet, 41); donation(stopped, 41); donation(unhappy, 41);
 stopOutreach(stopped, 'test'); addTask('Complaint', unhappy, 'too many messages');
 
 test('only first-time and returning donors who agreed are told, some are left out by chance, and nobody twice', async () => {
   spend('Room rent for Ramesh Uncle, call 98200 12345', 6000); spend('Notebooks', 500);
-  const last = gift(waiting, 0, 9000); // came too late for this month's costs, except the day itself
+  const last = donation(waiting, 0, 9000); // came too late for this month's costs, except the day itself
   const { tell, hold, regular: r, silent } = N.usedAudience(month);
   assert.deepEqual([tell.length + hold.length, r, silent], [60, 2, 3]);
   assert.ok(hold.length > 3 && hold.length < 25, `about one in five of 60, here ${hold.length}`);
@@ -42,25 +42,25 @@ test('only first-time and returning donors who agreed are told, some are left ou
   assert.equal((await drain()).length, tell.length);
   for (const g of hold) assert.deepEqual(statuses(g.donorId), ['held']);
   for (const d of [regular, quiet, stopped, unhappy]) assert.ok(!statuses(d).some((s) => s === 'sent' || s === 'held'));
-  assert.equal(L.giftState(last).state, 'waiting');
+  assert.equal(L.donationState(last).state, 'waiting');
 });
 
-test('the text says what the gift supported, never an amount, and nothing that was typed in the sheet', async () => {
+test('the text says what the donation supported, never an amount, and nothing that was typed in the sheet', async () => {
   const text = out[0].text;
-  assert.match(text, /^Namaste Priya Test\d+,\n\nThe gift you gave on \d+ \w+( \d{4})? for Child Education has been used\.\n\nIt supported the Kumbhari centre in \w+: room rent(, and notebooks and books)?\./);
+  assert.match(text, /^Namaste Priya Test\d+,\n\nThe donation you made on \d+ \w+( \d{4})? for Child Education has been used\.\n\nIt supported the Kumbhari centre in \w+: room rent(, and notebooks and books)?\./);
   assert.match(text, /other donors helped too/);
   assert.match(text, /https:\/\/donate\.example\.org\/g\/[\w-]{22}/);
   assert.match(text, /Send STOP/);
-  assert.equal(out[0].template.name, 'gift_used');
-  const token = text.match(/\/g\/([\w-]{22})/)[1], page = giftPage(token);
-  assert.match(page, /This gift has been used/); assert.match(page, /79 children learn here/);
+  assert.equal(out[0].template.name, 'donation_used');
+  const token = text.match(/\/g\/([\w-]{22})/)[1], page = donationPage(token);
+  assert.match(page, /This donation has been used/); assert.match(page, /79 children learn here/);
   for (const t of [text, page, fundsPage(), JSON.stringify(out[0].template)]) assert.doesNotMatch(t.replace(/Namaste Priya Test\d+|Priya Test\d+/, ''), /Ramesh|98200|Priya|₹\s?100\b/);
   assert.match(fundsPage(), /₹6,500/);
-  assert.equal(giftPage('x'.repeat(22)), null);
+  assert.equal(donationPage('x'.repeat(22)), null);
 });
 
 test('a refund before the message goes out stops it, and a wrong line is corrected for those who were told', async () => {
-  const back = Array.from({ length: 12 }, (_, i) => donor(`Back${i}`)); for (const d of back) gift(d, 30, 100, `ref-${d}`);
+  const back = Array.from({ length: 12 }, (_, i) => donor(`Back${i}`)); for (const d of back) donation(d, 30, 100, `ref-${d}`);
   spend('Mats', 1200);
   const { tell } = N.usedAudience(month), [gone, ...others] = tell;
   assert.ok(others.length > 2);
@@ -74,7 +74,7 @@ test('a refund before the message goes out stops it, and a wrong line is correct
   assert.equal(N.usedBy(line).told, others.length);
   const fixed = N.correctExpense(line, { label: 'travel', reason: 'it was a bus' }, 'accounts');
   assert.ok(fixed.told >= others.length);
-  assert.match((await drain())[0].text, /A correction\. We wrote that your gift .* supported the Kumbhari centre in \w+: boards, mats and furniture\. That was not right/);
+  assert.match((await drain())[0].text, /A correction\. We wrote that your donation .* supported the Kumbhari centre in \w+: boards, mats and furniture\. That was not right/);
   assert.equal(N.correctExpense(line, { cause: undefined, label: 'travel', reason: 'same again' }, 'accounts').told, 0, 'nothing they read has changed');
 });
 
@@ -92,8 +92,8 @@ test('the comparison counts everyone after 90 days, tells the donors who were le
   run("UPDATE report SET decided_at = datetime('now', '-91 days') WHERE kind = 'used'");
   run("UPDATE donation SET received_at = datetime(received_at, '-91 days')");
   const groups = (status) => all(`SELECT DISTINCT donor_id AS id FROM message WHERE cycle IS NOT NULL AND status ${status} 'held'`).map((r) => r.id), told = groups('!='), left = groups('=');
-  for (const d of left.slice(0, 4)) gift(d, 60);
-  gift(told[0], 60); gift(told[0], 50);
+  for (const d of left.slice(0, 4)) donation(d, 60);
+  donation(told[0], 60); donation(told[0], 50);
   const t = N.trial();
   assert.deepEqual([t.held.n, t.held.again, t.told.n, t.told.again, t.running], [left.length, 4, told.length, 1, 0]);
   assert.equal(t.verdict, 'early', 'a few donors prove nothing');
@@ -108,8 +108,8 @@ test('the comparison counts everyone after 90 days, tells the donors who were le
   assert.ok(again.told >= late.length);
   assert.deepEqual([N.trial().held.n, N.trial().told.n], [left.length, told.length], 'the late message does not count as told');
 
-  for (const d of left) gift(d, 40);
-  for (let k = 0; k < 40; k++) { const d = donor(`More${k}`), g = gift(d, 100); run("INSERT INTO message(donor_id, category, body, report_id, donation_id, cycle, status) SELECT ?, 'update', 'x', id, ?, '2026-01', 'sent' FROM report WHERE kind = 'used' LIMIT 1", d, g); }
+  for (const d of left) donation(d, 40);
+  for (let k = 0; k < 40; k++) { const d = donor(`More${k}`), g = donation(d, 100); run("INSERT INTO message(donor_id, category, body, report_id, donation_id, cycle, status) SELECT ?, 'update', 'x', id, ?, '2026-01', 'sent' FROM report WHERE kind = 'used' LIMIT 1", d, g); }
   assert.equal(N.trial().verdict, 'hurts');
   assert.throws(() => N.tellUsed(month, {}, 'fund'), /gave again less often/);
   assert.ok(N.tellUsed(month, { anyway: true }, 'fund').id);
@@ -117,7 +117,7 @@ test('the comparison counts everyone after 90 days, tells the donors who were le
 
 test('no news at night, and this message only in the evening', async (t) => {
   delete process.env.SEND_ANY_TIME;
-  const d = donor('Night'), g = gift(d, 20), report = get("SELECT id FROM report WHERE kind = 'used' ORDER BY id LIMIT 1").id;
+  const d = donor('Night'), g = donation(d, 20), report = get("SELECT id FROM report WHERE kind = 'used' ORDER BY id LIMIT 1").id;
   run('DELETE FROM message WHERE status = ?', 'queued');
   run("INSERT INTO message(donor_id, category, body, report_id, donation_id, cycle, status) VALUES (?, 'update', 'x', ?, ?, '2026-02', 'queued')", d, report, g);
   const at = async (hour) => { t.mock.timers.enable({ apis: ['Date'], now: Date.parse(`${ago(0)}T${String(hour).padStart(2, '0')}:10:00+05:30`) }); try { return await R.sendNext(); } finally { t.mock.timers.reset(); } };
@@ -126,11 +126,11 @@ test('no news at night, and this message only in the evening', async (t) => {
   process.env.SEND_ANY_TIME = '1';
 });
 
-test('a line can be explained: the page of a waiting, a corrected and an old gift', () => {
-  const page = (g) => giftPage(L.giftToken(g));
-  assert.match(page(gift(donor('W'), 0, 50)), /Waiting/);
-  assert.match(page(gift(donor('O'), 400, 50)), /This list starts with gifts received from/);
-  assert.match(page(regularGift), /has been used/, 'regular donors get no message, but their page works');
-  run("UPDATE donation SET status = 'void' WHERE id = ?", regularGift); tx(L.allocate);
-  assert.match(page(regularGift), /corrected by our team/);
+test('a line can be explained: the page of a waiting, a corrected and an old donation', () => {
+  const page = (g) => donationPage(L.donationToken(g));
+  assert.match(page(donation(donor('W'), 0, 50)), /Waiting/);
+  assert.match(page(donation(donor('O'), 400, 50)), /This list starts with donations received from/);
+  assert.match(page(regularDonation), /has been used/, 'regular donors get no message, but their page works');
+  run("UPDATE donation SET status = 'void' WHERE id = ?", regularDonation); tx(L.allocate);
+  assert.match(page(regularDonation), /corrected by our team/);
 });

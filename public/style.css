@@ -181,7 +181,8 @@ dialog form { display:grid; gap:16px; } dialog h2 { font-size:var(--title); } di
 #tip { position:fixed; z-index:6; pointer-events:none; display:grid; background:var(--white); border:1px solid var(--line); border-radius:var(--r); padding:8px 12px; font-size:var(--small); box-shadow:0 4px 16px color-mix(in srgb, var(--navy) 18%, transparent); } #tip span { color:var(--mute); }
 .sliders { display:grid; gap:16px; } .slider { display:grid; grid-template-columns:1fr auto; gap:2px 12px; } .slider output { font-weight:600; } .slider input { grid-column:1 / -1; width:100%; margin:0; }
 
-@media (max-width:1080px) { .split { grid-template-columns:minmax(0,1fr); } .kpis:has(> :nth-child(4)) { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:1200px) { .split { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:1080px) { .kpis:has(> :nth-child(4)) { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:860px) {
   .app #root { grid-template-columns:minmax(0,1fr); align-content:start; } .side { position:static; height:auto; padding:12px 16px 8px; flex-flow:row wrap; align-items:center; gap:8px 12px; } .side .wordmark, .side .badge { margin:0; padding-left:0; } .side .badge { align-self:center; padding-left:10px; }
   .side nav { display:flex; width:100%; overflow-x:auto; } .side a { white-space:nowrap; } .who { margin:0; padding-top:4px; width:100%; display:flex; justify-content:space-between; }
@@ -197,7 +198,7 @@ dialog form { display:grid; gap:16px; } dialog h2 { font-size:var(--title); } di
 @media (pointer:coarse) { .btn:not(.plainbtn), td .btn:not(.plainbtn), .todo .btn, figcaption .btn, .side a, .who button, .tabs a, .app input:where(:not([type=radio], [type=checkbox], [type=file], [type=range])), .app select { min-height:44px; } .side a, .who button, .tabs a { display:flex; align-items:center; } } /* a finger needs 44 px */
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 
-/* ---------- Receipt, gift page, public list and poster ---------- */
+/* ---------- Receipt, donation page, public list and poster ---------- */
 .receipt { max-width:680px; margin:32px auto; padding:0 16px; }
 .receipt .status { margin:0 0 16px; } .receipt .paper { --pad:32px; background:var(--white); border:1px solid var(--line); border-radius:var(--r-l); padding:var(--pad); overflow:hidden; }
 .receipt .top { --focus:var(--orange); display:flex; justify-content:space-between; gap:16px; align-items:start; margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 24px; padding:24px var(--pad); background:var(--navy); color:var(--on-navy); } .receipt .top h1 { color:var(--white); } .receipt .top .mute { color:inherit; }

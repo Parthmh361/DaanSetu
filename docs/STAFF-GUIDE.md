@@ -23,7 +23,7 @@ Please do not write names of children. Do report accidents, illness and other pr
 
 **Every day, page Today**
 
-- **Tasks** are things the software must not decide alone: a complaint, a company, a large gift. Open the donor, take care of it, press **Done**.
+- **Tasks** are things the software must not decide alone: a complaint, a company, a large donation. Open the donor, take care of it, press **Done**.
 - **Who to contact next** groups donors by their own giving pattern. **See donors** shows who and why.
 
 **Once a month, page Money used** (after Accounts has brought in the expense sheet)
@@ -57,7 +57,7 @@ Found a mistake after sending? Open the report and press **Something in it is wr
 - **Proposal:** choose the cause, the number of children and the months. The cost per child comes from the last three expense sheets. Add what only you know about the company.
 - **Statement of expenditure for one company:** open the company under **Donors** and download it there. It is a draft for the accountant, not a certificate.
 
-**A donor asks "What happened to my money?"** Open the donor. Beside each gift you see **Waiting** or **Used**, with a link to the page of that gift. You can send this link to the donor.
+**A donor asks "What happened to my money?"** Open the donor. Beside each donation you see **Waiting** or **Used**, with a link to the page of that donation. You can send this link to the donor.
 
 **Asking for support:** on the same page, under **Requests for support**. The software leaves out loyal donors, open complaints, and anyone who was asked in the last 30 days.
 
@@ -76,14 +76,14 @@ Found a mistake after sending? Open the report and press **Something in it is wr
 
 **A line is wrong:** open the month under **Money used** and press **Change** beside the line. Take it out if the amount is wrong, then import the right one. Donors who have already read something wrong get a short correction by themselves.
 
-**How the software decides which gift paid for what:** in each fund the oldest gift is used first. Money for one cause or centre never pays for another. Running costs are paid only from "Where needed most".
+**How the software decides which donation paid for what:** in each fund the oldest donation is used first. Money for one cause or centre never pays for another. Running costs are paid only from "Where needed most".
 
 **Every week, page Imports**
 
 1. Choose a file and press **Import**: Razorpay payments, bank statement, offline form, or the donor list of another donation website. Importing the same file twice changes nothing.
 2. Go through **To decide** and **Unknown sender**, and press **Decide**.
-3. Cash from the offline form waits for its bank entry. When a coordinator pays in several gifts at once, choose **It is the bank entry for gifts on the offline form** and tick the gifts that add up to it. They stay marked as cash.
-4. If nobody knows who paid, choose **It is a gift, but nobody knows from whom**. Never guess.
+3. Cash from the offline form waits for its bank entry. When a coordinator pays in several donations at once, choose **It is the bank entry for donations on the offline form** and tick the donations that add up to it. They stay marked as cash.
+4. If nobody knows who paid, choose **It is a donation, but nobody knows from whom**. Never guess.
 
 **Payment requests** (under Donations): press **Mark paid** only when you have seen exactly this amount in the bank account. The donor is thanked right away.
 
@@ -97,7 +97,7 @@ Found a mistake after sending? Open the report and press **Something in it is wr
 
 - **Settings → Connections** shows whether WhatsApp, Razorpay, AI, email and the SMS phone work.
 - **Settings → People:** add staff, and untick **May sign in** when someone leaves. For a lost phone, give that person a new password; this also switches off the old two-step code.
-- **Settings → Which gifts pay for which budget head:** the treasurer decides this once. It counts for sheets imported from then on.
+- **Settings → Which donations pay for which budget head:** the treasurer decides this once. It counts for sheets imported from then on.
 - **Settings → News and centres from the website:** the addresses that are read once a day. **Read the websites now** does it at once.
 - **Settings → Causes and numbers:** causes and price examples on the donate page.
 - **Settings → Verified answers:** the chat sends these word for word. Any other question goes to a person.
@@ -106,10 +106,10 @@ Found a mistake after sending? Open the report and press **Something in it is wr
 
 ## What the software never does
 
-- It never marks a gift as received without the bank, Razorpay or a member of staff.
+- It never marks a donation as received without the bank, Razorpay or a member of staff.
 - It never sends a report or a request that nobody approved.
 - It never joins two donors by itself.
 - It never shows a child's name or face without recorded consent.
-- It never says what exactly one gift paid for. It says "your gift supported".
+- It never says what exactly one donation paid for. It says "your donation supported".
 - It never shows a donor the text of an expense sheet. Donors read only plain words such as "room rent".
 - It never calls the message a success before enough donors have been counted.

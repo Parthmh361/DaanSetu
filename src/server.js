@@ -32,7 +32,7 @@ every(10, 'Payment check', () => thankAll(20));
 every(1800, 'Payment check', () => thankAll(2 * 24 * 60));
 every(600, 'Reminders', remindUnpaid);
 every(6 * 3600, 'Centre reminders', () => setting('remindCentres') && remindCentres());
-every(3600, 'Money used', () => { tx(allocate); }); // gifts that came in after their expense
+every(3600, 'Money used', () => { tx(allocate); }); // donations that came in after their expense
 every(3600, 'Website', async () => {
   if (Date.now() - new Date(setting('websiteRead')?.at ?? 0) < 24 * 3600e3) return;
   const { problems } = await readWebsite();

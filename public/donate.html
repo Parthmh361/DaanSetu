@@ -16,7 +16,7 @@
     <li><span><b>Choose an amount</b>Tell us your name and where to send the receipt.</span></li>
     <li><span><b id="how-title">Scan and pay</b><span id="how-text">Use GPay, PhonePe, Paytm or any other UPI app.</span></span></li>
     <li><span><b>Get your receipt</b>It appears here as soon as the payment is confirmed.</span></li>
-    <li><span><b>See what it did</b>Your gift gets its own page. It shows when the gift is used, where and for what.</span></li>
+    <li><span><b>See what it did</b>Your donation gets its own page. It shows when the donation is used, where and for what.</span></li>
   </ol>
   <p class="by">Runs on <span class="wordmark">Daan<b>Setu</b></span></p>
 </aside>
@@ -109,7 +109,7 @@
     <p class="sum num" id="d-amount"></p>
     <dl class="facts"><div><dt>Receipt number</dt><dd class="num" id="d-receipt"></dd></div></dl>
     <a class="btn pri" id="d-link" href="#">View receipt</a>
-    <a class="btn" id="d-gift" href="#" hidden>See what your gift does</a>
+    <a class="btn" id="d-donation" href="#" hidden>See what your donation does</a>
     <p class="help" id="d-wa" hidden>If your number is on WhatsApp, the receipt is sent there too.</p>
     <form id="pan-form" hidden novalidate>
       <div class="field">
@@ -247,8 +247,8 @@ function render(d, token) {
     $('d-amount').textContent = rupees(d);
     $('d-receipt').textContent = d.receipt_no;
     $('d-link').href = '/r/' + token;
-    $('d-gift').hidden = !d.gift_url;
-    if (d.gift_url) $('d-gift').href = d.gift_url;
+    $('d-donation').hidden = !d.donation_url;
+    if (d.donation_url) $('d-donation').href = d.donation_url;
     $('pan-form').hidden = !d.needs_pan;
     $('pan-form').onsubmit = async (e) => {
       e.preventDefault();
@@ -262,7 +262,7 @@ function render(d, token) {
     show('done');
     return true;
   }
-  const over = { expired: [], rejected: ['This payment request was closed', 'Our team closed it without a payment. If you did pay, please contact us.'], refunded: ['This gift was refunded', `${rupees(d)} went back to you. Banks normally need a few days to show it.`], void: ['This entry was corrected', 'Our team replaced it with a new entry. Please contact us if you have a question.'] }[d.status];
+  const over = { expired: [], rejected: ['This payment request was closed', 'Our team closed it without a payment. If you did pay, please contact us.'], refunded: ['This donation was refunded', `${rupees(d)} went back to you. Banks normally need a few days to show it.`], void: ['This entry was corrected', 'Our team replaced it with a new entry. Please contact us if you have a question.'] }[d.status];
   if (!over) return false;
   if (over.length) [$('g-title').textContent, $('g-text').textContent] = over;
   $('g-link').href = '/r/' + token;

@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS intent (
   token TEXT UNIQUE NOT NULL,   -- unguessable; the only key used by public pages
   ref_code TEXT UNIQUE NOT NULL,
   donor_id INTEGER NOT NULL REFERENCES donor(id),
-  donor_name TEXT,              -- as given with this gift, never the shared donor record
+  donor_name TEXT,              -- as given with this donation, never the shared donor record
   donor_pan TEXT,               -- encrypted
   channel TEXT NOT NULL DEFAULT 'web' CHECK (channel IN ('web','whatsapp')),
   rail TEXT NOT NULL DEFAULT 'upi' CHECK (rail IN ('upi','razorpay')),
@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS intent (
   centre_id INTEGER REFERENCES centre(id),
   campaign_id INTEGER REFERENCES campaign(id),
   dedication TEXT,
-  wants TEXT,                   -- boxes ticked on the web page; they become consent only once the gift is paid
+  wants TEXT,                   -- boxes ticked on the web page; they become consent only once the donation is paid
   amount_paise INTEGER NOT NULL,
   payable_paise INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'created'
@@ -137,7 +137,7 @@ CREATE TABLE IF NOT EXISTS donation (
   confirmed_by TEXT,
   corrects INTEGER REFERENCES donation(id),
   note TEXT,
-  view_token TEXT UNIQUE,       -- unguessable address of the page that shows what this gift supported
+  view_token TEXT UNIQUE,       -- unguessable address of the page that shows what this donation supported
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS expense (
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
--- Which gift is counted for which expense. Written only by allocate() in ledger.js.
+-- Which donation is counted for which expense. Written only by allocate() in ledger.js.
 CREATE TABLE IF NOT EXISTS used (
   expense_id INTEGER NOT NULL REFERENCES expense(id),
   donation_id INTEGER NOT NULL REFERENCES donation(id),
@@ -248,7 +248,7 @@ CREATE TABLE IF NOT EXISTS sponsorship (
   ended_on TEXT
 );
 
--- One draft per centre and quarter, per appeal, or per month of "your gift has been used"; code personalises it for each donor.
+-- One draft per centre and quarter, per appeal, or per month of "your donation has been used"; code personalises it for each donor.
 CREATE TABLE IF NOT EXISTS report (
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('story','appeal','used')),
@@ -390,9 +390,9 @@ CREATE TRIGGER IF NOT EXISTS donation_kept BEFORE DELETE ON donation
 CREATE TRIGGER IF NOT EXISTS raw_row_fixed BEFORE UPDATE OF row_json, row_hash, source ON raw_import
   BEGIN SELECT RAISE(ABORT, 'Raw rows are never edited'); END;
 
--- Totals over all donors read this view: only received gifts, net of refunds, merged donors as one.
--- For one donor use giftsOf(): asking the view for a single donor_id reads the whole table.
-CREATE VIEW IF NOT EXISTS gift AS
+-- Totals over all donors read this view: only received donations, net of refunds, merged donors as one.
+-- For one donor use donationsOf(): asking the view for a single donor_id reads the whole table.
+CREATE VIEW IF NOT EXISTS received_donation AS
   SELECT g.id, coalesce(p.merged_into, p.id) AS donor_id, g.amount_paise - g.refunded_paise AS paise, g.received_at,
     g.method, g.channel, g.cause, g.centre_id, g.campaign_id, g.dedication
   FROM donation g JOIN donor p ON p.id = g.donor_id WHERE g.status = 'received';
@@ -451,7 +451,7 @@ export function tx(fn) {
 // One donor's own records plus those merged into theirs; needs the donor id twice.
 export const MINE = 'IN (SELECT id FROM donor WHERE id = ? OR merged_into = ?)';
 export const rootOf = (id) => get('SELECT coalesce(merged_into, id) AS id FROM donor WHERE id = ?', id)?.id;
-export const giftsOf = (donorId, since = '') => all(`SELECT id, amount_paise - refunded_paise AS paise, received_at, cause, centre_id, dedication FROM donation
+export const donationsOf = (donorId, since = '') => all(`SELECT id, amount_paise - refunded_paise AS paise, received_at, cause, centre_id, dedication FROM donation
   WHERE status = 'received' AND donor_id ${MINE} AND received_at > ? ORDER BY received_at, id`, donorId, donorId, since);
 
 export const audit = (actor, action, target, meta) =>
@@ -469,13 +469,13 @@ const DEFAULTS = {
     'Health & Nutrition': '₹7,200 pays for one child’s after-school snacks for a year', 'Women Empowerment': '₹2,000 pays for sanitary pads for 10 girls for a year',
   },
   rules: {
-    newDays: 90, repeatGifts: 2, lapsedDays: 365, loyalYears: 3, highPercent: 5, overdueTimes: 1.5, firstGapDays: 180,
+    newDays: 90, repeatDonations: 2, lapsedDays: 365, loyalYears: 3, highPercent: 5, overdueTimes: 1.5, firstGapDays: 180,
     askAfterReportDays: 7, appealGapDays: 30, holdPercent: 20,
   },
-  largeGift: 50000,
+  largeDonation: 50000,
   messageCost: 1.02,            // rupees per marketing message: 0.8631 + 18% GST
   reportMinutesByHand: null,    // NULL until UPAY tells us how long one donor report takes today
-  ledgerStart: null,            // first day whose gifts and expenses are counted; fixed by the first expense sheet
+  ledgerStart: null,            // first day whose donations and expenses are counted; fixed by the first expense sheet
   heads: {},                    // budget head -> cause, where the treasurer disagrees with ledger.js
   remindCentres: false,         // ask coordinators on WhatsApp for updates; off, because reports are made from the expense sheets and the website
   websites: ['https://upayngo.org', 'https://upayngo.wordpress.com'], // WordPress sites the NGO publishes on

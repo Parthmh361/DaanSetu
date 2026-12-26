@@ -1,7 +1,7 @@
-// The donor model: chance of a gift in the next 90 days and its likely amount, from recency, frequency and amount.
+// The donor model: chance of a donation in the next 90 days and its likely amount, from recency, frequency and amount.
 // The same code scores our donors and runs the public backtest, so the backtest tests what we really use.
 
-export const FEATURES = ['Months since last gift', 'Number of gifts', 'Gifts in the last year', 'Usual amount', 'Months since first gift', 'How overdue (against their usual gap)', 'Gave in this season last year'];
+export const FEATURES = ['Months since last donation', 'Number of donations', 'Donations in the last year', 'Usual amount', 'Months since first donation', 'How overdue (against their usual gap)', 'Gave in this season last year'];
 export const vector = (r) => [Math.log1p(r.recencyDays / 30), Math.log1p(r.count), Math.min(r.recentCount, 12), Math.log1p(r.average), Math.log1p(r.tenureDays / 30), Math.min(r.recencyDays / Math.max(r.usualGapDays, 15), 6), r.sameSeason ? 1 : 0];
 
 function solve(A, b) {

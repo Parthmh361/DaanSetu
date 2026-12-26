@@ -1,6 +1,6 @@
 // Donor list, one donor's full history, and records that may belong to the same person.
 import { h, api, can, app, table, longTable, btn, act, link, card, note, badge, inr, day, when, phone, pct, filters, plural, plain, download } from './ui.js';
-import { giftColumns } from './donations.js';
+import { donationColumns } from './donations.js';
 
 const SEGMENTS = ['New', 'Active', 'Repeat', 'Monthly', 'Loyal', 'High value', 'At risk', 'Lapsed', 'Complaint open', 'No contact', 'Opted out'];
 const ACTIONS = { call: 'Call personally', ask: 'Gentle ask', winback: 'Welcome-back message', autopay: 'Offer monthly giving', thank: 'Thank, then first report', report: 'Send the report', none: 'Do not contact' };
@@ -20,7 +20,7 @@ export const donors = {
       ['Donor', (d) => [link(`#donor/${d.id}`, d.name ?? 'No name'), h('small', phone(d.phone) || d.email || 'No contact details')]],
       ['Group', (d) => segment(d.segment)],
       ['Next step', (d) => ACTIONS[d.action] ?? ''],
-      ['Last gift', (d) => day(d.last_gift), 'nowrap'],
+      ['Last donation', (d) => day(d.last_donation), 'nowrap'],
       ['Last 12 months', (d) => (d.value_paise === null ? '' : inr(d.value_paise)), 'r num'],
       ['In total', (d) => (d.total === null ? '' : inr(d.total)), 'r num'],
     ], rows, (offset) => api(`/api/donors?${new URLSearchParams({ ...params, offset })}`), 'No donors match this search.')),
@@ -28,7 +28,7 @@ export const donors = {
 };
 
 const merge = (from, to, names) => act({
-  title: `Join these two records?`, text: `All gifts of ${names[0]} will be shown under ${names[1]}. Only do this if you are sure it is one person: families often share a phone. It can be undone.`, ok: 'Yes, it is one person', run: () => api('/api/merge', { from, to }),
+  title: `Join these two records?`, text: `All donations of ${names[0]} will be shown under ${names[1]}. Only do this if you are sure it is one person: families often share a phone. It can be undone.`, ok: 'Yes, it is one person', run: () => api('/api/merge', { from, to }),
 }, 'Joined. You can undo this on the donor’s page.');
 
 export const duplicates = {
@@ -67,8 +67,8 @@ async function pan(d) {
   const { pan: value } = d.has_pan ? await api(`/api/donors/${d.id}/pan`) : {};
   await act({ title: 'PAN', text: 'Each look is recorded. The PAN is stored encrypted.', fields: [{ name: 'pan', label: 'PAN', value, maxLength: 10, autocapitalize: 'characters', autocomplete: 'off', pattern: '[A-Za-z]{5}[0-9]{4}[A-Za-z]' }], run: (v) => api(`/api/donors/${d.id}/pan`, v) }, 'Saved.');
 }
-// How much of a gift is used, with the page the donor sees. Gifts from before the list began have none.
-const used = (g) => g.gift_url && h('small', h('a', { href: g.gift_url, target: '_blank', rel: 'noopener' }, `${g.used_paise >= g.amount_paise - g.refunded_paise ? 'Used' : g.used_paise ? `${Math.max(1, Math.floor((g.used_paise / (g.amount_paise - g.refunded_paise)) * 100))}% used` : 'Waiting'}, open its page`));
+// How much of a donation is used, with the page the donor sees. Donations from before the list began have none.
+const used = (g) => g.donation_url && h('small', h('a', { href: g.donation_url, target: '_blank', rel: 'noopener' }, `${g.used_paise >= g.amount_paise - g.refunded_paise ? 'Used' : g.used_paise ? `${Math.max(1, Math.floor((g.used_paise / (g.amount_paise - g.refunded_paise)) * 100))}% used` : 'Waiting'}, open its page`));
 const consentLine = (c) => `${{ updates: 'News', appeals: 'Requests' }[c.purpose]}: ${c.withdrawn_at === c.given_at ? `said no on ${day(c.given_at)}` : c.withdrawn_at ? `agreed on ${day(c.given_at)}, ended on ${day(c.withdrawn_at)}` : `agreed on ${day(c.given_at)}`}. ${c.proof}`;
 
 export const donor = {
@@ -76,12 +76,12 @@ export const donor = {
   load: ({ arg }) => api(`/api/donors/${arg}`),
   heading: (d) => d.name ?? 'No name',
   view(d) {
-    const s = d.score, received = d.gifts.filter((g) => g.status === 'received'), total = received.reduce((n, g) => n + g.amount_paise - g.refunded_paise, 0);
+    const s = d.score, received = d.donations.filter((g) => g.status === 'received'), total = received.reduce((n, g) => n + g.amount_paise - g.refunded_paise, 0);
     return [
       h('p.crumb', link('#donors', 'All donors'), ` / Donor ${d.id}`),
       h('div.split',
         h('div.view',
-          card('Gifts', note(`${plural(received.length, 'gift')}, ${inr(total)} in total`), table(giftColumns(false).map(([name, cell, cls]) => [name, name === 'For' ? (g) => [cell(g), used(g)] : cell, cls]), d.gifts, 'No gifts yet.'), d.type === 'corporate' && d.gifts.some((g) => g.gift_url) && h('div.acts.left', btn('Statement of expenditure (Word)', () => download(`/api/documents/statement?donor=${d.id}`)))),
+          card('Donations', note(`${plural(received.length, 'donation')}, ${inr(total)} in total`), table(donationColumns(false).map(([name, cell, cls]) => [name, name === 'For' ? (g) => [cell(g), used(g)] : cell, cls]), d.donations, 'No donations yet.'), d.type === 'corporate' && d.donations.some((g) => g.donation_url) && h('div.acts.left', btn('Statement of expenditure (Word)', () => download(`/api/documents/statement?donor=${d.id}`)))),
           card('Messages', table([
             ['When', (m) => when(m.created_at), 'nowrap'],
             ['Message', (m) => h('p.said', plain(m.body))],
@@ -89,7 +89,7 @@ export const donor = {
           ], d.messages, 'No messages yet.'))),
         h('div.view',
           h('section.card.next', h('h2', 'Next step'), s ? [h('p', segment(s.segment)), h('b', ACTIONS[s.action]), h('p', `${s.reason}.`),
-            s.probability !== null ? note(`Chance of a gift in the next 90 days: about ${pct(s.probability)}. If they give: about ${inr(Math.round(s.expected_paise / 1000) * 1000)} in all.`) : note('No percentage is shown yet, because there is too little giving history to work one out.')] : note('Shown after the first gift is received and scores are refreshed.'),
+            s.probability !== null ? note(`Chance of a donation in the next 90 days: about ${pct(s.probability)}. If they give: about ${inr(Math.round(s.expected_paise / 1000) * 1000)} in all.`) : note('No percentage is shown yet, because there is too little giving history to work one out.')] : note('Shown after the first donation is received and scores are refreshed.'),
             h('div.acts.left', (d.phone || d.wa_user_id) && btn('Write on WhatsApp', () => write(d)))),
           d.tasks.length > 0 && card('Open tasks', h('ul.todo', d.tasks.map((t) => h('li', h('span', h('b', t.kind), h('br'), t.note), btn('Done', async () => { await api(`/api/tasks/${t.id}/close`, {}); await app.refresh(); }))))),
           card('Contact details', h('dl.facts', [['Phone', phone(d.phone)], ['Email', d.email], ['City', d.city], ['Donor is', d.type === 'corporate' ? 'A company' : 'A person'], ['PAN', d.has_pan ? 'Stored, only Accounts can open it' : 'Not given']].map(([k, v]) => h('div', h('dt', k), h('dd', v || 'Not given')))),
@@ -101,7 +101,7 @@ export const donor = {
           (d.sponsorships.length > 0 || can('child')) && card('Sponsorship', d.sponsorships.length ? h('ul.todo', d.sponsorships.map((x) => h('li', h('span', `Child ${x.child_code}, ${x.centre}. Since ${day(x.started_on)}${x.ended_on ? `, ended ${day(x.ended_on)}` : ''}`),
             can('child') && !x.ended_on && btn('End', () => act({ title: 'End this sponsorship?', text: 'A task is created so that someone writes to the donor personally.', ok: 'End it', run: () => api(`/api/donors/${d.id}/sponsor`, { end: x.id }) }, 'Ended.'))))) : note('None.'), can('child') && h('div.acts.left', btn('Add', () => sponsor(d)))),
           d.alike.length > 0 && card('May be the same person', h('ul.todo', d.alike.map((x) => h('li', h('span', link(`#donor/${x.id}`, x.name ?? 'No name'), h('small', `${x.why}. `, phone(x.phone), ' ', x.email)), btn('Join into this', () => merge(x.id, d.id, [x.name ?? 'the other record', d.name ?? 'this record'])))))),
-          d.merges.length > 0 && card('Joined records', h('ul.todo', d.merges.map((m) => h('li', h('span', `${m.name ?? 'No name'} (donor ${m.from_id}), joined by ${m.by} on ${day(m.at)}`), btn('Undo', () => act({ title: 'Separate the two records again?', text: 'Each record gets its own gifts back. Gifts that came after joining stay here.', ok: 'Separate', run: () => api(`/api/merges/${m.id}/undo`, {}) }, 'Separated.'))))))),
+          d.merges.length > 0 && card('Joined records', h('ul.todo', d.merges.map((m) => h('li', h('span', `${m.name ?? 'No name'} (donor ${m.from_id}), joined by ${m.by} on ${day(m.at)}`), btn('Undo', () => act({ title: 'Separate the two records again?', text: 'Each record gets its own donations back. Donations that came after joining stay here.', ok: 'Separate', run: () => api(`/api/merges/${m.id}/undo`, {}) }, 'Separated.'))))))),
       ),
     ];
   },

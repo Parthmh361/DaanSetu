@@ -39,26 +39,26 @@ const from = (phone) => async (text, more = {}) => {
 const tap = (say, id) => say(id, { choice: id });
 const lastLink = () => get('SELECT * FROM intent ORDER BY id DESC LIMIT 1');
 
-test('chat to paid gift: read, confirm, link, signed webhook, one acknowledgement, consent', async () => {
+test('chat to paid donation: read, confirm, link, signed webhook, one acknowledgement, consent', async () => {
   const asha = from('919820000001');
   assert.match(await asha('hi'), /Namaste/);
   assert.match(await asha('mujhe paanch sau dena hai khane ke liye'), /₹500\* for \*Health & Nutrition/);
   assert.match(await asha('haan'), /secure payment link for \*₹500/);
   assert.equal(out[0].link.url, lastLink().link_url);
   const i = lastLink(), p = pay(i.link_id), event = paidEvent(i.link_id, p);
-  assert.equal(get('SELECT count(*) AS n FROM gift').n, 0, 'a link is not a donation');
+  assert.equal(get('SELECT count(*) AS n FROM received_donation').n, 0, 'a link is not a donation');
 
   out = [];
   const { paid } = applyEvent(event);
   await chat.thank(paid);
-  assert.match(out[0].text, /received your gift of \*₹500\* for \*Health & Nutrition/);
+  assert.match(out[0].text, /received your donation of \*₹500\* for \*Health & Nutrition/);
   assert.match(out[1].text, /May we write to you/);
   // The same webhook again changes nothing and sends nothing.
   out = [];
   assert.deepEqual(applyEvent(event), {});
   await chat.thank(paid);
   assert.equal(out.length, 0);
-  assert.deepEqual({ ...get('SELECT count(*) AS n, sum(paise) AS s FROM gift') }, { n: 1, s: 50000 });
+  assert.deepEqual({ ...get('SELECT count(*) AS n, sum(paise) AS s FROM received_donation') }, { n: 1, s: 50000 });
   assert.equal(get('SELECT payer_name FROM donation').payer_name, 'cousin@upi', 'the payer is kept apart from the donor');
 
   await asha('1'); // phones without buttons answer with a number
@@ -87,10 +87,10 @@ test('missing amount or cause: one question with buttons, and "where needed most
   assert.match(await say('in memory of my father'), /./);
   assert.match(await tap(say, 'cause:Where needed most'), /₹1,000\* for \*Where needed most/);
   await say('cancel');
-  assert.match(await say('500 for food and education'), /What should your gift support/);
+  assert.match(await say('500 for food and education'), /What should your donation support/);
 });
 
-test('a gift in memory of someone: a quieter thank-you, and no word about giving again', async () => {
+test('a donation in memory of someone: a quieter thank-you, and no word about giving again', async () => {
   const say = from('919820000096');
   await say('500 for education in memory of my father'); await tap(say, 'yes');
   const i = lastLink();
@@ -114,12 +114,12 @@ test('late webhook: "paid" asks Razorpay directly; failed and refunded payments 
   assert.deepEqual(applyEvent(failed), {});
   const p = pay(i.link_id), l = links.get(i.link_id);
   Object.assign(l, { status: 'paid', payments: [{ payment_id: p.id, status: 'captured' }], full: [p] });
-  assert.match(await say('paid'), /received your gift of \*₹300/);
+  assert.match(await say('paid'), /received your donation of \*₹300/);
   assert.deepEqual(await recheck(60), []);
-  const before = get('SELECT sum(paise) AS s FROM gift').s, refund = { event: 'refund.processed', payload: { payment: { entity: { ...p, amount_refunded: 30000 } } } };
+  const before = get('SELECT sum(paise) AS s FROM received_donation').s, refund = { event: 'refund.processed', payload: { payment: { entity: { ...p, amount_refunded: 30000 } } } };
   const { refunded } = applyEvent(refund);
   assert.equal(get('SELECT status FROM donation WHERE id = ?', refunded).status, 'refunded');
-  assert.equal(get('SELECT sum(paise) AS s FROM gift').s, before - 30000);
+  assert.equal(get('SELECT sum(paise) AS s FROM received_donation').s, before - 30000);
   assert.deepEqual(applyEvent(refund), {});
 });
 
@@ -130,7 +130,7 @@ test('large, foreign, company and monthly requests go to a person', async () => 
   assert.match(await say('I want to give $200'), /outside India/);
   assert.match(await say('our company wants to do CSR'), /our team/);
   assert.match(await say('500 every month please'), /AutoPay/);
-  assert.deepEqual(all("SELECT kind FROM task WHERE donor_id = (SELECT id FROM donor WHERE phone = '919820000005') ORDER BY id").map((t) => t.kind), ['Large gift', 'Foreign donor', 'Company donor', 'Monthly giving']);
+  assert.deepEqual(all("SELECT kind FROM task WHERE donor_id = (SELECT id FROM donor WHERE phone = '919820000005') ORDER BY id").map((t) => t.kind), ['Large donation', 'Foreign donor', 'Company donor', 'Monthly giving']);
 });
 
 test('STOP ends outreach at once, but receipts still go', async () => {
@@ -143,10 +143,10 @@ test('STOP ends outreach at once, but receipts still go', async () => {
   assert.equal(out.length, 0);
   await say('100 for education'); await say('yes');
   await chat.thank(applyEvent(paidEvent(lastLink().link_id, pay(lastLink().link_id))).paid);
-  assert.ok(out.some((m) => /received your gift/.test(m.text)));
+  assert.ok(out.some((m) => /received your donation/.test(m.text)));
 });
 
-test('"Receipts only" is remembered, and boxes ticked on the donate page count once the gift is paid', async () => {
+test('"Receipts only" is remembered, and boxes ticked on the donate page count once the donation is paid', async () => {
   const say = from('919820000008'), donor = () => get("SELECT id FROM donor WHERE phone = '919820000008'").id;
   const give = async () => { await say('100 for health'); await tap(say, 'yes'); out = []; await chat.thank(applyEvent(paidEvent(lastLink().link_id, pay(lastLink().link_id))).paid); return out.length; };
   assert.equal(await give(), 2);

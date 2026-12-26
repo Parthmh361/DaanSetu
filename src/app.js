@@ -13,13 +13,13 @@ import { requestPayment, checkPayment, verifyWebhook, applyEvent, razorpayOn, ra
 import { wa, cloudOn, cloudWebhook, verifyMeta } from './whatsapp.js';
 import { thank, tellFailed, tellRefund, notifyAdmin } from './chat.js';
 import { queue, sendSaved, agreed, emailOn } from './outbox.js';
-import { setConsent, stopOutreach, resumeOutreach, mergeDonors, undoMerge, correctGift, yearList } from './donors.js';
+import { setConsent, stopOutreach, resumeOutreach, mergeDonors, undoMerge, correctDonation, yearList } from './donors.js';
 import { newActivity, getActivity, setFields, withCause, confirmActivity, savePhoto, setPhotoConsent, childNames, MEDIA_DIR } from './activities.js';
-import { funds, saveWish, LABELS, HEADS, headCauses, giftToken, start } from './ledger.js';
+import { funds, saveWish, LABELS, HEADS, headCauses, donationToken, start } from './ledger.js';
 import { usedAudience, usedMessage, monthFacts, approvedMonths, months, tellUsed, correctExpense, usedBy, trial } from './notice.js';
 import { readWebsite, news, useNews, feed } from './website.js';
 import { utilisationReport, statement, proposal } from './documents.js';
-import { esc, giftPage, fundsPage, giftLine } from './pages.js';
+import { esc, donationPage, fundsPage, donationLine } from './pages.js';
 import { cycleOf, cycleName, draftReport, draftAppeal, getReport, editReport, decideReport, pauseReport, correctReport, audience, personal, personalPdf, PURPOSE } from './reports.js';
 import { scoreDonors, segments, ACTIONS } from './growth.js';
 import { insights, forget } from './insights.js';
@@ -84,9 +84,9 @@ app.get('/api/donate/:token', async (req, res) => {
   }
   const open = i.status === 'created' || i.status === 'donor_reported', upi = open && i.rail === 'upi' ? upiLink(i) : null;
   res.json({
-    status: i.gift_status === 'refunded' || i.gift_status === 'void' ? i.gift_status : i.status, payable: rupees(i.gift_paise ?? i.payable_paise), ref: i.ref_code,
+    status: i.donation_status === 'refunded' || i.donation_status === 'void' ? i.donation_status : i.status, payable: rupees(i.donation_paise ?? i.payable_paise), ref: i.ref_code,
     receipt_no: i.receipt_no, vpa: env.UPI_VPA, pay_url: open ? i.link_url : null, needs_pan: i.status === 'paid' && !!env.ORG_80G_NO && !i.donor_pan && canStorePan(),
-    gift_url: i.gift_status === 'received' ? `/g/${giftToken(i.donation_id)}` : null, qr: upi && req.query.qr ? await QRCode.toDataURL(upi, { width: 600, margin: 4 }) : undefined,
+    donation_url: i.donation_status === 'received' ? `/g/${donationToken(i.donation_id)}` : null, qr: upi && req.query.qr ? await QRCode.toDataURL(upi, { width: 600, margin: 4 }) : undefined,
   });
 });
 app.post('/api/donate/:token/pan', rateLimit(10), express.json({ limit: '1kb' }), (req, res) => {
@@ -103,7 +103,7 @@ app.get('/r/:token', (req, res) => {
   const i = intentByToken(req.params.token);
   if (!i || i.status !== 'paid') return res.status(404).send('Receipt not available yet.');
   const reg = [env.ORG_ADDRESS, env.ORG_PAN && `PAN ${env.ORG_PAN}`, env.ORG_80G_NO && `80G registration ${env.ORG_80G_NO}`].filter(Boolean).join(', ');
-  const row = (k, v) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`, badge = { refunded: ['bad', 'Refunded'], void: ['bad', 'Cancelled'] }[i.gift_status] ?? ['ok', 'Paid'], pan = i.pan && `XXXXXX${i.pan.slice(6)}`;
+  const row = (k, v) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`, badge = { refunded: ['bad', 'Refunded'], void: ['bad', 'Cancelled'] }[i.donation_status] ?? ['ok', 'Paid'], pan = i.pan && `XXXXXX${i.pan.slice(6)}`;
   res.set('X-Robots-Tag', 'noindex').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Receipt ${esc(i.receipt_no)}</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"></head>
 <body><main class="receipt">${DEMO ? `<p class="status">${DEMO}</p>` : ''}<div class="paper">
@@ -114,20 +114,20 @@ ${row('Receipt number', `<b>${esc(i.receipt_no)}</b>`)}
 ${row('Date', esc(istTime(i.paid_at)))}
 ${row('Received from', esc(i.name || 'Anonymous donor'))}
 ${pan ? row('Donor PAN', esc(pan)) : ''}
-${row('Amount', `<span class="sum">₹${rupees(i.gift_paise)}</span><br>${esc(inWords(i.gift_paise))}`)}
+${row('Amount', `<span class="sum">₹${rupees(i.donation_paise)}</span><br>${esc(inWords(i.donation_paise))}`)}
 ${i.refunded_paise ? row('Refunded', `₹${rupees(i.refunded_paise)}`) : ''}
 ${row('Paid by', esc(i.rail === 'razorpay' ? `${{ upi: 'UPI', card: 'Card', netbanking: 'Net banking', wallet: 'Wallet' }[i.method] ?? 'Online payment'} through Razorpay` : `UPI to ${env.UPI_VPA ?? ORG}`))}
 ${i.utr ? row('Payment reference', esc(i.utr)) : ''}
 ${row('Purpose', esc(i.purpose || 'General donation'))}
 ${i.dedication ? row('Dedication', esc(i.dedication)) : ''}
-${i.gift_status === 'received' && giftLine(i.donation_id) ? row('This gift', `${giftLine(i.donation_id)}<span class="print">. <a href="/g/${giftToken(i.donation_id)}">See what it does</a></span>`) : ''}
+${i.donation_status === 'received' && donationLine(i.donation_id) ? row('This donation', `${donationLine(i.donation_id)}<span class="print">. <a href="/g/${donationToken(i.donation_id)}">See what it does</a></span>`) : ''}
 </table>
-<p class="fine">Computer-generated, no signature needed. This confirms that we received your gift.${env.ORG_80G_NO ? ' It is not the tax certificate: that one is issued after the financial year ends.' : ''}</p>
+<p class="fine">Computer-generated, no signature needed. This confirms that we received your donation.${env.ORG_80G_NO ? ' It is not the tax certificate: that one is issued after the financial year ends.' : ''}</p>
 </div><p class="print"><button class="btn pri" onclick="print()">Print or save as PDF</button></p></main></body></html>`);
 });
 
 app.get('/g/:token', (req, res) => {
-  const html = giftPage(req.params.token);
+  const html = donationPage(req.params.token);
   res.status(html ? 200 : 404).set('X-Robots-Tag', 'noindex').send(html ?? 'This link is not known.');
 });
 app.get('/funds', (_req, res) => res.send(fundsPage()));
@@ -238,7 +238,7 @@ on('get', '/api/today', 'donors', async ({ staff }) => {
     waiting: n("SELECT count(*) AS n FROM donation WHERE status = 'pending'"),
     segments: segments(), actions: ACTIONS,
     unread: money ? all('SELECT * FROM sms_unparsed ORDER BY id DESC LIMIT 50') : [],
-    today: get(`SELECT count(*) AS gifts, coalesce(sum(paise), 0) AS paise FROM gift WHERE received_at >= ? AND date(received_at, '+330 minutes') = ?`, istDay(Date.now() - 864e5), istDay()), // the first condition only lets the index help
+    today: get(`SELECT count(*) AS donations, coalesce(sum(paise), 0) AS paise FROM received_donation WHERE received_at >= ? AND date(received_at, '+330 minutes') = ?`, istDay(Date.now() - 864e5), istDay()), // the first condition only lets the index help
     status: {
       whatsapp: { mode: cloudOn() ? 'Cloud API' : 'Linked number', status: wa.status, number: wa.number, qr: wa.qr && can(staff, 'settings') ? await QRCode.toDataURL(wa.qr) : null },
       razorpay: razorpayOn() ? (razorpayTest() ? 'Test mode' : 'Live') : 'Off, using UPI QR', ai: ai.client ? 'On' : 'Off, using rules and templates', aiUse: ai.used, email: emailOn(),
@@ -284,12 +284,12 @@ on('get', '/api/export/year.csv', 'pan', (req, res) => {
   const year = Number(req.query.from);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new UserError('Please choose a financial year.');
   audit(who(req), 'pan.export', `year:${year}`);
-  sendCsv(res, `donors-${year}-${year + 1}.csv`, ['Donor number', 'Name', 'PAN', 'City', 'Way of paying', 'Gifts', 'Amount in rupees', 'Please check'], yearList(year));
+  sendCsv(res, `donors-${year}-${year + 1}.csv`, ['Donor number', 'Name', 'PAN', 'City', 'Way of paying', 'Donations', 'Amount in rupees', 'Please check'], yearList(year));
 });
-on('post', '/api/donations/:id/correct', 'money', (req) => ({ id: correctGift(id(req), req.body, who(req)) }));
+on('post', '/api/donations/:id/correct', 'money', (req) => ({ id: correctDonation(id(req), req.body, who(req)) }));
 on('post', '/api/donations/:id/receive', 'money', (req) => { // cash counted by the office without a bank entry
   const g = get("SELECT * FROM donation WHERE id = ? AND status = 'pending'", id(req)), reason = clean(req.body.reason, 200);
-  if (!g || !reason) throw new UserError(g ? 'Please say how you checked this money.' : 'This gift is not waiting any more.');
+  if (!g || !reason) throw new UserError(g ? 'Please say how you checked this money.' : 'This donation is not waiting any more.');
   tx(() => {
     run("UPDATE donation SET status = 'received', receipt_no = ?, confirmed_by = ?, note = ? WHERE id = ?", nextReceiptNo(), who(req), `Checked by staff: ${reason}`, g.id);
     audit(who(req), 'donation.receive', `donation:${g.id}`, { reason });
@@ -301,7 +301,7 @@ on('post', '/api/donations/:id/receive', 'money', (req) => { // cash counted by 
 on('get', '/api/donors', 'donors', ({ query: q }) => {
   const text = clean(q.q) ?? null;
   return all(`SELECT d.id, d.name, d.phone, d.email, d.anonymous, d.opted_out_at, s.segment, s.action, s.probability, s.value_paise,
-      (SELECT max(received_at) FROM donation WHERE status = 'received' AND donor_id IN (SELECT id FROM donor x WHERE x.id = d.id OR x.merged_into = d.id)) AS last_gift,
+      (SELECT max(received_at) FROM donation WHERE status = 'received' AND donor_id IN (SELECT id FROM donor x WHERE x.id = d.id OR x.merged_into = d.id)) AS last_donation,
       (SELECT sum(amount_paise - refunded_paise) FROM donation WHERE status = 'received' AND donor_id IN (SELECT id FROM donor x WHERE x.id = d.id OR x.merged_into = d.id)) AS total
     FROM donor d LEFT JOIN score s ON s.donor_id = d.id
     WHERE d.merged_into IS NULL AND (? IS NULL OR s.segment = ?) AND (? IS NULL OR s.action = ?) AND (? IS NULL OR d.name LIKE ? ESCAPE '\\' OR d.email LIKE ? ESCAPE '\\' OR d.phone LIKE ?)
@@ -313,8 +313,8 @@ on('get', '/api/donors/:id', 'donors', (req) => {
   const { pan_enc, jid, ...d } = donor(req), two = [d.id, d.id];
   return {
     ...d, has_pan: !!pan_enc, score: get('SELECT * FROM score WHERE donor_id = ?', d.id) ?? null, action: ACTIONS,
-    gifts: tx(() => all(`SELECT g.*, c.name AS centre, coalesce((SELECT sum(paise) FROM used WHERE donation_id = g.id), 0) AS used_paise FROM donation g LEFT JOIN centre c ON c.id = g.centre_id WHERE g.donor_id ${MINE} ORDER BY g.received_at DESC, g.id DESC LIMIT 200`, ...two)
-      .map(({ view_token, ...g }) => ({ ...g, gift_url: g.status === 'received' && istDay(Date.parse(`${g.received_at.replace(' ', 'T')}Z`)) >= start() ? `/g/${view_token ?? giftToken(g.id)}` : null }))),
+    donations: tx(() => all(`SELECT g.*, c.name AS centre, coalesce((SELECT sum(paise) FROM used WHERE donation_id = g.id), 0) AS used_paise FROM donation g LEFT JOIN centre c ON c.id = g.centre_id WHERE g.donor_id ${MINE} ORDER BY g.received_at DESC, g.id DESC LIMIT 200`, ...two)
+      .map(({ view_token, ...g }) => ({ ...g, donation_url: g.status === 'received' && istDay(Date.parse(`${g.received_at.replace(' ', 'T')}Z`)) >= start() ? `/g/${view_token ?? donationToken(g.id)}` : null }))),
     messages: all(`SELECT id, direction, category, body, status, detail, created_at FROM message WHERE donor_id ${MINE} ORDER BY id DESC LIMIT 60`, ...two),
     consents: all(`SELECT purpose, given_at, withdrawn_at, proof FROM consent WHERE donor_id ${MINE} ORDER BY id DESC`, ...two), updates: agreed(d.id, 'updates'), appeals: agreed(d.id, 'appeals'),
     tasks: all(`SELECT * FROM task WHERE donor_id ${MINE} AND closed_at IS NULL`, ...two), subscriptions: all(`SELECT * FROM subscription WHERE donor_id ${MINE}`, ...two),
@@ -355,7 +355,7 @@ on('post', '/api/donors/:id/monthly', 'donors', (req) => {
   if (!status || (!paise && !req.body.subscription)) throw new UserError('Please enter the monthly amount.');
   if (req.body.subscription) run('UPDATE subscription SET status = ? WHERE id = ? AND donor_id = ?', status, Number(req.body.subscription), d.id);
   else run('INSERT INTO subscription(donor_id, amount_paise, status) VALUES (?,?,?)', d.id, paise, status);
-  if (status !== 'active') addTask('Monthly giving stopped', d.id, `The monthly gift is ${status}. Tell them politely and offer to restart, without pressure`);
+  if (status !== 'active') addTask('Monthly giving stopped', d.id, `The monthly donation is ${status}. Tell them politely and offer to restart, without pressure`);
   audit(who(req), 'donor.monthly', `donor:${d.id}`, req.body);
 });
 on('post', '/api/donors/:id/sponsor', 'child', (req) => {
@@ -523,14 +523,14 @@ on('post', '/api/rules', 'approve', (req) => {
 
 // Settings
 on('get', '/api/settings', 'settings', () => ({
-  causes: setting('causes'), largeGift: setting('largeGift'), messageCost: setting('messageCost'), reportMinutesByHand: setting('reportMinutesByHand'), panReady: canStorePan(), remindCentres: setting('remindCentres'),
+  causes: setting('causes'), largeDonation: setting('largeDonation'), messageCost: setting('messageCost'), reportMinutesByHand: setting('reportMinutesByHand'), panReady: canStorePan(), remindCentres: setting('remindCentres'),
   prices: setting('prices'), websites: setting('websites'), websiteRead: setting('websiteRead'), heads: Object.entries(headCauses()).map(([code, cause]) => ({ code, name: HEADS[code][0], cause })),
   staff: all('SELECT s.id, s.login, s.name, s.role, s.phone, s.centre_id, s.active, s.totp_secret IS NOT NULL AS two_step, c.name AS centre FROM staff s LEFT JOIN centre c ON c.id = s.centre_id ORDER BY s.active DESC, s.name'),
   centres: all('SELECT * FROM centre ORDER BY name'), campaigns: all('SELECT p.*, c.name AS centre FROM campaign p LEFT JOIN centre c ON c.id = p.centre_id ORDER BY p.id DESC'),
   facts: all('SELECT * FROM fact ORDER BY id'), children: all("SELECT k.*, c.name AS centre, EXISTS (SELECT 1 FROM consent WHERE child_code = k.code AND purpose = 'child name and photo' AND withdrawn_at IS NULL) AS consent FROM child k JOIN centre c ON c.id = k.centre_id ORDER BY k.code"),
   audit: all('SELECT * FROM audit_log ORDER BY id DESC LIMIT 100'),
 }));
-const EDITABLE = ['causes', 'prices', 'largeGift', 'messageCost', 'reportMinutesByHand', 'websites', 'heads', 'remindCentres'];
+const EDITABLE = ['causes', 'prices', 'largeDonation', 'messageCost', 'reportMinutesByHand', 'websites', 'heads', 'remindCentres'];
 on('post', '/api/settings', 'settings', (req) => { // each card of the page sends only its own part
   const given = EDITABLE.filter((k) => req.body[k] !== undefined), b = { ...Object.fromEntries(EDITABLE.map((k) => [k, setting(k)])), ...req.body };
   const causes = [...new Set(b.causes.map((c) => clean(c, 24)).filter(Boolean))], minutes = b.reportMinutesByHand === null || b.reportMinutesByHand === '' ? null : Number(b.reportMinutesByHand);
@@ -540,8 +540,8 @@ on('post', '/api/settings', 'settings', (req) => { // each card of the page send
   const websites = [...new Set(b.websites.map((w) => clean(w, 100)?.replace(/\/+$/, '')).filter(Boolean))], bad = websites.find((w) => !feed(w, 'pages')), heads = Object.fromEntries(Object.entries(b.heads).filter(([k]) => HEADS[k]).map(([k, v]) => [k, clean(v) ?? null]));
   if (websites.length > 5 || bad) throw new UserError(bad ? `"${bad}" is not a web address that starts with https://.` : 'Up to 5 websites, please.');
   if (given.includes('heads') && Object.values(heads).some((c) => c !== null && !causes.includes(c))) throw new UserError('Every budget head needs one of the causes above, or none.');
-  if (!(b.largeGift >= 1000) || !(b.messageCost >= 0) || (minutes !== null && !(minutes > 0))) throw new UserError('Please check the numbers.');
-  const next = { causes, prices, largeGift: Number(b.largeGift), messageCost: Number(b.messageCost), reportMinutesByHand: minutes, websites, heads, remindCentres: !!b.remindCentres };
+  if (!(b.largeDonation >= 1000) || !(b.messageCost >= 0) || (minutes !== null && !(minutes > 0))) throw new UserError('Please check the numbers.');
+  const next = { causes, prices, largeDonation: Number(b.largeDonation), messageCost: Number(b.messageCost), reportMinutesByHand: minutes, websites, heads, remindCentres: !!b.remindCentres };
   for (const k of given) saveSetting(k, next[k]);
   audit(who(req), 'settings.change', null, Object.fromEntries(given.map((k) => [k, next[k]])));
 });

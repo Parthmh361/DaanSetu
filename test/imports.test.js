@@ -5,10 +5,10 @@ Object.assign(process.env, { DB_PATH: ':memory:', UPI_VPA: 'ngo@bank', PAN_KEY: 
 const { importFile, recordCredit, listImports, waitingFor, resolveImport, readFile } = await import('../src/imports.js');
 const { all, get, run } = await import('../src/db.js');
 const { UserError } = await import('../src/payments.js');
-const { mergeDonors, undoMerge, correctGift } = await import('../src/donors.js');
+const { mergeDonors, undoMerge, correctDonation } = await import('../src/donors.js');
 
 run("INSERT INTO centre(name, city) VALUES ('Nagpur', 'Nagpur')");
-const total = () => get('SELECT coalesce(sum(paise), 0) AS s, count(*) AS n FROM gift');
+const total = () => get('SELECT coalesce(sum(paise), 0) AS s, count(*) AS n FROM received_donation');
 const load = (csv, o = {}) => importFile(csv, o, 'accounts');
 
 const FORM = `Timestamp,Donor name,Phone,Email,Amount,Mode,Cause,Centre,Collected by,Deposited by,Reference
@@ -28,14 +28,14 @@ test('cash on the offline form waits for the bank entry, links to the real donor
   const [line] = listImports('review');
   assert.equal(line.suggest_name, 'Meera Shah');
   assert.match(line.reason, /Cash from Meera Shah .*matches \(Rakesh Kumar\)/);
-  const gift = line.suggest_donation_id;
-  assert.equal(waitingFor(line.id)[0].id, gift);
+  const donation = line.suggest_donation_id;
+  assert.equal(waitingFor(line.id)[0].id, donation);
 
-  assert.deepEqual(resolveImport(line.id, { action: 'confirm', donationIds: [gift] }, 'accounts'), [gift]);
-  const g = get('SELECT * FROM donation WHERE id = ?', gift);
+  assert.deepEqual(resolveImport(line.id, { action: 'confirm', donationIds: [donation] }, 'accounts'), [donation]);
+  const g = get('SELECT * FROM donation WHERE id = ?', donation);
   assert.deepEqual([g.status, g.method, g.deposited_by, g.confirmed_by, g.received_at.slice(0, 10)], ['received', 'cash', 'Rakesh Kumar', 'accounts', '2026-12-10']);
   assert.ok(g.receipt_no);
-  assert.throws(() => resolveImport(line.id, { action: 'confirm', donationIds: [gift] }, 'accounts'), UserError);
+  assert.throws(() => resolveImport(line.id, { action: 'confirm', donationIds: [donation] }, 'accounts'), UserError);
 
   const kavita = listImports('review').find((x) => x.name === 'Kavita Joshi');
   assert.deepEqual(resolveImport(kavita.id, { action: 'donor', donorId: kavita.suggest_donor_id }, 'accounts'), []);
@@ -43,11 +43,11 @@ test('cash on the offline form waits for the bank entry, links to the real donor
   assert.deepEqual([waits.status, waits.receipt_no], ['pending', null], 'no receipt number before the bank shows the money');
 });
 
-test('one deposit for several cash gifts: the sum must match', () => {
+test('one deposit for several cash donations: the sum must match', () => {
   load('Timestamp,Donor name,Phone,Amount,Mode,Deposited by\n11/12/2026,Leela Nair,9810000011,200,Cash,Rakesh Kumar\n');
   load('Date,Narration,Ref No,Debit,Credit\n13/12/2026,CDM CASH RAKESH KUMAR,,,900\n');
   const [line] = listImports('review');
-  assert.match(line.reason, /Equals the 2 gifts waiting from Rakesh Kumar/);
+  assert.match(line.reason, /Equals the 2 donations waiting from Rakesh Kumar/);
   const mine = waitingFor(line.id).filter((g) => g.likely).map((g) => g.id);
   assert.throws(() => resolveImport(line.id, { action: 'confirm', donationIds: [mine[0]] }, 'accounts'), /add up to/);
   assert.equal(resolveImport(line.id, { action: 'confirm', donationIds: mine }, 'accounts').length, 2);
@@ -65,7 +65,7 @@ test('a bank entry with no clue is unidentified, never guessed; staff can record
 
 const RZP = (rows) => 'Payment ID,Amount,Currency,Status,Payment Method,Customer Email,Customer Contact,Created At,Amount Refunded,Description,International\n' + rows;
 test('Razorpay export: asks for the unit, skips failed payments, keeps refunds, never counts a payment twice', () => {
-  const csv = RZP(`pay_AAAAAAAAAAAA01,500,INR,captured,upi,asha@example.com,+919820000001,14/12/2026 10:00:00,0,Web gift,false
+  const csv = RZP(`pay_AAAAAAAAAAAA01,500,INR,captured,upi,asha@example.com,+919820000001,14/12/2026 10:00:00,0,Web donation,false
 pay_AAAAAAAAAAAA02,800,INR,failed,card,x@example.com,+919820000002,14/12/2026 10:00:00,0,,false
 pay_AAAAAAAAAAAA03,1000,INR,captured,card,ben@example.com,+14155550100,14/12/2026 10:00:00,0,,true
 pay_AAAAAAAAAAAA04,900,INR,captured,upi,other@example.com,+919810000001,14/12/2026 10:00:00,0,,false
@@ -79,7 +79,7 @@ pay_AAAAAAAAAAAA04,900,INR,captured,upi,other@example.com,+919810000001,14/12/20
   assert.equal(load(csv, { unit: 'rupees' }).duplicate, 4, 'the same file changes nothing');
   assert.equal(total().s, before.s + 140000);
   // A later export of the same payment, now half refunded. The unit is known from the first import.
-  const later = load(RZP('pay_AAAAAAAAAAAA01,500,INR,captured,upi,asha@example.com,+919820000001,14/12/2026 10:00:00,250,Web gift,false\n'));
+  const later = load(RZP('pay_AAAAAAAAAAAA01,500,INR,captured,upi,asha@example.com,+919820000001,14/12/2026 10:00:00,250,Web donation,false\n'));
   assert.equal(later.duplicate, 1);
   assert.equal(total().s, before.s + 115000);
 });
@@ -100,7 +100,7 @@ test('dates with the month first are recognised from the file itself', () => {
   assert.deepEqual(readFile('Date,Narration,Credit\n05/12/2026,x,1\n').rows.map((r) => r.date), ['2026-12-05']);
 });
 
-test('bank lines for Razorpay settlements are set aside so gifts are not counted twice; short cheque numbers prove nothing', () => {
+test('bank lines for Razorpay settlements are set aside so donations are not counted twice; short cheque numbers prove nothing', () => {
   const r = load('Date,Narration,Ref No,Credit\n16/12/2026,NEFT RAZORPAY SOFTWARE PVT LTD,HDFC0000123456789,5000\n16/12/2026,CHQ DEP A,000123,50\n17/12/2026,CHQ DEP B,000123,60\n');
   assert.deepEqual([r.ignored, r.unidentified, r.duplicate], [1, 2, 0]);
 });
@@ -112,7 +112,7 @@ test('SMS and statement of the same credit count once', () => {
 
 test('merging two records keeps the full history and can be undone', () => {
   const id = (n) => get('SELECT id FROM donor WHERE name = ?', n).id, [a, b] = [id('Suresh Patil'), id('Leela Nair')];
-  const sum = (d) => get('SELECT coalesce(sum(paise), 0) AS s FROM gift WHERE donor_id = ?', d).s, [x, y] = [sum(a), sum(b)];
+  const sum = (d) => get('SELECT coalesce(sum(paise), 0) AS s FROM received_donation WHERE donor_id = ?', d).s, [x, y] = [sum(a), sum(b)];
   const merge = mergeDonors(a, b, 'admin');
   assert.deepEqual([sum(a), sum(b)], [0, x + y]);
   assert.throws(() => mergeDonors(a, b, 'admin'), UserError);
@@ -123,8 +123,8 @@ test('merging two records keeps the full history and can be undone', () => {
 
 test('a correction keeps the old entry and needs a reason', () => {
   const g = get("SELECT * FROM donation WHERE gateway_id = 'pay_AAAAAAAAAAAA04'"), before = total();
-  assert.throws(() => correctGift(g.id, { amount: '90' }, 'accounts'), /reason/);
-  const fresh = correctGift(g.id, { amount: '90', reason: 'typed one zero too many' }, 'accounts');
+  assert.throws(() => correctDonation(g.id, { amount: '90' }, 'accounts'), /reason/);
+  const fresh = correctDonation(g.id, { amount: '90', reason: 'typed one zero too many' }, 'accounts');
   assert.deepEqual([get('SELECT status FROM donation WHERE id = ?', g.id).status, get('SELECT corrects FROM donation WHERE id = ?', fresh).corrects], ['void', g.id]);
   assert.equal(total().s, before.s - 81000);
   assert.equal(load(RZP('pay_AAAAAAAAAAAA04,900,INR,captured,upi,other@example.com,+919810000001,14/12/2026 10:00:00,0,again,false\n'), { unit: 'rupees' }).duplicate, 1, 'the payment ID moved to the new entry');

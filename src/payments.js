@@ -1,4 +1,4 @@
-// Every gift starts as an intent ("please pay") and becomes a donation only on a verified payment signal.
+// Every donation starts as an intent ("please pay") and counts only after a verified payment signal.
 // Two rails: Razorpay links (exact amount), or UPI straight to the NGO's VPA, where a unique paise tag
 // + ref code lets a bank credit (SMS alert or statement) map to exactly one intent.
 import { randomInt, randomBytes } from 'node:crypto';
@@ -106,7 +106,7 @@ export function createIntent({ amount, phone, name, email, pan, jid, waUserId, p
 export function intentByToken(token) {
   if (!TOKEN_RE.test(String(token))) return null;
   expireOld();
-  const i = get(`SELECT i.*, i.donor_name AS name, d.phone, g.id AS donation_id, g.status AS gift_status, g.amount_paise AS gift_paise, g.refunded_paise, g.method
+  const i = get(`SELECT i.*, i.donor_name AS name, d.phone, g.id AS donation_id, g.status AS donation_status, g.amount_paise AS donation_paise, g.refunded_paise, g.method
     FROM intent i JOIN donor d ON d.id = i.donor_id LEFT JOIN donation g ON g.id = (SELECT max(id) FROM donation WHERE intent_id = i.id) WHERE i.token = ?`, token);
   return i ? { ...i, pan: openPan(i.donor_pan) } : null;
 }

@@ -44,18 +44,18 @@ Date,Narration,Chq./Ref.No.,Withdrawal Amt.,Deposit Amt.
   assert.deepEqual([first.source, first.rows, first.matched, first.unidentified], ['bank', 4, 3, 1]);
   const paid = [byRef, byUtr, byAmt].map((i) => p.intentByToken(i.token));
   assert.deepEqual(first.paid, paid.map((i) => i.donation_id));
-  assert.deepEqual(paid.map((i) => [i.status, i.gift_paise]), [byRef, byUtr, byAmt].map((i) => ['paid', i.payable_paise]));
+  assert.deepEqual(paid.map((i) => [i.status, i.donation_paise]), [byRef, byUtr, byAmt].map((i) => ['paid', i.payable_paise]));
   const n = paid.map((i) => Number(i.receipt_no.split('/').pop()));
   assert.deepEqual(n, [n[0], n[0] + 1, n[0] + 2]);
   assert.match(paid[0].receipt_no, /^UPAY\/\d\d-\d\d\/\d{6}$/);
 
   // Same file again: nothing double counted.
-  const before = get('SELECT count(*) n, sum(paise) s FROM gift');
+  const before = get('SELECT count(*) n, sum(paise) s FROM received_donation');
   assert.equal(importFile(csv, {}, 'statement').duplicate, 4);
   // A bank alert for an already-paid intent only confirms it; no second receipt.
   assert.deepEqual(credit({ amount_paise: byRef.payable_paise, narration: byRef.ref_code }), { status: 'duplicate', paid: null });
   assert.equal(p.markPaid(byRef.id, { by: 'admin' }), null);
-  assert.deepEqual(get('SELECT count(*) n, sum(paise) s FROM gift'), before);
+  assert.deepEqual(get('SELECT count(*) n, sum(paise) s FROM received_donation'), before);
   // A new bank reference for the same tagged amount is a second real payment, so staff must look at it.
   assert.equal(credit({ amount_paise: byAmt.payable_paise, narration: 'UPI', utr: '488888888888' }).status, 'review');
 });

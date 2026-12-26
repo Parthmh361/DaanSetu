@@ -1,9 +1,9 @@
-// "Your gift has been used": what a donor is told once a gift is spent. Code writes it, staff approve it once a month,
+// "Your donation has been used": what a donor is told once a donation is spent. Code writes it, staff approve it once a month,
 // and some donors are left out by chance, so the app can measure whether the message really brings people back.
 import { all, get, run, tx, audit, setting, istDay } from './db.js';
 import { sha256 } from './secure.js';
 import { queue, whyNot } from './outbox.js';
-import { giftState, giftToken, changeExpense, spending, addUp, lastDay } from './ledger.js';
+import { donationState, donationToken, changeExpense, spending, addUp, lastDay } from './ledger.js';
 import { UserError } from './payments.js';
 import { verdict } from '../public/ui/scenario.js';
 
@@ -14,21 +14,21 @@ export const list = (words) => (words.length > 1 ? `${words.slice(0, -1).join(',
 export const theCentre = (name) => `the ${/cent(re|er)\b/i.test(name) ? name : `${name} centre`}`;
 export const purpose = (s) => (s.centre ? `for ${theCentre(s.centre)}` : s.wish && s.wish.length > 1 ? `for ${s.wish}` : 'for where it is needed most');
 
-// "the Jagdish Nagar centre in December: notebooks and books, room rent, and teachers’ pay". Never an amount: gifts are pooled.
+// "the Jagdish Nagar centre in December: notebooks and books, room rent, and teachers’ pay". Never an amount: donations are pooled.
 export function supported({ parts }) {
   const centres = [...new Set(parts.map((p) => p.centre).filter(Boolean))], months = [...new Set(parts.map((p) => p.month))].map(monthName), labels = addUp(parts, 'label').map((l) => l.name);
   const places = [...(centres.length > 2 ? [`${centres.length} of our centres`] : centres.map(theCentre)), ...(parts.some((p) => !p.centre) ? [`the work of ${ORG}`] : [])];
   return `${list(places)} ${months.length > 2 ? `from ${months[0]} to ${months.at(-1)}` : `in ${list(months)}`}: ${labels.length > 3 ? `${labels.slice(0, 3).join(', ')} and more` : list(labels)}`;
 }
 const site = () => (env.PUBLIC_URL?.startsWith('https://') || env.WHATSAPP === 'off' ? env.PUBLIC_URL : null); // a phone cannot open http://localhost, but a demo on this computer can
-const linkTo = (donationId) => (site() ? `${site()}/g/${giftToken(donationId)}` : null);
+const linkTo = (donationId) => (site() ? `${site()}/g/${donationToken(donationId)}` : null);
 export function usedMessage(donationId, donorId) {
-  const s = giftState(donationId), d = get('SELECT name, anonymous FROM donor WHERE id = ?', donorId), link = linkTo(donationId), name = d.name && !(d.anonymous && d.name === 'Anonymous') ? d.name : null;
+  const s = donationState(donationId), d = get('SELECT name, anonymous FROM donor WHERE id = ?', donorId), link = linkTo(donationId), name = d.name && !(d.anonymous && d.name === 'Anonymous') ? d.name : null;
   const others = s.others ? ` ${s.others === 1 ? 'One other donor' : `${s.others} other donors`} helped too.` : '';
   return {
     state: s.state, values: [name ?? 'friend', `${dayName(s.day)} ${purpose(s)}`, supported(s), link ?? ORG], // for the WhatsApp template
-    body: [`Namaste${name ? ` ${name}` : ''},`, `The gift you gave on ${dayName(s.day)} ${purpose(s)} has been used.${s.dedication ? ` You gave it with the words "${s.dedication}".` : ''}`,
-      `It supported ${supported(s)}.${others}`, link && `See what your gift did: ${link}`, '_You get this because you agreed to news from us. Send STOP to end it._'].filter(Boolean).join('\n\n'),
+    body: [`Namaste${name ? ` ${name}` : ''},`, `The donation you made on ${dayName(s.day)} ${purpose(s)} has been used.${s.dedication ? ` You gave it with the words "${s.dedication}".` : ''}`,
+      `It supported ${supported(s)}.${others}`, link && `See what your donation did: ${link}`, '_You get this because you agreed to news from us. Send STOP to end it._'].filter(Boolean).join('\n\n'),
   };
 }
 
@@ -48,7 +48,7 @@ export function usedAudience(month) {
 }
 // Donors who were left out hear it too, once their 90 days are over and they can no longer change the result.
 const late = (at) => all(`SELECT m.donation_id AS donationId, ${ROOT} AS donorId FROM message m JOIN report r ON r.id = m.report_id JOIN donation g ON g.id = m.donation_id JOIN donor d ON d.id = m.donor_id
-  WHERE m.status = 'held' AND r.decided_at < datetime(?, '-${WAIT} days') AND NOT ${REGULAR} AND NOT EXISTS (SELECT 1 FROM message x WHERE x.donation_id = m.donation_id AND x.id > m.id)`, at).filter((m) => !whyNot(m.donorId, 'update') && giftState(m.donationId).state === 'used');
+  WHERE m.status = 'held' AND r.decided_at < datetime(?, '-${WAIT} days') AND NOT ${REGULAR} AND NOT EXISTS (SELECT 1 FROM message x WHERE x.donation_id = m.donation_id AND x.id > m.id)`, at).filter((m) => !whyNot(m.donorId, 'update') && donationState(m.donationId).state === 'used');
 
 export const donorsBehind = (from, to) => get(`SELECT count(DISTINCT ${ROOT}) AS n FROM used u JOIN expense e ON e.id = u.expense_id JOIN donation g ON g.id = u.donation_id JOIN donor d ON d.id = g.donor_id WHERE e.spent_on BETWEEN ? AND ?`, from, to).n;
 
@@ -71,7 +71,7 @@ export function months() {
     .map((m) => { const a = approved.get(m.month); return { ...m, approved: a?.decided_at ?? null, changed: !!a && a.facts.paise !== m.paise }; });
 }
 
-// Staff approve one month: its list becomes public, and every donor whose gift is now used up is told.
+// Staff approve one month: its list becomes public, and every donor whose donation is now used up is told.
 export function tellUsed(month, { anyway }, by, at = 'now') { // only the demo data sets another moment
   if (!/^20\d\d-(?:0[1-9]|1[0-2])$/.test(month)) throw new UserError('Please choose the month.');
   if (trial().verdict === 'hurts' && !anyway) throw new UserError('In our own numbers, donors who got this message gave again less often. Nothing was sent. Please look at the comparison first.');
@@ -91,14 +91,14 @@ export function tellUsed(month, { anyway }, by, at = 'now') { // only the demo d
 const GOT = "('sending','sent','delivered','read','simulated')";
 const toldAbout = (expenseId) => all(`SELECT DISTINCT m.donation_id AS donationId, ${ROOT} AS donorId FROM used u JOIN message m ON m.donation_id = u.donation_id JOIN report r ON r.id = m.report_id JOIN donor d ON d.id = m.donor_id
   WHERE u.expense_id = ? AND r.kind = 'used' AND m.status IN ${GOT}`, expenseId);
-export const usedBy = (expenseId) => ({ gifts: get('SELECT count(*) AS n FROM used WHERE expense_id = ?', expenseId).n, told: toldAbout(expenseId).length });
+export const usedBy = (expenseId) => ({ donations: get('SELECT count(*) AS n FROM used WHERE expense_id = ?', expenseId).n, told: toldAbout(expenseId).length });
 // A line was wrong. Donors who were told something that is no longer true get a short correction; for the others only their page changes.
 export function correctExpense(id, change, by) {
   return tx(() => {
-    const told = toldAbout(Number(id)).map((g) => ({ ...g, said: supported(giftState(g.donationId)) }));
+    const told = toldAbout(Number(id)).map((g) => ({ ...g, said: supported(donationState(g.donationId)) }));
     changeExpense(id, change, by);
-    const wrong = told.filter((g) => { const s = giftState(g.donationId); return s.state !== 'used' || supported(s) !== g.said; });
-    for (const g of wrong) queue({ ...g, category: 'update', body: `A correction. We wrote that your gift of ${dayName(giftState(g.donationId).day)} supported ${g.said}. That was not right, because a line in our records was wrong.${linkTo(g.donationId) ? ` What it really supports is here: ${linkTo(g.donationId)}` : ''}\n\nWe are sorry for the mistake.` });
+    const wrong = told.filter((g) => { const s = donationState(g.donationId); return s.state !== 'used' || supported(s) !== g.said; });
+    for (const g of wrong) queue({ ...g, category: 'update', body: `A correction. We wrote that your donation of ${dayName(donationState(g.donationId).day)} supported ${g.said}. That was not right, because a line in our records was wrong.${linkTo(g.donationId) ? ` What it really supports is here: ${linkTo(g.donationId)}` : ''}\n\nWe are sorry for the mistake.` });
     return { told: wrong.length };
   });
 }

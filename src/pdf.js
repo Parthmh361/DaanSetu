@@ -5,7 +5,7 @@ import { color } from './colors.js';
 
 const font = (name) => fileURLToPath(new URL(`../assets/Anek-${name}.ttf`, import.meta.url));
 
-export function reportPdf({ org, title, period, greeting, giftLine, story, glance, photos: files, note, footer }) {
+export function reportPdf({ org, title, period, greeting, donationLine, story, glance, photos: files, note, footer }) {
   const doc = new PDFDocument({ size: 'A4', margin: 50, info: { Title: title, Author: org } }), chunks = [];
   const photos = files.flatMap((f) => { try { return [doc.openImage(f)]; } catch { return []; } }); // a damaged photo is left out, the report still goes
   doc.on('data', (c) => chunks.push(c));
@@ -19,7 +19,7 @@ export function reportPdf({ org, title, period, greeting, giftLine, story, glanc
   doc.font('r').fontSize(11).fillColor(color['on-navy']).text(period, 50, 102, { width: w });
 
   doc.fillColor(color.ink).font('b').fontSize(13).text(greeting, 50, 148, { width: w });
-  doc.font('r').fontSize(12).text(giftLine, { width: w }).moveDown(0.6);
+  doc.font('r').fontSize(12).text(donationLine, { width: w }).moveDown(0.6);
   for (const s of story) doc.fontSize(12).fillColor(color.ink).text(s, { width: w }).moveDown(0.35);
 
   const rows = Object.entries(glance);

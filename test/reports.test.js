@@ -61,8 +61,8 @@ test('one report per donor and quarter, only with consent, personal lines writte
   await assert.rejects(R.draftReport(nagpur, cycle, 'fund'), /already approved/);
   const body = (d) => get('SELECT body FROM message WHERE donor_id = ? AND report_id = ?', d, first).body;
   assert.match(body(asha), /^Namaste Asha,/);
-  assert.match(body(asha), /Your 2 gifts since .*₹1,200 in total, supported the Nagpur centre\./);
-  assert.match(body(ravi), /Your gift of ₹500 on .* supported Education at UPAY\. Here is news from one of our centres, Nagpur\./);
+  assert.match(body(asha), /Your 2 donations since .*₹1,200 in total, supported the Nagpur centre\./);
+  assert.match(body(ravi), /Your donation of ₹500 on .* supported Education at UPAY\. Here is news from one of our centres, Nagpur\./);
   assert.match(body(ravi), /Send STOP/);
 
   await update(pune, 'aaj 30 bachche aaye, english class');
@@ -128,7 +128,7 @@ test('a photo reaches a report only when its consent is recorded and staff appro
   assert.deepEqual(await photos(), []);
 });
 
-test('appeals: consent, complaint, memorial gifts and once in 30 days', async () => {
+test('appeals: consent, complaint, memorial donations and once in 30 days', async () => {
   const d = donor('Asked', { appeals: true });
   gave(d, 200);
   assert.equal(whyNot(d, 'appeal'), null);

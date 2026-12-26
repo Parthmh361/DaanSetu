@@ -4,8 +4,8 @@ import { name as monthName } from './money.js';
 
 const KIND = { Complaint: 'bad', 'Centre concern': 'bad', 'Could not reach donor': 'warn', 'Check payment': 'warn' };
 const NEXT = {
-  call: 'Highest gifts this year. A person should call, never an automatic message.', thank: 'First gift was recent. Thank them; do not ask yet.', report: 'Keep them informed with the centre report.',
-  ask: 'Late for their usual gift, and a report reached them recently.', winback: 'No gift for over a year.', autopay: 'Several gifts this year. Monthly giving may suit them.',
+  call: 'Highest donations this year. A person should call, never an automatic message.', thank: 'First donation was recent. Thank them; do not ask yet.', report: 'Keep them informed with the centre report.',
+  ask: 'Late for their usual donation, and a report reached them recently.', winback: 'No donation for over a year.', autopay: 'Several donations this year. Monthly giving may suit them.',
 };
 
 function todo(d) {
@@ -17,7 +17,7 @@ function todo(d) {
     d.news && [`${plural(d.news, 'page')} on the website with new facts for reports`, '#reports', 'Choose'],
     d.drafts && [`${plural(d.drafts, 'draft')} to read and approve`, '#reports', 'Review'],
     d.imports && [`${plural(d.imports, 'imported line')} to match with a donor`, '#imports', 'Match'],
-    d.waiting && [`${plural(d.waiting, 'gift')} on the offline form without a bank entry yet`, '#donations?status=pending', 'View'],
+    d.waiting && [`${plural(d.waiting, 'donation')} on the offline form without a bank entry yet`, '#donations?status=pending', 'View'],
     d.photos && [`${plural(d.photos, 'photo')} from centres to check`, '#updates', 'Check'],
   ].filter(Boolean);
 }
@@ -28,7 +28,7 @@ export default {
   view(d) {
     const list = todo(d), next = Object.keys(NEXT).map((id) => ({ id, donors: d.segments.filter((s) => s.action === id).reduce((n, s) => n + s.donors, 0) })).filter((x) => x.donors);
     return [
-      h('div.kpis', h('div.card', h('span', 'Received today'), h('strong', inr(d.today.paise)), h('small', plural(d.today.gifts, 'gift'))), h('div.card', h('span', 'Tasks for the team'), h('strong', count(d.tasks.length)), h('small', d.tasks.length ? 'listed below' : 'all done'))),
+      h('div.kpis', h('div.card', h('span', 'Received today'), h('strong', inr(d.today.paise)), h('small', plural(d.today.donations, 'donation'))), h('div.card', h('span', 'Tasks for the team'), h('strong', count(d.tasks.length)), h('small', d.tasks.length ? 'listed below' : 'all done'))),
       card('Needs you', list.length ? h('ul.todo', list.map(([text, href, label]) => h('li', h('span', text), href && link(href, label, 'btn')))) : h('p.empty', 'Nothing is waiting for a decision.')),
       card('Tasks', note('Things the software must not decide alone.'), table([
         ['What', (t) => badge(t.kind, KIND[t.kind] ?? '')],

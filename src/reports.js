@@ -1,7 +1,7 @@
 // Impact reports and appeals: one checked draft per centre and quarter, approved by staff, then made personal by code.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { all, get, run, tx, audit, setting, istDay, giftsOf, rootOf, DEMO } from './db.js';
+import { all, get, run, tx, audit, setting, istDay, donationsOf, rootOf, DEMO } from './db.js';
 import { numbers, checkSentence, possibleNames, niceDate } from './text.js';
 import { writeStory, writeAppeal } from './ai.js';
 import { MEDIA_DIR, childNames } from './activities.js';
@@ -118,7 +118,7 @@ export function getReport(id) {
   const r = get('SELECT r.*, c.name AS centre FROM report r LEFT JOIN centre c ON c.id = r.centre_id WHERE r.id = ?', Number(id));
   if (!r) throw new UserError('That report was not found.');
   const sentences = JSON.parse(r.sentences), facts = JSON.parse(r.facts), appeal = r.kind === 'appeal';
-  if (r.kind === 'used') throw new UserError('This is a month of used gifts. Open it on the Money used page.');
+  if (r.kind === 'used') throw new UserError('This is a month of used donations. Open it on the Money used page.');
   return {
     ...r, sentences, facts, title: appeal ? `${PURPOSE[r.segment].name}: ${r.cause}` : `${r.centre ?? 'All centres'}, ${cycleName(r.cycle)}`,
     problems: appeal ? sentences.map((s) => checkSentence(s.text, new Set(), childNames(null, true), true)) : problemsIn(sentences, facts, r.centre_id),
@@ -142,9 +142,9 @@ export function audience(r) {
     return all(`SELECT s.donor_id FROM score s WHERE s.action = ? AND (SELECT cause FROM donation WHERE status = 'received' AND donor_id IN (SELECT id FROM donor x WHERE x.id = s.donor_id OR x.merged_into = s.donor_id) ORDER BY received_at DESC LIMIT 1) IS ? AND EXISTS (SELECT 1 FROM consent WHERE donor_id = s.donor_id AND purpose = 'appeals' AND withdrawn_at IS NULL)`,
       r.segment, r.cause).map((x) => x.donor_id).filter((id) => !whyNot(id, 'appeal'));
   }
-  // Gifts may carry an older or longer name for the same cause.
+  // Donations may carry an older or longer name for the same cause.
   const wish = wishReader(), told = new Set(r.facts.records.map((x) => wish(x.cause)).filter(Boolean)), causes = JSON.stringify(all('SELECT DISTINCT cause FROM donation WHERE cause IS NOT NULL').map((x) => x.cause).filter((c) => told.has(wish(c))));
-  return all(`SELECT g.donor_id FROM gift g JOIN donor d ON d.id = g.donor_id WHERE g.received_at > ? AND d.opted_out_at IS NULL
+  return all(`SELECT g.donor_id FROM received_donation g JOIN donor d ON d.id = g.donor_id WHERE g.received_at > ? AND d.opted_out_at IS NULL
       AND (? IS NULL OR g.centre_id = ? OR (g.centre_id IS NULL AND g.cause IN (SELECT value FROM json_each(?))))
       AND EXISTS (SELECT 1 FROM consent WHERE donor_id = g.donor_id AND purpose = 'updates' AND withdrawn_at IS NULL)
       AND g.donor_id NOT IN (SELECT coalesce(x.merged_into, x.id) FROM message m JOIN donor x ON x.id = m.donor_id WHERE m.cycle = ? AND m.status NOT IN ('failed','skipped')) GROUP BY g.donor_id ORDER BY max(g.received_at) DESC`, // who gave last hears first
@@ -156,18 +156,18 @@ const donateLink = () => (process.env.PUBLIC_URL?.startsWith('https://') ? proce
 export function personal(r, donorId) {
   const d = get('SELECT * FROM donor WHERE id = ?', donorId), hello = `Namaste${d.name && !(d.anonymous && d.name === 'Anonymous') ? ` ${d.name}` : ''},`;
   if (r.kind === 'appeal') return { body: `${hello}\n\n${r.sentences.map((s) => s.text).join(' ')}${donateLink() && r.segment !== 'autopay' ? `\n\nTo give: ${donateLink()}` : ''}\n\n_Send STOP and we will not ask again._`, name: d.name };
-  const gifts = giftsOf(donorId, istDay(Date.now() - 365 * 864e5));
-  const here = gifts.filter((g) => g.centre_id !== null && g.centre_id === r.centre_id), mine = here.length ? here : gifts, last = mine.at(-1), total = mine.reduce((n, g) => n + g.paise, 0);
+  const donations = donationsOf(donorId, istDay(Date.now() - 365 * 864e5));
+  const here = donations.filter((g) => g.centre_id !== null && g.centre_id === r.centre_id), mine = here.length ? here : donations, last = mine.at(-1), total = mine.reduce((n, g) => n + g.paise, 0);
   const causes = [...new Set(mine.map((g) => g.cause).filter((c) => c && !NEEDED_MOST.test(c)))], centre = r.centre ? (/cent(re|er)\b/i.test(r.centre) ? r.centre : `${r.centre} centre`) : null;
-  // "Supported" is all we may claim: gifts are pooled, so no amount is tied to a child or a class.
+  // "Supported" is all we may claim: donations are pooled, so no amount is tied to a child or a class.
   const what = here.length ? `the ${centre}` : causes.length ? `${causes.join(' and ')} at ${ORG}` : `the work of ${ORG}`;
-  const giftLine = `${mine.length > 1 ? `Your ${mine.length} gifts since ${niceDate(mine[0].received_at)}, ${inr(total)} in total,` : `Your gift of ${inr(last?.paise ?? 0)} on ${niceDate(last?.received_at ?? istDay())}`} supported ${what}.`
+  const donationLine = `${mine.length > 1 ? `Your ${mine.length} donations since ${niceDate(mine[0].received_at)}, ${inr(total)} in total,` : `Your donation of ${inr(last?.paise ?? 0)} on ${niceDate(last?.received_at ?? istDay())}`} supported ${what}.`
     + (last?.dedication ? ` You gave "${last.dedication}".` : '') + (centre && !here.length ? ` Here is news from one of our centres, ${r.centre}.` : '');
   const story = r.sentences.map((s) => s.text), end = `Thank you for being part of this.\n\n_You get this because you agreed to news from us. Send STOP to end it._`;
   let used = story.length;
-  const body = () => `${hello}\n\n${giftLine}\n\n${story.slice(0, used).join(' ')}${used < story.length ? ' The full report is in the PDF.' : ''}\n\n${end}`;
+  const body = () => `${hello}\n\n${donationLine}\n\n${story.slice(0, used).join(' ')}${used < story.length ? ' The full report is in the PDF.' : ''}\n\n${end}`;
   while (body().length > 1000 && used > 1) used--; // WhatsApp allows 1,024 characters under a document
-  return { body: body(), hello, giftLine, story, name: d.name, what, title: here.length ? `Your gift supported the ${centre}` : centre ? `News from the ${centre}` : `News from ${ORG}` };
+  return { body: body(), hello, donationLine, story, name: d.name, what, title: here.length ? `Your donation supported the ${centre}` : centre ? `News from the ${centre}` : `News from ${ORG}` };
 }
 
 export async function personalPdf(r, donorId) {
@@ -178,8 +178,8 @@ export async function personalPdf(r, donorId) {
   return {
     name: `${ORG} report ${r.cycle}.pdf`.replace(/[^\w .-]/g, ''),
     data: await reportPdf({
-      org: ORG, title: p.title, period: cycleName(r.cycle), greeting: p.hello, giftLine: p.giftLine, story: p.story, glance: r.facts.glance, photos,
-      note: 'All gifts go into a common account. This report shows what the centre recorded, not what one gift paid for.', footer: `${ORG}${process.env.ORG_ADDRESS ? `, ${process.env.ORG_ADDRESS}` : ''}. This is not a tax receipt.${DEMO ? ` ${DEMO}` : ''}`,
+      org: ORG, title: p.title, period: cycleName(r.cycle), greeting: p.hello, donationLine: p.donationLine, story: p.story, glance: r.facts.glance, photos,
+      note: 'All donations go into a common account. This report shows what the centre recorded, not what one donation paid for.', footer: `${ORG}${process.env.ORG_ADDRESS ? `, ${process.env.ORG_ADDRESS}` : ''}. This is not a tax receipt.${DEMO ? ` ${DEMO}` : ''}`,
     }),
   };
 }
@@ -220,7 +220,7 @@ export function correctReport(id, text, by) {
 export async function sendNext() {
   const hour = process.env.SEND_ANY_TIME === '1' ? 18 : new Date(Date.now() + 330 * 60000).getUTCHours();
   if (hour < 9 || hour > 20) return false; // no news or requests at night
-  // The news that a gift was used waits for the evening: in a Danish trial with 20,365 donors that was when it helped most.
+  // The news that a donation was used waits for the evening: in a Danish trial with 20,365 donors that was when it helped most.
   const m = get("SELECT * FROM message WHERE status = 'queued' AND category IN ('update','appeal') AND (donation_id IS NULL OR ?) ORDER BY id LIMIT 1", hour > 16 ? 1 : 0);
   if (!m) return false;
   try { await sendOne(m); } catch (e) { // one broken report must not hold up the ones behind it
@@ -234,9 +234,9 @@ async function sendOne(m) {
   if (m.donation_id) {
     if (!m.report_id) return sendSaved(m.id, { template: { name: 'report_correction', values: [get('SELECT name FROM donor WHERE id = ?', donorId).name || 'friend', m.body] } });
     const now = usedMessage(m.donation_id, donorId); // written again: a refund or a correction may have come in since the approval
-    if (now.state !== 'used') return run("UPDATE message SET status = 'skipped', detail = 'The gift changed after the approval' WHERE id = ?", m.id);
+    if (now.state !== 'used') return run("UPDATE message SET status = 'skipped', detail = 'The donation changed after the approval' WHERE id = ?", m.id);
     run('UPDATE message SET body = ? WHERE id = ?', now.body, m.id);
-    return sendSaved(m.id, { subject: 'Your gift has been used', template: { name: 'gift_used', values: now.values } });
+    return sendSaved(m.id, { subject: 'Your donation has been used', template: { name: 'donation_used', values: now.values } });
   }
   const r = getReport(m.report_id), p = personal(r, donorId);
   if (m.category === 'appeal') await sendSaved(m.id, { template: { name: 'gentle_ask', values: [p.name || 'friend', r.sentences.map((s) => s.text).join(' ')] } });

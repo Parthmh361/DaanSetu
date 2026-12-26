@@ -4,12 +4,12 @@ import { bars } from './charts.js';
 import { scenario, groupSize } from './scenario.js';
 
 const RULES = {
-  newDays: 'A donor counts as new for this many days', lapsedDays: 'Lapsed after this many days without a gift', overdueTimes: 'At risk when the gap is this many times their usual gap', loyalYears: 'Loyal after giving in this many of the last 5 years',
-  highPercent: 'High value: the top … percent of givers', repeatGifts: 'Offer monthly giving from this many gifts a year', askAfterReportDays: 'Wait this many days after a report before asking', appealGapDays: 'Days between two requests (30 or more)', firstGapDays: 'Usual gap to assume after only one gift, in days',
+  newDays: 'A donor counts as new for this many days', lapsedDays: 'Lapsed after this many days without a donation', overdueTimes: 'At risk when the gap is this many times their usual gap', loyalYears: 'Loyal after giving in this many of the last 5 years',
+  highPercent: 'High value: the top … percent of givers', repeatDonations: 'Offer monthly giving from this many donations a year', askAfterReportDays: 'Wait this many days after a report before asking', appealGapDays: 'Days between two requests (30 or more)', firstGapDays: 'Usual gap to assume after only one donation, in days',
   holdPercent: 'Of 100 donors, how many do not hear “it has been used” at first, to compare (0 to 50)',
 };
 
-// ---------- What is known about "your gift has been used" ----------
+// ---------- What is known about "your donation has been used" ----------
 // Trials in which chance decided who got the message. times: how often people gave again, compared with those who did not get it.
 const TRIALS = [
   { who: 'First-time blood donors, Thailand', told: 'Your blood has been used', people: '2,540', result: '31% more', more: 'very likely between 6% and 63%', times: 1.31, name: 'Thailand', url: 'https://pubmed.ncbi.nlm.nih.gov/32978984' },
@@ -21,7 +21,7 @@ const TRIALS = [
 const evidence = () => card('Why “it has been used” and not only “thank you”', note('In these trials chance decided who got the message. Most are about blood, not money, so the software also measures the effect on UPAY’s own donors. About regular donors the trials disagree (more in Austria, fewer in Italy), so regular donors do not get this message.'), table([
   ['Who', (t) => h('b', t.who)], ['What they were told', (t) => `“${t.told}”`], ['People', (t) => t.people, 'r num'], ['Gave again', (t) => [t.result, t.more && h('small', t.more)]],
   ['', (t) => h('div.acts', h('a.btn', { href: t.url, target: '_blank', rel: 'noopener', 'aria-label': `Study: ${t.who}` }, 'Study'))],
-], TRIALS), h('p', 'For money the answer is still open. On a US website for schools, donors gave again more often after a letter about what their gift did (', h('a', { href: 'https://arxiv.org/abs/1503.02729', target: '_blank', rel: 'noopener' }, 'study'), '). But in ', h('a', { href: 'https://web.archive.org/web/20160306211440/http://data.donorschoose.org/open-data/overview/', target: '_blank', rel: 'noopener' }, 'the public data of that website'), ' 38 of every 100 second gifts came before the letter was sent, and a fair comparison of 349,000 first-time donors showed no clear effect. So what counts for UPAY is the comparison with its own donors.'),
+], TRIALS), h('p', 'For money the answer is still open. On a US website for schools, donors gave again more often after a letter about what their donation did (', h('a', { href: 'https://arxiv.org/abs/1503.02729', target: '_blank', rel: 'noopener' }, 'study'), '). But in ', h('a', { href: 'https://web.archive.org/web/20160306211440/http://data.donorschoose.org/open-data/overview/', target: '_blank', rel: 'noopener' }, 'the public data of that website'), ' 38 of every 100 second donations came before the letter was sent, and a fair comparison of 349,000 first-time donors showed no clear effect. So what counts for UPAY is the comparison with its own donors.'),
   h('div.acts.left', link('#money', 'See the comparison with our own donors', 'btn')));
 
 // ---------- What a change could bring: plain sums, every number can be moved ----------

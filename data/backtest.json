@@ -113,15 +113,15 @@
  ],
  "weights": [
   {
-   "name": "Months since last gift",
+   "name": "Months since last donation",
    "weight": -0.102
   },
   {
-   "name": "Number of gifts",
+   "name": "Number of donations",
    "weight": 0.04
   },
   {
-   "name": "Gifts in the last year",
+   "name": "Donations in the last year",
    "weight": 0.231
   },
   {
@@ -129,7 +129,7 @@
    "weight": -0.12
   },
   {
-   "name": "Months since first gift",
+   "name": "Months since first donation",
    "weight": 0.042
   },
   {

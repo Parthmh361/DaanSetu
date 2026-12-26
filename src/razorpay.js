@@ -47,7 +47,7 @@ function linkPaid(linkId, p) {
     addTask('Check payment', i.donor_id, `Razorpay payment ${p.id} is ${p.currency} ${p.amount / 100}, but the request was ${inr(i.payable_paise)}`);
     return null;
   }
-  // Someone else's UPI ID or card may have paid; the gift stays with the donor who asked for the link.
+  // Someone else's UPI ID or card may have paid; the donation stays with the donor who asked for the link.
   return tx(() => settle(i.id, { ref: p.id, by: 'razorpay', method: METHOD[p.method] ?? 'other', payer: p.vpa ?? p.card?.name ?? null }));
 }
 

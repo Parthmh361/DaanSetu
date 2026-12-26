@@ -1,16 +1,16 @@
-// All gifts, and payment requests that are still open.
+// All donations, and payment requests that are still open.
 import { h, api, app, can, longTable, table, btn, act, ask, link, card, note, badge, inr, day, when, phone, filters } from './ui.js';
 
 export const CHANNEL = { whatsapp: 'WhatsApp', web: 'Donate page', razorpay: 'Razorpay', bank: 'Bank', offline: 'Offline form', platform: 'Other website' };
 const METHOD = { upi: 'UPI', card: 'card', netbanking: 'net banking', wallet: 'wallet', bank: 'bank transfer', cash: 'cash', cheque: 'cheque', other: 'other' };
 export const STATUS = { received: ['Received', 'ok'], pending: ['Waiting for bank', 'warn'], refunded: ['Refunded', 'bad'], void: ['Cancelled', ''] };
 const REQUEST = { created: ['Waiting for payment', 'warn'], donor_reported: ['Donor says paid', 'warn'], paid: ['Paid', 'ok'], expired: ['Expired', ''], rejected: ['Rejected', 'bad'] };
-const tabs = (now) => h('nav.tabs', { 'aria-label': 'Donations' }, [['donations', 'Gifts'], ['requests', 'Payment requests']].map(([id, name]) => h('a', { href: `#${id}`, 'aria-current': id === now ? 'page' : null }, name)));
+const tabs = (now) => h('nav.tabs', { 'aria-label': 'Donations' }, [['donations', 'All donations'], ['requests', 'Payment requests']].map(([id, name]) => h('a', { href: `#${id}`, 'aria-current': id === now ? 'page' : null }, name)));
 
 const correct = (g) => act({
-  title: `Correct this gift of ${inr(g.amount_paise)}?`, text: 'The old entry stays on record as cancelled. A new entry takes its place and points back to it.', ok: 'Save the correction',
+  title: `Correct this donation of ${inr(g.amount_paise)}?`, text: 'The old entry stays on record as cancelled. A new entry takes its place and points back to it.', ok: 'Save the correction',
   fields: [{ name: 'amount', label: 'Correct amount in rupees', value: g.amount_paise / 100, inputmode: 'decimal' }, { name: 'donorId', label: 'Belongs to another donor? Enter the number from that donor’s page', inputmode: 'numeric' },
-    { name: 'cancel', type: 'checkbox', label: 'Cancel this gift completely (it was never received)' }, { name: 'reason', label: 'Reason', required: true, maxLength: 200 }],
+    { name: 'cancel', type: 'checkbox', label: 'Cancel this donation completely (it was never received)' }, { name: 'reason', label: 'Reason', required: true, maxLength: 200 }],
   run: (v) => api(`/api/donations/${g.id}/correct`, v),
 }, 'Corrected. The old entry is kept.');
 const receive = (g) => act({
@@ -28,15 +28,15 @@ function yearEnd() {
   });
 }
 
-export const giftActions = (g) => can('money') && h('div.acts', g.status === 'pending' && btn('Mark received', () => receive(g), 'pri'), ['received', 'pending'].includes(g.status) && btn('Correct', () => correct(g)));
-export const giftColumns = (withDonor) => [
+export const donationActions = (g) => can('money') && h('div.acts', g.status === 'pending' && btn('Mark received', () => receive(g), 'pri'), ['received', 'pending'].includes(g.status) && btn('Correct', () => correct(g)));
+export const donationColumns = (withDonor) => [
   ['Date', (g) => [day(g.received_at), h('small', CHANNEL[g.channel])], 'nowrap'],
   withDonor && ['Donor', (g) => [link(`#donor/${g.donor_id}`, g.name ?? 'No name'), h('small', phone(g.phone), g.payer_name && g.payer_name !== g.name && ` Paid by ${g.payer_name}`)]],
   ['Amount', (g) => [inr(g.amount_paise), g.refunded_paise > 0 && h('small', `${inr(g.refunded_paise)} refunded`)], 'r num'],
   ['For', (g) => [g.cause ?? 'Not given', h('small', g.centre, g.dedication && ` ${g.dedication}`)]],
   ['Status', (g) => [badge(...STATUS[g.status]), h('small', `By ${METHOD[g.method]}`, g.deposited_by && `, banked by ${g.deposited_by}`), g.note && h('small', g.note)]],
   ['Receipt and reference', (g) => [g.receipt_no ?? '', h('small.wrap', g.gateway_id)], 'num'],
-  can('money') && ['', giftActions],
+  can('money') && ['', donationActions],
 ].filter(Boolean);
 
 export const donations = {
@@ -49,7 +49,7 @@ export const donations = {
       { name: 'status', label: 'Status', type: 'select', options: [['', 'All'], ...Object.entries(STATUS).map(([k, v]) => [k, v[0]])] },
       { name: 'channel', label: 'Came through', type: 'select', options: [['', 'All'], ...Object.entries(CHANNEL)] },
     ]), h('div.acts', can('pan') && btn('Year-end list', yearEnd), can('money') && link(`/api/export/donations.csv?${new URLSearchParams(params)}`, 'Download as CSV', 'btn'))),
-    longTable(giftColumns(true), rows, (offset) => api(`/api/donations?${new URLSearchParams({ ...params, offset })}`), 'No gifts match this search.')),
+    longTable(donationColumns(true), rows, (offset) => api(`/api/donations?${new URLSearchParams({ ...params, offset })}`), 'No donations match this search.')),
   ],
 };
 
@@ -58,7 +58,7 @@ export const requests = {
   load: () => api('/api/requests'),
   view: (rows) => [
     tabs('requests'),
-    h('section.card', note('A request is not a gift. It becomes one when Razorpay or the bank confirms the payment, or when Accounts has seen the money in the bank.'), table([
+    h('section.card', note('A request is not a donation. It becomes one when Razorpay or the bank confirms the payment, or when Accounts has seen the money in the bank.'), table([
       ['Asked', (i) => [when(i.created_at), h('small', CHANNEL[i.channel])], 'nowrap'],
       ['Donor', (i) => [link(`#donor/${i.donor_id}`, i.name ?? 'No name'), h('small', phone(i.phone))]],
       ['Amount', (i) => inr(i.payable_paise), 'r num'],
@@ -70,7 +70,7 @@ export const requests = {
           title: `Mark ${inr(i.payable_paise)} as paid?`, text: `First check that exactly this amount is in the bank account. ${i.name ?? 'The donor'} then gets an acknowledgement.`, ok: 'Yes, it is in the bank',
           fields: [{ name: 'ref', label: 'Bank reference from the statement (optional)', value: i.reported_utr, maxLength: 60 }], run: (v) => api(`/api/intents/${i.id}/paid`, v),
         }, 'Marked as paid.'), 'pri'),
-        btn('Reject', () => act({ title: `Close request ${i.ref_code}?`, text: `The request for ${inr(i.payable_paise)} is closed without a gift.`, ok: 'Close the request', run: () => api(`/api/intents/${i.id}/reject`, {}) }, 'Closed.')))],
+        btn('Reject', () => act({ title: `Close request ${i.ref_code}?`, text: `The request for ${inr(i.payable_paise)} is closed without a donation.`, ok: 'Close the request', run: () => api(`/api/intents/${i.id}/reject`, {}) }, 'Closed.')))],
     ], rows, 'No payment requests yet.')),
   ],
 };

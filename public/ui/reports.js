@@ -48,9 +48,9 @@ export const reports = {
     news(d.news), documents(d),
     card('Requests for support', note('Only for donors who agreed to such messages, and at most once in 30 days. Loyal donors and open complaints are left out.'), table([
       ['Who', (p) => [h('b', p.name), h('small', plural(p.donors, 'donor fits', 'donors fit'))]],
-      ['Their last gift was for', (p) => p.select],
+      ['Their last donation was for', (p) => p.select],
       ['', (p) => h('div.acts', p.donors > 0 && btn('Write a draft', () => open('/api/appeals', { purpose: p.id, cause: p.select.value })))],
-    ], Object.entries(d.purposes).map(([id, p]) => ({ id, ...p, select: h('select', { 'aria-label': `${p.name}: cause of the last gift` }, app.me.causes.map((c) => h('option', c))) })))),
+    ], Object.entries(d.purposes).map(([id, p]) => ({ id, ...p, select: h('select', { 'aria-label': `${p.name}: cause of the last donation` }, app.me.causes.map((c) => h('option', c))) })))),
     card('Latest', table([
       ['Report', (r) => [link(`#report/${r.id}`, r.kind === 'appeal' ? `${d.purposes[r.segment]?.name ?? 'Request'}: ${r.cause}` : r.centre ?? 'All centres together'), h('small', r.kind === 'appeal' ? 'Request for support' : period(r.cycle))]],
       ['Status', (r) => badge(...STATUS[r.status])], ['Decided by', (r) => r.decided_by ?? ''], ['Messages', (r) => (r.messages ? `${count(r.messages)}${r.waiting ? `, ${count(r.waiting)} waiting` : ''}` : ''), 'num'], ['Written', (r) => when(r.created_at), 'nowrap'],
@@ -86,7 +86,7 @@ function draft(r) {
           const v = await ask({ title: 'Add a sentence', ok: 'Add', fields: [{ name: 'source', label: 'Which record is it based on?', type: 'select', options: r.facts.records.map((x) => [x.id, `${day(x.date)}, ${x.type}, ${x.centre ?? 'all centres'}`]) }, { name: 'text', label: 'Sentence', type: 'textarea', required: true, maxLength: 600 }], run: (x) => x });
           if (v) { add({ text: v.text, sources: [Number(v.source)] }); dirty = true; }
         }))),
-      appeal ? h('section.card', h('h2', 'Rules for requests'), h('ul.plain', h('li', 'No amounts, no pressure and no promises about what a gift does.'), h('li', 'Nobody is asked again for 30 days.'), h('li', 'Each message ends with how to stop.')))
+      appeal ? h('section.card', h('h2', 'Rules for requests'), h('ul.plain', h('li', 'No amounts, no pressure and no promises about what a donation does.'), h('li', 'Nobody is asked again for 30 days.'), h('li', 'Each message ends with how to stop.')))
         : h('section.card', h('h2', 'Where it comes from'), note('Point at a sentence to see its records.'), h('ul.facts-list', r.facts.records.map((x) => h('li', { 'data-id': x.id }, h('b', `${day(x.date)}, ${x.centre ?? 'all centres'}`), h('p', `${x.type === 'news' ? 'News' : x.type}${x.child_count ? `, ${plural(x.child_count, 'child', 'children')}` : ''}${x.summary ? `. ${x.summary}` : ''}`),
             x.source_url ? h('p', h('a', { href: x.source_url, target: '_blank', rel: 'noopener' }, 'Read it on the website')) : x.raw_text && h('p.mute', x.id < 0 ? x.raw_text : `Sent: “${x.raw_text}”`)))),
           r.photos.length > 0 && h('div.photos', r.photos.map((src) => h('img', { src, alt: 'Approved photo' }))))),

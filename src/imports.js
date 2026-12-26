@@ -27,7 +27,7 @@ function detect(heads) {
   const has = (re) => heads.some((h) => re.test(h)), words = has(/narration|description|particulars|remarks/);
   return has(/^(payment_id|id)$/) && has(/^(amount_refunded|customer_contact|order_id|card_id)$/) ? 'razorpay'
     : words && has(/credit|deposit(?!ed_by)/) ? 'bank'
-    : words && has(/amount/) && has(/voucher|paid_to/) ? 'unclear' // money going out can look like a list of gifts: a person must say which it is
+    : words && has(/amount/) && has(/voucher|paid_to/) ? 'unclear' // money going out can look like a list of donations: a person must say which it is
     : has(/amount/) && has(/collected|deposited_by|mode/) && has(/name/) ? 'offline'
     : has(/amount/) && has(/name|e_?mail|phone|mobile/) ? 'platform'
     : words && has(/amount/) ? 'unclear' : null;
@@ -112,7 +112,7 @@ function addDonation(r, donorId, { status, by, payer = null, note = null, method
     r.source === 'sms' ? 'bank' : r.source, cause, centre?.id ?? null, status, r.ref, `${r.date ?? istDay()} 06:30:00`, payer, f.banked ?? f.collected ?? null,
     receipt ? nextReceiptNo() : null, by, note ?? (f.centre && !centre ? `Centre on the form: ${f.centre}` : null)).lastInsertRowid);
   if (r.refunded && r.ref) recordRefund(r.ref, r.refunded, by);
-  if (r.amount >= setting('largeGift') * 100 && r.date > istDay(Date.now() - 30 * 864e5)) addTask('Large gift', donorId, `Call to thank for ${inr(r.amount)} received on ${niceDate(r.date)}`);
+  if (r.amount >= setting('largeDonation') * 100 && r.date > istDay(Date.now() - 30 * 864e5)) addTask('Large donation', donorId, `Call to thank for ${inr(r.amount)} received on ${niceDate(r.date)}`);
   return id;
 }
 
@@ -130,7 +130,7 @@ function decide(r, by, index, banked) {
   }
   const { status, abroad, currency } = r.f ?? {};
   if (r.source === 'razorpay' && !/^(captured|refunded|partially_refunded)$/i.test(status ?? 'captured')) return { status: 'ignored', reason: `Payment ${status}: no money was received` };
-  if (isBank && /razorpay/i.test(r.text)) return { status: 'ignored', reason: 'Razorpay settlement: the gifts inside it come from the Razorpay file' };
+  if (isBank && /razorpay/i.test(r.text)) return { status: 'ignored', reason: 'Razorpay settlement: the donations inside it come from the Razorpay file' };
   if (isBank && PLATFORM.test(r.text)) return review('Payout from a giving platform: import its donor file, then set this line aside');
 
   const link = r.source === 'razorpay' && r.text.match(/^#(\w{10,})$/)?.[1];
@@ -138,10 +138,10 @@ function decide(r, by, index, banked) {
   if (intent) {
     const paid = settle(intent.id, { ref: r.ref, by, method: link ? methodOf(r.f.method, 'other') : 'upi' });
     if (paid) return { status: 'matched', reason: `Payment request ${intent.ref_code}`, done: paid, paid };
-    const gift = get('SELECT id, gateway_id FROM donation WHERE intent_id = ? ORDER BY id DESC LIMIT 1', intent.id);
-    if (gift && r.ref && gift.gateway_id && gift.gateway_id !== r.ref) return review(`Same amount as donation ${gift.id} but a new bank reference: the donor may have paid twice`, intent.donor_id, gift.id);
-    if (gift && r.ref && !gift.gateway_id) run('UPDATE donation SET gateway_id = ? WHERE id = ?', r.ref, gift.id);
-    return { status: 'duplicate', reason: `Confirms donation ${gift?.id ?? ''}`.trim(), done: gift?.id };
+    const donation = get('SELECT id, gateway_id FROM donation WHERE intent_id = ? ORDER BY id DESC LIMIT 1', intent.id);
+    if (donation && r.ref && donation.gateway_id && donation.gateway_id !== r.ref) return review(`Same amount as donation ${donation.id} but a new bank reference: the donor may have paid twice`, intent.donor_id, donation.id);
+    if (donation && r.ref && !donation.gateway_id) run('UPDATE donation SET gateway_id = ? WHERE id = ?', r.ref, donation.id);
+    return { status: 'duplicate', reason: `Confirms donation ${donation?.id ?? ''}`.trim(), done: donation?.id };
   }
   if (/^(true|yes|1)$/i.test(abroad ?? '') || (currency && !/^inr$/i.test(currency))) return review('Foreign payment: check that UPAY may accept it (FCRA) before recording it');
 
@@ -151,7 +151,7 @@ function decide(r, by, index, banked) {
   if (donor) {
     const name = nameOf(donor);
     if (name && r.name && !sameName(name, r.name)) return review(`This ${byPhone ? 'phone' : 'email'} belongs to ${name}, but the row says ${r.name}. Families often share one`, donor);
-    // The same gift may be on the offline form and in a payment file.
+    // The same donation may be on the offline form and in a payment file.
     const twin = r.source !== 'razorpay' && r.date && get(`SELECT g.id FROM donation g JOIN donor d ON d.id = g.donor_id WHERE coalesce(d.merged_into, d.id) = ? AND g.amount_paise = ?
       AND g.status IN ('received','pending') AND g.channel != ? AND date(g.received_at) BETWEEN date(?, '-3 days') AND date(?, '+3 days') LIMIT 1`, donor, r.amount, r.source, r.date, r.date);
     if (twin) return review(`Looks like donation ${twin.id}: same donor and amount within 3 days`, donor, twin.id);
@@ -161,10 +161,10 @@ function decide(r, by, index, banked) {
       WHERE g.status = 'pending' AND date(g.received_at) BETWEEN date(?, '-30 days') AND date(?, '+1 day') ORDER BY g.id`, r.date ?? istDay(), r.date ?? istDay());
     const same = waiting.filter((g) => g.amount_paise === r.amount), named = same.filter((g) => mentions(r.text, g.deposited_by) || mentions(r.text, g.name));
     const one = named.length === 1 ? named[0] : same.length === 1 ? same[0] : null;
-    if (one) return review(`${one.method === 'cash' ? 'Cash' : 'Gift'} from ${one.name ?? 'a donor'} on ${niceDate(one.day)} is waiting for this amount${named.length ? `, and the name in this entry matches (${mentions(r.text, one.deposited_by) ? one.deposited_by : one.name})` : ''}`, one.donor_id, one.id);
-    if (same.length) return review(`${same.length} gifts of this amount are waiting for a bank entry`, null, same[0].id);
+    if (one) return review(`${one.method === 'cash' ? 'Cash' : 'Donation'} from ${one.name ?? 'a donor'} on ${niceDate(one.day)} is waiting for this amount${named.length ? `, and the name in this entry matches (${mentions(r.text, one.deposited_by) ? one.deposited_by : one.name})` : ''}`, one.donor_id, one.id);
+    if (same.length) return review(`${same.length} donations of this amount are waiting for a bank entry`, null, same[0].id);
     const mine = waiting.filter((g) => mentions(r.text, g.deposited_by));
-    if (mine.length > 1 && mine.reduce((n, g) => n + g.amount_paise, 0) === r.amount) return review(`Equals the ${mine.length} gifts waiting from ${mine[0].deposited_by}`, null, mine[0].id);
+    if (mine.length > 1 && mine.reduce((n, g) => n + g.amount_paise, 0) === r.amount) return review(`Equals the ${mine.length} donations waiting from ${mine[0].deposited_by}`, null, mine[0].id);
   }
   if (donor) return create(donor, 'Matched by ' + (byPhone ? 'phone' : 'email'));
   const alike = isBank ? namedIn(index(), r.text) : r.name ? index().whole.get(wholeName(nameWords(r.name))) ?? [] : [];
@@ -176,7 +176,7 @@ function decide(r, by, index, banked) {
 
   function create(donorId, reason) {
     upsertDonor({ phone: r.phone, email: r.email, name: r.name, trusted: true });
-    // Money on the offline form is with a volunteer until the bank shows it, unless staff say these are past, banked gifts.
+    // Money on the offline form is with a volunteer until the bank shows it, unless staff say these are past, banked donations.
     const waits = r.source === 'offline' && !banked;
     return { status: 'matched', reason: waits ? `${reason}; waiting for the bank entry` : reason, done: addDonation(r, donorId, { status: waits ? 'pending' : 'received', by }) };
   }
@@ -220,7 +220,7 @@ export function recordCredit({ amount_paise, narration = '', utr = null, txn_dat
 export const listImports = (status) => all(`SELECT r.*, d.name AS suggest_name FROM raw_import r LEFT JOIN donor d ON d.id = r.suggest_donor_id
   WHERE r.status = ? ORDER BY r.id DESC LIMIT 200`, status);
 
-// Gifts from the offline form that a bank entry could belong to, best guess first.
+// Donations from the offline form that a bank entry could belong to, best guess first.
 export function waitingFor(rawId) {
   const r = get('SELECT * FROM raw_import WHERE id = ?', rawId);
   if (!r) return [];
@@ -252,16 +252,16 @@ export function resolveImport(rawId, b, by) {
       const g = get("SELECT id, gateway_id FROM donation WHERE id = ? AND status != 'void'", Number(b.donationId));
       if (!g) throw new UserError('That donation was not found.');
       if (!g.gateway_id && r.ref) run('UPDATE donation SET gateway_id = ? WHERE id = ?', r.ref, g.id);
-      close('duplicate', `Staff: same gift as donation ${g.id}`, g.id);
+      close('duplicate', `Staff: same as donation ${g.id}`, g.id);
       return [];
     }
-    if (b.action === 'confirm') { // the bank entry is money from gifts on the offline form; how the donor gave (cash) does not change
+    if (b.action === 'confirm') { // the bank entry is money from donations on the offline form; how the donor gave (cash) does not change
       const ids = [...new Set((b.donationIds ?? []).map(Number))];
-      const gifts = ids.map((id) => get("SELECT id, amount_paise, receipt_no FROM donation WHERE id = ? AND status = 'pending'", id));
-      if (!gifts.length || gifts.some((g) => !g)) throw new UserError('Choose the waiting gifts this entry belongs to.');
-      const sum = gifts.reduce((n, g) => n + g.amount_paise, 0);
-      if (sum !== r.amount) throw new UserError(`The chosen gifts add up to ${inr(sum)}, but the bank entry is ${inr(r.amount)}.`);
-      gifts.forEach((g, i) => run("UPDATE donation SET status = 'received', gateway_id = coalesce(gateway_id, ?), receipt_no = ?, confirmed_by = ? WHERE id = ?",
+      const donations = ids.map((id) => get("SELECT id, amount_paise, receipt_no FROM donation WHERE id = ? AND status = 'pending'", id));
+      if (!donations.length || donations.some((g) => !g)) throw new UserError('Choose the waiting donations this entry belongs to.');
+      const sum = donations.reduce((n, g) => n + g.amount_paise, 0);
+      if (sum !== r.amount) throw new UserError(`The chosen donations add up to ${inr(sum)}, but the bank entry is ${inr(r.amount)}.`);
+      donations.forEach((g, i) => run("UPDATE donation SET status = 'received', gateway_id = coalesce(gateway_id, ?), receipt_no = ?, confirmed_by = ? WHERE id = ?",
         r.ref && (i ? `${r.ref}#${i + 1}` : r.ref), g.receipt_no ?? nextReceiptNo(), by, g.id));
       close('matched', `Staff: bank entry for donation ${ids.join(', ')}`, ids[0]);
       return ids;
@@ -272,7 +272,7 @@ export function resolveImport(rawId, b, by) {
     else if (b.anonymous) donorId = anonymousDonor();
     else {
       const name = clean(b.name) ?? r.name, phone = normalPhone(b.phone ?? r.phone), email = normalEmail(b.email ?? r.email);
-      if (!name) throw new UserError('Please enter the donor’s name, or record the gift as anonymous.');
+      if (!name) throw new UserError('Please enter the donor’s name, or record the donation as anonymous.');
       donorId = Number(run('INSERT INTO donor(name, phone, email) VALUES (?,?,?)', name, phone, email).lastInsertRowid); // staff said it is a new person, even on a shared phone
     }
     if (!donorId) throw new UserError('That donor was not found.');
@@ -283,6 +283,6 @@ export function resolveImport(rawId, b, by) {
   });
 }
 
-// Gifts nobody can be thanked for share one record, so they count in totals but never as a loyal donor.
+// Donations nobody can be thanked for share one record, so they count in totals but never as a loyal donor.
 export const anonymousDonor = () => get("SELECT id FROM donor WHERE anonymous = 1 AND phone IS NULL AND email IS NULL AND wa_user_id IS NULL ORDER BY id LIMIT 1")?.id
   ?? Number(run("INSERT INTO donor(name, anonymous) VALUES ('Anonymous', 1)").lastInsertRowid);

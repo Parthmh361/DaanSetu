@@ -126,7 +126,7 @@ test('a drafted sentence may only use numbers from its source record', () => {
   assert.deepEqual(checkSentence('On 24 December 2026, 42 children sat a maths test.', ok), []);
   assert.deepEqual(checkSentence('Forty-two children came, and one of them read aloud.', ok), []);
   for (const bad of ['45 children came.', 'Forty children came.', 'Nearly 90% passed.', 'Dozens of children came.', 'Hundreds came.', 'Attendance doubled: double last month.',
-    'Your gift taught 42 children.', '₹500 fed 42 children.', '४५ children came.'])
+    'Your gift taught 42 children.', 'Your donation taught 42 children.', '₹500 fed 42 children.', '४५ children came.'])
     assert.ok(checkSentence(bad, ok).length, bad);
   assert.match(checkSentence('Ravi came with 42 children.', ok, ['Ravi'])[0], /child's name/);
 });

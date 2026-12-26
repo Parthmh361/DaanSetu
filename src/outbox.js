@@ -1,5 +1,5 @@
 // Every message to a donor leaves through here, so consent, STOP and the appeal limit are checked in one place.
-import { get, run, addTask, setting, istDay, giftsOf, MINE, rootOf } from './db.js';
+import { get, run, addTask, setting, istDay, donationsOf, MINE, rootOf } from './db.js';
 import { transport, incoming } from './whatsapp.js';
 import { isMemorial } from './text.js';
 
@@ -20,7 +20,7 @@ export function whyNot(donorId, category, messageId = 0) {
   if (category !== 'appeal') return null;
   if (get(`SELECT 1 FROM message WHERE donor_id ${MINE} AND category = 'appeal' AND id != ? AND status NOT IN ('failed','skipped','paused') AND (sent_at IS NULL OR sent_at > datetime('now', ?))`, donorId, donorId, messageId, `-${gap} days`))
     return `Already asked in the last ${gap} days`;
-  if (giftsOf(donorId, istDay(Date.now() - 90 * 864e5)).some((g) => isMemorial(g.dedication)))
+  if (donationsOf(donorId, istDay(Date.now() - 90 * 864e5)).some((g) => isMemorial(g.dedication)))
     return 'Gave in memory of someone in the last 90 days';
   return null;
 }
