@@ -1,45 +1,49 @@
 // The WhatsApp conversations: donors giving, and centre coordinators sending updates.
 // Every reply here is fixed wording. AI only helps to understand a message; it cannot pay, send or delete.
 import QRCode from 'qrcode';
-import { all, get, run, addTask, setting, istDay, rootOf } from './db.js';
-import { readDonor, readUpdate, readAmount, readCause, readDate, numbers, isMemorial, niceDate } from './text.js';
+import { all, get, run, audit, addTask, setting, istDay, rootOf, MINE } from './db.js';
+import { readDonor, readUpdate, readAmount, readCash, readCause, readDate, numbers, isMemorial, niceDate } from './text.js';
 import { upsertDonor, findDonor, openIntent, reportUtr, donorHistory, upiLink, inr, rupees, UserError } from './payments.js';
 import { requestPayment, checkPayment, razorpayTest } from './razorpay.js';
-import { transport, incoming, inOrder } from './whatsapp.js';
-import { queue, sendSaved } from './outbox.js';
+import { startMonthly, openDue } from './dues.js';
+import { transport, incoming, inOrder, cloudOn } from './whatsapp.js';
+import { staffSays, handled, noted, readFile } from './staff.js';
+import { readScreenshot, paymentRef } from './screenshot.js';
+import { claimPayment } from './imports.js';
+import { queue, sendSaved, windowOpen } from './outbox.js';
 import { setConsent, stopOutreach, resumeOutreach } from './donors.js';
 import { newActivity, readText, getActivity, setFields, withCause, missing, confirmActivity, savePhoto, setPhotoConsent } from './activities.js';
 import { canStorePan } from './secure.js';
 import { donationState, donationToken } from './ledger.js';
-import { sortDonorMessage } from './ai.js';
+import { ai, sortDonorMessage } from './ai.js';
 
 const env = process.env, ORG = env.ORG_NAME || 'UPAY';
-const site = () => (env.PUBLIC_URL?.startsWith('https://') ? env.PUBLIC_URL : null); // a phone cannot open http://localhost
+export const site = () => (env.PUBLIC_URL?.startsWith('https://') ? env.PUBLIC_URL : null); // a phone cannot open http://localhost
 const opt = (id, title, more) => ({ id, title, more });
 
 const load = (key) => { const r = get("SELECT state FROM chat WHERE key = ? AND updated_at > datetime('now', '-2 days')", key); return r ? JSON.parse(r.state) : {}; };
-const save = (key, state) => run(`INSERT INTO chat(key, state) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET state = excluded.state, updated_at = datetime('now')`, key, JSON.stringify(state));
+export const save = (key, state) => run(`INSERT INTO chat(key, state) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET state = excluded.state, updated_at = datetime('now')`, key, JSON.stringify(state));
 
-async function reply(c, msg) {
+export async function reply(c, msg) {
   c.state.options = msg.options?.map(({ id, title }) => ({ id, title }));
   if (c.donorId) return sendSaved(queue({ donorId: c.donorId, category: 'chat', body: msg.text }), msg);
-  await transport.send({ ...c.to, open: true }, msg).catch((e) => console.error('Reply failed:', e.message));
+  await transport.send({ ...c.to, open: true }, msg).catch((e) => { if (c.must) throw e; console.error('Reply failed:', e.message); });
 }
 // Phones without buttons get a numbered list, so "2" or the option's own words count as a tap.
-function tapped(m, options = []) {
+export function tapped(m, options = []) {
   const t = m.text.trim().toLowerCase();
-  return m.choice ?? (/^\d$/.test(t) ? options[t - 1]?.id : options.find((o) => o.title.toLowerCase() === t)?.id) ?? null;
+  return m.choice ?? (/^\d\d?$/.test(t) ? options[t - 1]?.id : options.find((o) => o.title.toLowerCase() === t)?.id) ?? null;
 }
 
 incoming.message = async (m) => {
-  const staff = m.phone && get("SELECT s.*, c.name AS centre FROM staff s JOIN centre c ON c.id = s.centre_id WHERE s.phone = ? AND s.active = 1 AND s.role = 'coordinator'", m.phone);
+  const staff = m.phone && get('SELECT s.*, c.name AS centre FROM staff s LEFT JOIN centre c ON c.id = s.centre_id WHERE s.phone = ? AND s.active = 1', m.phone);
   const donorId = staff ? null : findDonor({ phone: m.phone, waUserId: m.waUserId });
   // WhatsApp repeats a message until it gets an answer; the unique wa_id lets each one in once.
-  if (!run("INSERT INTO message(donor_id, direction, category, body, status, wa_id) VALUES (?, 'in', 'chat', ?, 'received', ?) ON CONFLICT(wa_id) DO NOTHING", donorId, m.text || (m.photo ? '[photo]' : '[voice note]'), m.id).changes) return;
+  if (!run("INSERT INTO message(donor_id, direction, category, body, status, wa_id) VALUES (?, 'in', 'chat', ?, 'received', ?) ON CONFLICT(wa_id) DO NOTHING", donorId, m.text || (m.photo ? '[photo]' : m.file ? '[file]' : '[voice note]'), m.id).changes) return;
   if (donorId) run("UPDATE donor SET last_inbound_at = datetime('now'), jid = coalesce(?, jid), wa_user_id = coalesce(?, wa_user_id) WHERE id = ?", m.jid, m.waUserId, donorId);
   const key = m.phone ?? m.waUserId ?? m.jid, c = { m, key, staff, donorId, to: { phone: m.phone, waUserId: m.waUserId, jid: m.jid }, state: load(key) };
   try {
-    await (staff ? coordinatorSays(c) : donorSays(c));
+    await (!staff ? donorSays(c) : staff.role === 'coordinator' ? coordinatorSays(c) : staffSays(c));
   } catch (e) {
     if (!(e instanceof UserError)) console.error('Chat failed:', e);
     await reply(c, { text: e instanceof UserError ? e.message : 'Sorry, something went wrong. Please try again.' });
@@ -53,30 +57,45 @@ const menu = (c, text = `🙏 Namaste! Welcome to *${ORG}*. How can I help?\n\nY
 const YES = /^(?:y|yes|yeah|haa?n|ha|ji|ok|okay|sure|confirm|theek|thik|send)\b/i, NO = /^(?:n|no|nahi+n?|cancel|rehne do|later)\b/i;
 
 async function donorSays(c) {
-  const { m, state: s } = c, tap = tapped(m, s.options);
+  const { m, state: s } = c, tap = tapped(m, s.options), day = istDay();
+  if (s.day !== day) Object.assign(s, { day, aiCalls: 0, pictures: 0 }); // nobody can keep this computer or the AI busy by flooding the chat
   if (m.voice) return menu(c, 'Sorry, I cannot listen to voice notes yet. Please type your message or choose:');
-  if (m.photo && !m.text) return menu(c, 'Thank you. I cannot read pictures. Please type your message or choose:');
-  if (tap) return onTap(c, tap);
-  const causes = setting('causes'), read = readDonor(m.text, causes), utr = m.text.match(/(?<!\d)\d{12}(?!\d)/)?.[0];
-  if (read.intent === 'stop' || read.intent === 'start') return DO[read.intent](c);
-  if (utr && c.donorId) {
-    const i = reportUtr(c.donorId, utr);
-    if (i) return reply(c, { text: `Got it. I noted reference ${utr} for ₹${rupees(i.payable_paise)}. Your receipt comes here as soon as the bank confirms the payment.` });
+  if (m.file && !m.text) return menu(c, 'Sorry, I cannot open files. If it shows a payment, please send a screenshot, or type its 12-digit UPI reference number. Or choose:');
+  if (m.photo) { // nearly always the screenshot of a payment
+    const ref = s.pictures++ < 10 ? paymentRef(await m.photo().then(readScreenshot).catch((e) => { console.error('Picture not read:', e.message); return ''; })) : null;
+    if (ref) return claimed(c, ref);
+    if (!m.text) return menu(c, 'Thank you. I cannot find a payment reference in this picture. If it shows a payment, please type its 12-digit UPI reference number. Or choose:');
   }
+  if (tap) return onTap(c, tap);
+  const causes = setting('causes'), read = readDonor(m.text, causes), ref = paymentRef(m.text);
+  if (read.intent === 'stop' || read.intent === 'start') return DO[read.intent](c);
+  if (ref) return claimed(c, ref);
   if (s.ask === 'confirm' && YES.test(m.text)) return onTap(c, 'yes');
   if (s.ask === 'confirm' && NO.test(m.text)) return onTap(c, 'no');
+  if (/^\s*pay\b/i.test(m.text) && c.donorId && openDue(c.donorId)) return onTap(c, 'pay');
+  if (s.ask === 'monthly' && readAmount(m.text).amount) return DO.monthly(c, readAmount(m.text));
+  if (s.ask === 'monthly' && YES.test(m.text) && s.options?.[0]?.id.startsWith('month:')) return onTap(c, s.options[0].id);
+  if (s.ask === 'monthly' && NO.test(m.text)) return onTap(c, 'no');
   if (s.ask === 'amount' && readAmount(m.text).amount) return startDonation(c, { ...s.donation, ...pickDonation(read), amount: readAmount(m.text).amount });
   if (s.ask === 'cause' && readCause(m.text, causes).cause) return startDonation(c, { ...s.donation, cause: readCause(m.text, causes).cause });
   if (read.intent !== 'unknown' && read.intent !== 'question') return DO[read.intent](c, read);
   if (/\b(?:aaye|aae|present|attendance|attended|came|hazir|upasthit)\b/i.test(m.text) && readUpdate(m.text, istDay()).child_count)
     return reply(c, { text: 'This number is not registered for centre updates, so nothing was saved. Please ask the office to add your number.' });
 
-  const day = istDay();
-  if (s.aiDay !== day) Object.assign(s, { aiDay: day, aiCalls: 0 });
-  const smart = s.aiCalls++ < 15 ? await sortDonorMessage(m.text, causes, verifiedFacts()) : null; // nobody can run up the AI bill by flooding the chat
+  const smart = s.aiCalls++ < 15 ? await sortDonorMessage(m.text, causes, verifiedFacts()) : null;
   if (smart?.intent === 'question') return smart.fact ? answer(c, smart.fact) : handOver(c, 'Question', NO_ANSWER);
   if (smart && smart.intent !== 'other') return DO[smart.intent](c, { ...read, amount: smart.amount ?? read.amount, cause: smart.cause ?? read.cause });
   return read.intent === 'question' ? listFacts(c) : menu(c);
+}
+
+// The donor says which payment is theirs. That settles who paid; the receipt waits until the bank shows the money.
+function claimed(c, utr) {
+  if (!c.donorId) remember(c, upsertDonor({ ...c.to, name: c.m.name, trusted: true }));
+  const i = reportUtr(c.donorId, utr), { state, donation: id } = claimPayment(c.donorId, { utr }), g = id && donation(id);
+  if (state === 'found') return thankNow(id, c);
+  if (state === 'known') return reply(c, { text: `Yes, we have it: ${inr(g.amount_paise)} on ${niceDate(g.received_at)}${g.receipt_no ? `, receipt ${g.receipt_no}` : ''}. Thank you!` });
+  if (state === 'wait') return reply(c, { text: `Thank you. I noted reference ${utr}${i ? ` for ₹${rupees(i.payable_paise)}` : ''}. Your receipt comes here as soon as the bank confirms the payment.` });
+  return handOver(c, 'Check payment', 'Thank you. A team member will check this payment and reply here.', state === 'other' ? `They sent payment reference ${utr}, but it is recorded for another donor (donation ${id})` : `They sent many payment references today. The last one is ${utr}`);
 }
 
 const pickDonation = ({ amount, cause, dedication }) => Object.fromEntries(Object.entries({ amount, cause, dedication }).filter(([, v]) => v));
@@ -108,7 +127,13 @@ const DO = {
     if (!rows.length) return menu(c, 'I do not see any donations from this number yet.');
     return reply(c, { text: 'Your recent donations:\n' + rows.map((g) => `• ${inr(g.amount_paise)}${g.cause ? ` for ${g.cause}` : ''}, ${niceDate(g.received_at)}${g.status === 'refunded' ? ' (refunded)' : whereIs(g.id)}${g.receipt_no ? `\n   Receipt ${g.receipt_no}${g.token && site() ? `: ${site()}/r/${g.token}` : ''}` : ''}`).join('\n') });
   },
-  monthly: (c) => handOver(c, 'Monthly giving', 'Thank you! Monthly giving works through UPI AutoPay. A team member will set it up with you here.'),
+  // No standing order with the bank: we remind, the donor pays. So nothing is ever taken without them.
+  monthly(c, read = {}) {
+    const last = c.donorId && donorHistory(c.donorId)[0], amount = read.amount ?? (last ? Math.round(last.amount_paise / 100) : null);
+    c.state.ask = 'monthly';
+    if (!amount) return reply(c, { text: 'Thank you! How much would you like to give every month? Choose, or type any amount.', options: [300, 500, 1000].map((n) => opt(`month:${n}`, inr(n * 100))) });
+    return reply(c, { text: `Thank you! I can remind you here every month with a payment link for *${inr(amount * 100)}*. You pay only when you want to. Is that right?`, options: [opt(`month:${amount}`, 'Yes, every month'), opt('month:', 'Another amount'), opt('no', 'Not now')] });
+  },
   foreign: (c) => handOver(c, 'Foreign donor', 'Thank you for thinking of us. Donations from outside India follow special rules, so a team member will reply here before you pay anything.'),
   corporate: (c) => handOver(c, 'Company donor', 'Thank you! Company donations are handled by our team. Someone will reply here soon.'),
   complaint: (c) => handOver(c, 'Complaint', 'I am sorry about this. A team member will look into it and reply here. We will not send you any requests in the meantime.'),
@@ -123,9 +148,9 @@ function whereIs(donationId) {
 
 // First contact: they have just written, so free-form replies are allowed for the next 24 hours.
 function remember(c, id) { c.donorId = id; run("UPDATE donor SET last_inbound_at = datetime('now') WHERE id = ?", id); }
-function handOver(c, kind, text) {
+function handOver(c, kind, text, note = `They wrote: "${c.m.text.slice(0, 300)}"`) {
   if (!c.donorId) remember(c, upsertDonor({ ...c.to, name: c.m.name, trusted: true }));
-  addTask(kind, c.donorId, `They wrote: "${c.m.text.slice(0, 300)}"`);
+  addTask(kind, c.donorId, note);
   return reply(c, { text });
 }
 
@@ -153,12 +178,20 @@ async function onTap(c, id) {
   if (what === 'amount') return startDonation(c, { ...s.donation, amount: Number(value) });
   if (what === 'cause') return startDonation(c, { ...s.donation, cause: value });
   if (what === 'give' || what === 'change') return startDonation(c, what === 'change' && s.donation?.dedication ? { dedication: s.donation.dedication } : {});
+  if (what === 'month') {
+    if (!Number(value)) { s.ask = 'monthly'; return reply(c, { text: 'How much would you like to give every month? Please type the amount.' }); }
+    delete s.ask;
+    if (!c.donorId) remember(c, upsertDonor({ ...c.to, name: c.m.name, trusted: true }));
+    return reply(c, { text: `Done, thank you! I write to you on ${niceDate(startMonthly(c.donorId, Number(value) * 100, 'donor'))}, and then every month. Send *STOP* at any time to end it.` });
+  }
+  if (what === 'pay') { const d = c.donorId && openDue(c.donorId); if (!d) return startDonation(c, {}); s.donation = { amount: Math.round(d.amount_paise / 100), cause: d.cause ?? setting('causes').at(-1) }; return sendPayment(c); }
   if (what === 'no') { delete s.donation; delete s.ask; return reply(c, { text: 'No problem. Send a message here whenever you like.' }); }
   if (what === 'yes') return sendPayment(c);
   if (what === 'status') return DO.status(c);
   if (what === 'ask') return listFacts(c);
   if (what === 'fact') { const f = verifiedFacts().find((x) => x.id === Number(value)); return f ? answer(c, f) : handOver(c, 'Question', NO_ANSWER); }
   if (what === 'person') return handOver(c, 'Question', NO_ANSWER);
+  if (what === 'for') return chooseCause(c, Number(rest[0]), rest.slice(1).join(':'));
   if (what === 'agree') {
     delete s.ask;
     if (c.donorId) setConsent(c.donorId, { updates: value !== 'none', appeals: value === 'all' }, `WhatsApp message ${c.m.id}: "${c.m.text}"`);
@@ -203,36 +236,71 @@ function askConsent(c, hello = '', memorial = false) {
   return reply(c, { text: `${hello}May we write to you here? We share short reports from the centres, and may ask for support at most once a month.`, options: [opt('agree:all', 'News and requests'), ...news] });
 }
 
-const donation = (id) => get(`SELECT g.*, i.token, i.wants, i.donor_pan, coalesce(i.donor_name, d.name) AS name, coalesce(d.merged_into, d.id) AS root, r.phone, r.jid, r.wa_user_id, r.last_inbound_at FROM donation g
+const donation = (id) => get(`SELECT g.*, i.token, i.wants, i.donor_pan, coalesce(i.donor_name, d.name) AS name, coalesce(d.merged_into, d.id) AS root, r.phone, r.jid, r.wa_user_id, r.last_inbound_at, r.pan_enc FROM donation g
   JOIN donor d ON d.id = g.donor_id JOIN donor r ON r.id = coalesce(d.merged_into, d.id) LEFT JOIN intent i ON i.id = g.intent_id WHERE g.id = ?`, id);
 const keyOf = (d) => d.phone ?? d.wa_user_id ?? d.jid;
 
-async function thankNow(id, c) {
-  const g = donation(id);
-  if (!g || get("SELECT 1 FROM message WHERE donation_id = ? AND category = 'receipt' AND status != 'failed'", id)) return; // one acknowledgement per donation
-  const lines = [
-    `✅ We received your ${g.method === 'cash' ? 'cash ' : ''}donation of *${inr(g.amount_paise)}*${g.cause ? ` for *${g.cause}*` : ''}${g.dedication ? `, ${g.dedication}` : ''}.`,
-    `${g.receipt_no ? `Acknowledgement no. ${g.receipt_no}, ` : ''}${niceDate(g.received_at)}`,
-    isMemorial(g.dedication) ? `Thank you${g.name ? `, ${g.name}` : ''}. We are honoured to remember them with you.` : `Thank you${g.name ? `, ${g.name}` : ''}!`,
-    g.token && site() && `Receipt: ${site()}/r/${g.token}`,
-    site() && `See what your donation does: ${site()}/g/${donationToken(id)}`,
-    // The tax certificate is a separate yearly document, so this message never claims to be one.
-    g.token && site() && env.ORG_80G_NO && !g.donor_pan && canStorePan() && `For a tax certificate, add your PAN here (please never send it in this chat): ${site()}/p/${g.token}`,
-  ];
-  await sendSaved(queue({ donorId: g.root, category: 'receipt', body: lines.filter(Boolean).join('\n\n'), donationId: id }),
-    { template: { name: 'donation_ack', values: [g.name || 'friend', inr(g.amount_paise), g.cause || 'our work', niceDate(g.received_at), g.receipt_no || 'pending', ORG] } });
-  if (g.wants) return setConsent(g.root, Object.fromEntries(g.wants.split(',').map((w) => [w, true])), `Donate page, donation ${id}`);
-  if (g.wants !== null || !keyOf(g) || !g.last_inbound_at || get('SELECT 1 FROM consent WHERE donor_id = ?', g.root)) return;
-  const own = c ?? { key: keyOf(g), donorId: g.root, state: load(keyOf(g)) };
-  await askConsent(own, '', isMemorial(g.dedication));
-  if (!c) save(own.key, own.state);
-}
-const forDonor = (d, job) => inOrder(keyOf(d) ?? `donor:${d.root ?? d.id}`, job);
-export const thank = (donationId) => { const g = donation(donationId); return g ? forDonor(g, () => thankNow(donationId)) : null; };
+const ASK_CAUSE = 'What should your donation support?';
+// Money that came straight to the bank does not say what it is for. The donor is asked, not the staff, and at most twice a year.
+const causeMissing = (g) => !g.cause && keyOf(g) && (!cloudOn() || windowOpen(g.last_inbound_at))
+  && !get(`SELECT 1 FROM message WHERE donor_id ${MINE} AND category = 'receipt' AND created_at > datetime('now', '-180 days') AND instr(body, ?)`, g.root, g.root, ASK_CAUSE);
+const receiptText = (g) => [
+  `✅ We received your ${g.method === 'cash' ? 'cash ' : ''}donation of *${inr(g.amount_paise)}*${g.cause ? ` for *${g.cause}*` : ''}${g.dedication ? `, ${g.dedication}` : ''}.`,
+  `${g.receipt_no ? `Acknowledgement no. ${g.receipt_no}, ` : ''}${niceDate(g.received_at)}`,
+  isMemorial(g.dedication) ? `Thank you${g.name ? `, ${g.name}` : ''}. We are honoured to remember them with you.` : `Thank you${g.name ? `, ${g.name}` : ''}!`,
+  g.token && site() && `Receipt: ${site()}/r/${g.token}`,
+  site() && `See what your donation does: ${site()}/g/${donationToken(g.id)}`,
+  // The tax certificate is a separate yearly document, so this message never claims to be one.
+  site() && env.ORG_80G_NO && !g.donor_pan && !g.pan_enc && canStorePan() && `For a tax certificate, add your PAN here (please never send it in this chat): ${site()}/${g.token ? `p/${g.token}` : `g/${donationToken(g.id)}`}`,
+  causeMissing(g) && ASK_CAUSE,
+].filter(Boolean).join('\n\n');
+const saveReceipt = (g) => (get("SELECT 1 FROM message WHERE donation_id = ? AND category = 'receipt' AND status != 'failed'", g.id) ? null : queue({ donorId: g.root, category: 'receipt', body: receiptText(g), donationId: g.id })); // one per donation
 
-const tell = (donorId, text) => sendSaved(queue({ donorId, category: 'chat', body: text }));
+// After the receipt comes one question at most: what the donation is for, or else whether we may write again.
+async function deliver(messageId, c) {
+  const { donation_id: id, body } = get('SELECT donation_id, body FROM message WHERE id = ?', messageId), g = donation(id), key = keyOf(g);
+  const own = c ?? { key, donorId: g.root, state: key ? load(key) : {} }, options = body.includes(ASK_CAUSE) ? setting('causes').map((x) => opt(`for:${id}:${x}`, x)) : undefined;
+  if (options) own.state.options = options.map(({ id: tap, title }) => ({ id: tap, title }));
+  await sendSaved(messageId, { options, template: { name: 'donation_ack', values: [g.name || 'friend', inr(g.amount_paise), g.cause || 'our work', niceDate(g.received_at), g.receipt_no || 'pending', ORG] } });
+  if (g.wants) setConsent(g.root, Object.fromEntries(g.wants.split(',').map((w) => [w, true])), `Donate page, donation ${id}`);
+  else if (!options && g.wants === null && key && g.last_inbound_at && !chose(g.root)) await askConsent(own, '', isMemorial(g.dedication));
+  if (!c && key) save(key, own.state);
+}
+const chose = (donorId) => !!get('SELECT 1 FROM consent WHERE donor_id = ?', donorId);
+const thankNow = (id, c) => { const g = donation(id), m = g && saveReceipt(g); return m && deliver(m, c); };
+const forDonor = (g, job) => inOrder(keyOf(g) ?? `donor:${g.root}`, job);
+export const thank = (id) => { const g = donation(id); return g ? forDonor(g, () => thankNow(id)) : null; };
+// A bank file with 40 payments must not send 40 messages in a second: WhatsApp blocks numbers that do. From four on they wait in the queue.
+export const thankAll = (ids) => (ids.length < 4 ? Promise.all(ids.map(thank)) : ids.forEach((id) => { const g = donation(id); if (g) saveReceipt(g); }));
+// A reminder about money that is due. Its buttons are kept, so an answer hours later is still understood.
+export const sendDue = (m) => { const root = rootOf(m.donor_id), d = get('SELECT * FROM donor WHERE id = ?', root); return !m.body.includes('*PAY*') ? sendSaved(m.id, { template: { name: 'reminder', values: [d.name || 'friend', m.body] } }) : forDonor({ ...d, root }, async () => {
+  const key = keyOf(d), state = key ? load(key) : {}, options = [opt('pay', 'Pay now')];
+  state.options = options.map(({ id, title }) => ({ id, title }));
+  await sendSaved(m.id, { options, template: { name: 'reminder', values: [d.name || 'friend', m.body] } });
+  if (key) save(key, state);
+}); };
+export const sendReceipt = (m) => forDonor(donation(m.donation_id), () => deliver(m.id)); // from the queue
+
+async function chooseCause(c, id, cause) {
+  const open = c.donorId && setting('causes').includes(cause) && run(`UPDATE donation SET cause = ? WHERE id = ? AND donor_id ${MINE} AND cause IS NULL AND status IN ('received','pending') AND NOT EXISTS (SELECT 1 FROM used WHERE donation_id = donation.id)`, cause, id, c.donorId, c.donorId).changes;
+  if (!open) return reply(c, { text: 'Thank you. This donation is already helping where it is needed most.' });
+  audit('donor', 'donation.cause', `donation:${id}`, { cause });
+  const text = `Noted: your donation is for *${cause}*.`;
+  return chose(c.donorId) ? reply(c, { text: `${text} Thank you!` }) : askConsent(c, `${text}\n\n`);
+}
+
+const tell = (donorId, text, donationId) => sendSaved(queue({ donorId, category: 'chat', body: text, donationId }));
 export const tellFailed = (i) => tell(rootOf(i.donor_id), `Your payment of ${inr(i.payable_paise)} did not go through. If any money left your account, your bank normally returns it within a few days. You can try again with the same link: ${i.link_url}`);
 export const tellRefund = (donationId) => { const g = donation(donationId); return tell(g.root, `${inr(g.refunded_paise)} of your donation from ${niceDate(g.received_at)} has been refunded to you. Banks normally need a few days to show it. If you did not expect this, please reply here.`); };
+// Cash is with a volunteer until the bank shows it, so the donor gets a slip now and the receipt later.
+export const tellSlip = (donationId) => { const g = donation(donationId); return keyOf(g) ? tell(g.root, `Thank you${g.name ? `, ${g.name}` : ''}! We noted your ${g.method === 'cheque' ? 'cheque' : 'cash'} of *${inr(g.amount_paise)}*${g.cause ? ` for *${g.cause}*` : ''}${g.deposited_by ? `, given to ${g.deposited_by}` : ''} on ${niceDate(g.received_at)}.\n\nThis is your slip. The receipt comes here when the money is in our bank account.`, donationId) : null; };
+// Staff said the payment was somebody else's.
+export function tellMistake(donationId) {
+  const g = donation(donationId);
+  if (run("UPDATE message SET status = 'skipped', detail = 'The match was wrong' WHERE donation_id = ? AND category = 'receipt' AND status = 'queued'", donationId).changes) return null;
+  return get("SELECT 1 FROM message WHERE donation_id = ? AND category = 'receipt' AND status IN ('sent','delivered','read','simulated')", donationId)
+    ? tell(g.root, `Sorry, our message about ${inr(g.amount_paise)} from ${niceDate(g.received_at)} was a mistake: that payment came from somebody else.${g.receipt_no ? ` Please ignore receipt ${g.receipt_no}.` : ''}`) : null;
+}
 
 // One reminder for a link that was not used, then it simply expires.
 export async function remindUnpaid() {
@@ -264,6 +332,11 @@ async function coordinatorSays(c) {
   if (m.voice) return reply(c, { text: 'I cannot listen to voice notes yet, so nothing was saved. Please type it, for example: *aaj 42 bachche aaye, maths test hua*' });
   let a = s.activity ? getActivity(s.activity) : null;
   if (a?.status !== 'draft') a = null;
+  if (await handled(c, tap)) return;
+  if (m.file) return reply(c, { text: 'Please send this file to the office.' });
+  if (m.photo && ai.on && setting('paperToAI') && !a && (!m.text || /\breport\b/i.test(m.text))) return readFile(c, { file: 'photo.jpg' }, await m.photo()); // perhaps the monthly form
+  const cash = !a && !m.photo && m.text && readCash(m.text, { causes: setting('causes'), centres: all('SELECT name FROM centre') });
+  if (cash) return noted(c, { cash: { ...cash, centre: cash.centre ?? staff.centre, collected: cash.collected ?? staff.name, text: m.text } });
 
   if (m.photo) {
     if (!a && m.text) a = await newActivity(staff.centre_id, staff.id, m.text);

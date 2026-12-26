@@ -1,102 +1,93 @@
 # Decisions for the UPAY donor platform
 
-26 December 2026. This settles the open points of "UPAY donor platform: final build plan" for Track 2 of Samadhan 26-27. Everything marked *assumed* changes when UPAY answers. The slides and the document for the 8 deliverables are in the folder `submission`, next to this one.
+26 December 2026, for Track 2 of Samadhan 26-27. Everything marked *assumed* changes when UPAY answers. The slides and the document for the 8 deliverables are in the folder `submission`, next to this one.
 
 ## 1. The main decisions
 
 | Open point | Decision | Why |
 |---|---|---|
-| What makes us different? | **"Your donation has been used."** Every donor tool stops at "Thank you". Ours tells donors when their donation was used, where and for what, and measures whether that brings them back. | In large trials a thank-you alone changed nothing, and "it has been used" brought 4 to 31% more people back (section 6). We found no tool that does this automatically for ordinary donors (vendor pages only). |
-| Where do the facts in reports come from? | **From what UPAY already writes once:** the monthly expense sheet of the centres, and the news and centre pages on its website. | No coordinator types an event a second time. The website alone is not enough: its last posts are from September 2026, so nothing on it covers October to December. |
-| Voice notes | **No.** Typed updates in Hinglish stay as an extra, not as a duty. | Less cost, fewer mistakes. |
-| Tech stack | **Our own DaanSetu Pay app, extended:** Node.js, one program, one SQLite file. | One thing to run and one file to back up. It is fast with 30,000 donors (section 6). |
-| What does "standalone" mean? | **We never touch UPAY's live systems. We read their files:** Razorpay, bank, offline form, GiveIndia, GiveDo, expense sheets. | No access to ask for, and no "another isolated database". |
-| Deadline | **5 January 2027** (*assumed*). No new features after 2 January. UPAY test on 3 January. | The full loop works today, so the time goes into real keys, real files and rehearsal. |
-| Roles | **A** WhatsApp and payments, **B** AI and texts, **C** staff test and demo, **D** data and deck | Tasks for each are in section 2. |
+| What makes us different? | **Other donor tools are places where staff must put data. Ours takes the data from where it already is, and asks once.** | The team has one accounts person and five payment sources. A tool that must be fed is one more job. We found no tool that combines remembering payers, collecting dues and writing reports from WhatsApp groups (vendors' websites, December 2026). |
+| How do staff use it? | **One question at a time,** with two or three buttons, on the page Today or on WhatsApp. Three pages in all: Today, People, Reports. | Our first version had ten pages. It worked, but nobody would have used it. |
+| Where do the facts in reports come from? | **Four sources, read by the app:** UPAY's website, the centres' WhatsApp groups, a photo of the monthly paper report, the expense sheets. | UPAY writes these already ([Program Policy](https://upayngo.org/wp-content/uploads/2026/09/Program-Policy_12th-June-26_Signed.pdf), p. 25 and 27). The website alone is not enough: its last post is from 30 September 2026. |
+| How are new funds found? | **A list of companies, each with a reason and a next date.** Donors who work there, past partners, CSR news, the government's CSR list. | A name without a reason is not a lead. The app never writes to a company; a person does. |
+| Which AI? | **Groq with its free key.** Rules and fixed texts do the work without it. | No cost, and its contract forbids training on our data. |
+| Voice notes | **No.** | Less cost, fewer mistakes. |
+| Tech stack | Node.js, one program, one SQLite file | One thing to run and one file to back up. Fast with 30,000 donors (section 6). |
+| What does "standalone" mean? | **We never touch UPAY's live systems. We read their files and messages.** | No access to ask for, and no "another isolated database". |
+| Deadline | **5 January 2027** (*assumed*). No new features after 2 January. | The time goes into real keys, real files and rehearsal. |
 
 ## 2. What each of us does next
 
 | Who | Until | Task |
 |---|---|---|
-| D | 27 Dec | Send UPAY the questions in section 4. The two that matter most: **one real monthly expense sheet** (names removed), and **how many first-time donors gave again**. |
-| D | 27 Dec | Send the notice about the public dataset (section 8). |
-| A | 27 Dec | Razorpay test keys and webhook. Meta test number, webhook and the six message templates (texts are in the README). Set the WhatsApp account to rupees: from 1 January 2027 Meta no longer delivers for Indian businesses with accounts in another currency. |
-| B | 28 Dec | Claude key in `.env`. Draft one report and one proposal with it and compare them with the template versions. Note the real cost. |
-| D | 29 Dec | Import UPAY's real sheet. If a column is not recognised, add its name to `COLUMNS` in `src/ledger.js`. |
-| A | 30 Dec | Run the whole loop once with the real test accounts. So far they were only simulated. |
-| B | 30 Dec | Check **Settings → Verified answers** with UPAY. The four in the demo come from UPAY's own pages. |
-| C | 3 Jan | 30-minute test with one UPAY staff member, using the staff guide. Write down where they hesitate, and how long one report takes by hand and here. |
-| All | 4 Jan | Fill in team name and members on slide 1. Rehearse twice and record the backup video. |
+| D | 27 Dec | Send UPAY the questions in section 4, and the notice about the public dataset (section 8). |
+| A | 27 Dec | Link the spare WhatsApp number (Settings, Connections). Add it to one centre group and tell the members why. Razorpay test keys and webhook. |
+| B | 27 Dec | Groq key in `.env` as `AI_KEY`, with Zero Data Retention on. Compare one quarterly report written with AI with the version without. |
+| C | 28 Dec | Real files from UPAY: one bank statement, one expense sheet, one group export, one paper report with names covered. If a column is not recognised, add its name (`FIELDS` in `src/imports.js`, `COLUMNS` in `src/ledger.js`). |
+| D | 28 Dec | Download the government's CSR list from csr.gov.in and drop it on the page Today. |
+| C | 3 Jan | The 20-minute test with somebody from UPAY: [UPAY-TEST.md](UPAY-TEST.md). Time and mistakes go on slide 4. |
+| All | 4 Jan | Team name and members on slide 1. Rehearse twice, record the backup video. |
 
 ## 3. Choices made while building
 
-**Which donation paid for what** (`src/ledger.js`)
-- One rule, shown to everyone: **in each fund the oldest donation is used first.** All money lies in one account, so nobody can trace a single note. The rule makes the answer the same every time.
-- Money for one cause or one centre never pays for another. Running costs are paid only from "Where needed most". Corpus money and membership fees stay out.
-- No donation pays for something bought before it came. No rupee counts twice. A refund or a corrected line frees the money again.
-- The sheet's own text never reaches a donor. Donors read one of our plain labels ("notebooks and books", "room rent"), so a name typed in a sheet cannot leak.
-- A line that cannot be read is listed with the reason, never dropped in silence. The same sheet twice changes nothing.
-- The list starts on 1 April 2026. Money carried over from before is not in it.
+**Who paid?** (`src/imports.js`)
+- The order: payment ID, the donor's screenshot, an open payment request, phone or email, a remembered UPI ID. A name alone is never enough; it becomes a question with up to three likely people.
+- One answer settles all payments from the same UPI ID, also later ones. **Undo** takes all of them back.
+- A volunteer who banks collected cash is remembered as a collector and never becomes the donor.
+- A screenshot only says who paid. The receipt waits for the bank. Two people who claim one payment become a question.
+- A named UPI payment is its payer's own donation, even when cash of the same amount is waiting. (Our test months showed that asking here was only noise.)
 
-**The message "has been used"** (`src/notice.js`)
-- One approval a month covers everyone. Code writes the text, not AI, and it never asks for money.
-- It says "it supported", never what each rupee bought.
-- It goes to donors who agreed to news and had not given in the 12 months before this donation. **Regular donors are left out, because the trials disagree about them:** in Italy regular donors gave less often afterwards, in Austria experienced donors gave more often.
-- **One in five is left out by chance** and told about three months later. Both groups get the same reports and the same requests. After 90 days the app compares who gave again.
-- It says "Too early to say" until the groups are large enough, and it stops with a warning if the message does harm.
+**Reports by themselves** (`src/reports.js`)
+- Only sentences that state a fact are kept. Names, phone numbers, health and money details are dropped. The rest of a group chat is not stored.
+- Numbers, names, dates and money are filled in by code. AI only joins the facts into sentences, and code compares every number with the records.
+- A child's known name, a number that is not in the records, or a claim such as "all the children" blocks a report.
+- One yes sends all centres together. Nobody gets two reports for one quarter.
+- Handwriting is easy to misread, so a person confirms what was read from a paper report.
 
-**News from the website** (`src/website.js`)
-- Once a day the app reads the public WordPress pages and posts. Staff tick the sentences a report may use. They are quoted word for word, with the link.
-- Possible names must be confirmed as "not a child's name". Sentences about one person's life or health are never offered.
-- Instagram and Facebook are left out: reading them properly needs UPAY's own login.
+**New funds** (`src/leads.js`)
+- One new company at a time, at most two answers a day. Every "yes" gets a date, and the app asks again on that day.
+- The proposal uses what one child's month really cost in the last three months.
+- We read only sites whose rules allow it. The CSR Journal does; India CSR forbids copying; csr.gov.in blocks automatic reading, so its list is dropped in by hand once a year.
 
-**Money**
-- Razorpay payment links are used as soon as its keys are set. Without them, donors pay by UPI QR and the bank's SMS confirms it, at no cost.
-- A donation counts only after a signed Razorpay message, a bank entry, or a member of staff who has seen the money. Donations on the offline form wait for their bank entry and get a receipt number only then.
-- A correction never overwrites. The old entry stays as cancelled, and the new one gets a new receipt number.
-- Imports never thank past donors by themselves. Staff can tick a box to do it.
+**Dues** (`src/dues.js`)
+- Two messages at most, then a person calls. Any payment that fits closes the due, however it came in. STOP ends everything.
+- Member fees from UPAY's [Financial Policy](https://upayngo.org/wp-content/uploads/2020/03/UPAY-Financial-policy-Rev-08_21Jan21.pdf), p. 40: ₹1,500 a year for general and ₹2,000 for life members, asked for from 1 March.
+- Monthly giving is a reminder with a link, not an automatic debit. Nobody is charged by surprise.
 
-**Donors**
-- Two separate yes-or-no choices: news, and requests for support. "Receipts only" is remembered and not asked again.
-- Joining two records can be undone. If the two gave different answers about messages, "no" wins.
-- After a donation in memory of someone, the chat does not mention giving again, and no request goes out for 90 days.
-- From ₹50,000, for foreign donations and for companies, a person takes over before any payment.
+**"Your donation has been used"** (`src/ledger.js`, `src/notice.js`)
+- In each fund the oldest donation is used first. All money lies in one account, so nobody can trace a single note; the rule makes the answer the same every time. We say "it supported", never "it bought".
+- One in five of these donors, picked by chance, hears it about three months later, so the app can measure whether the message helps. It says "too early" until the groups are large enough.
 
-**Reports and documents**
-- One report per donor per quarter, from the centre or cause they gave to. The newest donors get theirs first.
-- A draft cannot be approved while it has a number that is not in the records, a known child's name, or a claim such as "all the children".
-- Name, amount, date and cause are filled in by code, never by AI.
-- The statement for a company is marked "draft for the accountant". Only a chartered accountant can sign a utilisation certificate.
-- The proposal uses what one child's month really cost in the last three months, not a guess.
-- A photo without recorded consent is never used. If the coordinator says there is no consent, it is deleted at once.
+**Donors and money**
+- A donation counts only after a signed Razorpay message, a bank entry, or a member of staff who has the slip. A correction never overwrites: the old entry stays as cancelled.
+- Two separate choices for donors: news, and requests. At most one request in 30 days. From ₹50,000, for foreign donations and for companies, a person takes over.
+- Joining two records can be undone. After a donation in memory of someone, no request goes out for 90 days.
 
 **AI**
-- It drafts reports and requests, picks useful sentences from the website, and reads unclear messages. Staff approve everything it writes. Without a key, fixed templates do the work.
-- It never decides about money, and it never sees phone numbers, emails, PAN or known child names.
-- Matching payments to donors, and donations to expenses, uses plain rules with a visible reason.
+- It writes report texts, sorts unclear messages, and reads paper reports. It never sees donor names, phone numbers, PAN, UPI IDs or payment screenshots. It cannot pay, send or delete.
+- Exception: the photo of a paper report goes to Groq as it is, because handwriting needs it. Off until the admin allows it.
 
-**Security**
-- Only Accounts can open a PAN, not even the admin. Each look is recorded.
-- Two-step sign-in for every account (each person switches it on), private photo links that expire, daily backups, and a log of changes.
-
-**The donor model**
-- It is a logistic regression inside the app. It gives the same results as scikit-learn.
-- Percentages stay hidden until at least 50 donors gave in each of the last two quarters. Until then rules decide (new, loyal, at risk, lapsed).
-- Loyal donors are never asked automatically.
+**Security and privacy**
+- Four roles. Only Accounts can open a PAN, not even the admin; each look is recorded. Two-step sign-in, encrypted PANs, photo links that expire, daily backups, a log of changes.
+- One donor's data can be copied or deleted from their page. Donations stay, without the person, because the law wants the accounts kept.
+- On WhatsApp, staff are recognised by their number. Photos of children are never sent there; they are checked in the app.
 
 ## 4. Questions for UPAY, and what we assume until they answer
 
 | Question | We assume | If the answer is different |
 |---|---|---|
-| One real monthly expense sheet, names removed | The columns of Form 1 in the Financial Policy: budget head, item, amount, voucher | D adds the column names |
+| One real monthly expense sheet, names removed | The columns of Form 1 in the Financial Policy: budget head, item, amount, voucher | C adds the column names |
 | Does the treasurer agree to "oldest donation first"? | Yes. It is the usual way to count stock that is mixed | The rule sits in one place, `allocate()` in `src/ledger.js` |
 | Which budget head belongs to which cause? | Center Operations and most others to Child Education; offices, audit, publicity and training to running costs | Change it under **Settings → Which donations pay for which budget head** |
 | Money received before 1 April 2026 | Not in the list, and every page says so | Add an opening balance per fund |
-| First-time donors last year, and how many gave again | 18.9%, the US figure for 2025 | Move the sliders on **Growth** |
-| Hours for one donor report today | Unknown, so the dashboard says "unknown" | Enter the minutes in **Settings**; it then shows the hours saved |
+| First-time donors last year, and how many gave again | 18.9%, the US figure for 2025 | It goes into the slides |
+| Hours for one quarterly report today | Unknown | It is our "before" number |
+| Payments a month without a name, and who finds the donor | Many; one accounts person | It is our second "before" number |
+| Who looks for new companies, and how? | Nobody has a list with next steps | We change the questions |
+| Members, and how many paid last year | Unknown | Drop the member list on the page Today |
 | 80G number | UPAY's site says 50% deduction and shows the renewed papers of 2026. Receipts say nothing yet | Set `ORG_80G_NO`; receipts then mention the yearly certificate, and donors can add their PAN |
-| Fields of the offline form | Date, name, phone, email, amount, mode, cause, centre, collected by, deposited by, reference | The import recognises similar column names; D tests their file |
-| Real exports from Razorpay, the bank, and GiveIndia or GiveDo | Common column names; only our own samples were tested | D imports them and adds missing column names |
+| Fields of the offline form | Date, name, phone, email, amount, mode, cause, centre, collected by, deposited by, reference | The import recognises similar column names; C tests their file |
+| Real exports from Razorpay, the bank, and GiveIndia or GiveDo | Common column names; only our own samples were tested | C tries them and adds missing column names |
 | Parent consent for photos | **Not collected**, so photos with children stay blocked | Record it per child code or per photo |
 | FCRA status | Not available: foreign donations go to staff before any payment | UPAY decides |
 | Funding targets by centre | None | Enter them in **Settings** |
@@ -105,21 +96,19 @@
 
 ## 5. Demo, about 5 minutes
 
-**Before:** run `npm run seed` on the same day (all dates start from today), then `npm run demo-data`. Open the donate page on one screen and the staff pages on the other. For the judge's own phone use `npm run demo-data:public`.
+**Before:** run `npm run seed` on the same day (all dates start from today), then `npm run demo-data`. One screen with the page Today, one phone with WhatsApp. For the judge's own phone use `npm run demo-data:public`.
 
-1. **Problem (30 s).** UPAY's Ethics Policy promises donor utilisation reports every quarter. The last fund-use list on its website is for 2018-19. A donor cannot see whether a donation was used.
-2. **Donate (45 s).** The judge gives ₹500 for **Women Empowerment** on the donate page and ticks **Send me short reports**. As `accounts`, press **Mark paid** under **Donations → Payment requests**. The judge opens **See what your donation does**: "Waiting. In this fund it usually takes about 23 days."
-3. **The sheet (45 s).** On **Imports**, choose `samples/4-expense-sheet.xlsx` and this month. 118 lines are read, and more than 500 donations are now used up. One line is not counted, because no centre has that name: nothing is dropped in silence. The judge reloads the page: **Used**, with centre and reason.
-4. **One approval (45 s).** On **Money used**, open the month. Read out who is told, who is left out by chance, and why regular donors are left out. Press **Approve and tell**. The message is on the donor's page. Open `/funds`: the public list continues where the old one stopped.
-5. **Does it work? (45 s).** Show the comparison: "Too early to say". Then **Growth**: five trials, our own test on money donations (no clear effect, say it), and the three buttons.
-6. **Reports (45 s).** Tick one sentence from UPAY's own website. Download the Donor Utilisation Report and open it in Word.
-7. **Close (30 s).** Cost, and the two-month pilot.
+1. **Problem (30 s).** "One accounts person, five payment sources. One cash donation is written four times: log, deposit record, slip, receipt." (Financial Policy, p. 38 to 41)
+2. **Who paid (60 s).** As `accounts`: "₹2,000 came. Who is it?" One tap. The receipt goes out, and this UPI ID is never asked about again. Open **Done without you**: 20 payments found their donor alone.
+3. **Cash (30 s).** Type *cash 500 Ramesh 98200 00000 education*. Four papers from one sentence.
+4. **Report (75 s).** As `fund`: "The report for July to September is ready." Read it first. The two lines from UPAY's real website are in it, each with its source. Open the Word file. Go back and send it with one tap.
+5. **New funds (45 s).** "Three donors work at one company. Ask them to introduce us?" Then **Make the proposal**: a Word file with the real cost per child.
+6. **Answers (30 s).** The jury asks: "Who stopped giving?", "How much came this month?", "How was last week?"
+7. **Close (30 s).** Test months: 113 of 300 payments needed a person in month 1, 48 in month 3, none was booked to the wrong person. Cost, and the pilot.
 
-**Say it openly:** people and money in the demo are made up, centres and causes are real. One donor in five is left out by chance; the demo starts with donor numbers that are not. The donation is used at once because this fund has few donations waiting. In Child Education it takes longer.
+**Say it openly:** people and money in the demo are made up; the centres, the causes and the website news are real. The test months are our own simulation.
 
-If the internet fails, everything above works without it. Only the judge's phone needs it. The expense sheet counts once per seed, so seed again before each rehearsal.
-
-**Extra, if a judge asks:** a WhatsApp chat (*500 for education*), typed field updates (*aaj 42, no, 24 bachche aaye*), the three other sample files (the deposit of ₹1,700 is two cash donations), the donor model.
+If the internet fails, everything above works without it. Try to approve a report with a child's name in it: it is refused.
 
 ## 6. Evidence and numbers for the deck
 
@@ -157,12 +146,14 @@ If the internet fails, everything above works without it. Only the judge's phone
 |---|---|---|
 | Can a donor see whether the donation was used? | No | Yes, a page for every donation since 1 April |
 | Last public list of fund use | 2018-19 | Last approved month |
-| Quarterly utilisation report | By hand (hours: ask UPAY) | A Word file from the sheets, made in under a second, then read by a person |
+| Papers for one cash donation | Four: log, deposit record, slip, receipt | One sentence |
+| Quarterly report | By hand (hours: ask UPAY) | Written by the app from four sources, then read by a person |
+| Who is behind a UPI ID | Looked up again every month | Asked once |
 | Events typed again by coordinators | All | None |
 | First-time donors who give again the next year | [18.9%](https://bloomerang.com/nonprofit-glossary/donor-retention) (USA, 2025; UPAY's own figure to come) | 19.6%, 20.8% or 24.8%, if money donors react like the blood donors in Denmark, Austria or Thailand |
 | Extra a year per 10,000 first-time donors who would give ₹1,500 each | | ₹1.0, ₹2.8 or ₹8.8 lakh, for about ₹10,200 of messages |
 
-The first four rows can be shown live. The last two are estimates.
+The first rows can be shown live. The last two are estimates.
 
 **How many donors a fair answer needs:** the app compares after 90 days, and within a quarter only about [7 of 100](https://thenonprofittimes.com/?p=217097) first-time donors give again (USA). To prove +31% on that takes about 7,800 donors (1,570 left out, 6,270 told), and +10% about 68,000. A small NGO will not see a clear answer in one quarter, and the app says so.
 
@@ -170,7 +161,8 @@ The first four rows can be shown live. The last two are estimates.
 
 ### Our own tests
 
-- **Speed with 30,000 donors and 78,000 donations, on a laptop:** reading the sheet 0.3 s, approving the month 0.3 s, Word report 0.2 s, public page 0.04 s, slowest staff page 0.6 s.
+- **Test months** (`npm run test-month`, 300 made-up payments a month, 15% cash): **113 needed an answer in month 1, 52 in month 2, 48 in month 3.** Taps fell from 245 to 115. None was booked to the wrong person; 8 of 900 made a second record of a donor we knew; staff can join the two on the donor's page. The shares of the payment ways are our assumption, so this shows that the app learns, not how UPAY's months will look. The test also found three faults in our own app, which are repaired.
+- **Speed with 30,000 donors and 78,000 donations, on a laptop:** next question 0.1 s, search 0.04 s, an answer about numbers 0.1 to 0.4 s, the first look at Today 1.5 s.
 - **Donor model on public data:** 95,412 people, 4,843 gave. Tested 20 times on 30% held back. Writing only to the 60% the model picks left on average 28% more money after postage than writing to everyone (single tests: 13% to 59%), better in 20 of 20. **Say this too:** the gain came from saving $0.68 per letter. At WhatsApp prices there was no gain.
 - **“It has been used” on 4.6 million real donations:** no clear effect on first-time money donors, see above.
 - **UPAY's website, read once for real:** 37 centres, 1,734 children, 2 posts with facts.
@@ -185,7 +177,8 @@ The first four rows can be shown live. The last two are estimates.
 | "Has been used", one per donor at ₹1.02 ([Meta's rate for India](https://www.freepressjournal.in/tech/how-much-does-india-have-to-pay-for-whatsapp-messages-from-october-1), ₹0.8631 + GST) | ₹10,200 |
 | Four quarterly reports to 3,000 donors | ₹12,240 |
 | Acknowledgements at ₹0.14 | ₹1,360 |
-| AI drafts, our estimate | under ₹2,000 |
+| Reminders for 1,000 dues, two each, at ₹1.02 at most | ₹2,040 |
+| AI, free key | ₹0 |
 | **Total** | **about ₹42,000, or ₹3,500 a month** |
 
 Payments cost [2% + GST on Razorpay](https://razorpay.com/pricing), and 0.2% more for payment links. A UPI QR into UPAY's own account costs nothing. Rate used: $1 = ₹92.89 (24 December 2026). With 30,000 donors it is about ₹90,000 a year, because there are three times as many messages.
@@ -196,46 +189,37 @@ Payments cost [2% + GST on Razorpay](https://razorpay.com/pricing), and 0.2% mor
 
 | Situation | What happens now |
 |---|---|
-| Amount or cause unclear | One question with buttons; "Where needed most" is always there |
-| Link opened but not paid | One reminder after 3 hours, then it expires after 24 hours |
-| Paid, but webhook late | The server asks Razorpay itself every few seconds |
-| Same webhook or same sheet twice | Ignored |
-| Payment fails or is refunded | Donor is told once, totals are corrected, the money of a refunded donation is free again |
-| Refund after "has been used" was approved | The message is not sent; the donation's page says "Refunded" |
-| Expense line was wrong and donors were told | Staff change the line. Only donors whose text is no longer right get a short correction |
-| Voucher comes again with another amount | Not counted; staff are told which line to take out first |
-| Centre in the sheet is unknown, or a date is in the future | The line is listed with the reason |
-| Donor's own words for a purpose ("Joy of Giving") | The donation waits until Accounts says once what it means |
-| Paid from a relative's UPI | Donation stays with the donor who asked; the payer is noted for tax review |
-| Cash paid in by a staff member | Linked to the offline form, stays cash |
-| Bank entry with no clue | "Unknown sender" until a person decides |
-| AutoPay fails or is cancelled | Staff note it on the donor's page and write personally |
-| Foreign donor, company, very large donation | A person takes over |
-| Donation in memory of someone | Dedication on the receipt, quieter thank-you, no request |
-| Two people share a phone | Shown as a hint; staff decide |
-| One person with two numbers | Join the records, with undo |
-| Donor wants to be anonymous | Marked on the donor's page. There are no public donor lists, and no donor is named in anyone else's report |
-| STOP | Ends news and requests at once; receipts still go |
-| Not on WhatsApp | Email if set up, otherwise a task for staff |
-| Unclear update, or "42, no, 24" | The chat asks for the missing part, and the coordinator confirms |
-| Update from an unknown number | Refused |
-| Website down | The old news stays; staff see "Not reached" |
-| No sheet and no news from a centre | Its donors get the honest report about all centres |
-| Accident, illness or few children | Office is told; stays out of reports until cleared |
+| Payment from an unknown UPI ID | One question with likely people; the answer is remembered |
+| Bank entry with no clue | Waits for the statement, which names more payers than the SMS; then "Nobody knows" is an answer too |
+| Two people claim one payment | A question, never an automatic match |
+| Wrong match | **Not right** or *undo*: the payment becomes a question again, and a donor who already has the receipt gets a short apology |
+| Volunteer banks cash of several donors in one sum | Matched when the sum fits, otherwise a list to tick |
+| Cash is with a volunteer for five days | A question: is it in the bank? |
+| Same webhook, sheet or statement twice | Ignored |
+| Paid, but webhook late | The server asks Razorpay itself |
+| Payment fails or is refunded | The donor is told once, totals are corrected |
+| Cause missing | The app asks the donor, not the staff |
+| Expense line was wrong and donors were told | Only donors whose text is no longer right get a short correction |
+| A centre sent no facts | Its donors get the honest report about all centres |
 | Child's face or name | Blocked without recorded consent |
-| Sponsored child leaves | Task: staff write to the donor personally |
-| Wrong report already sent | Sending stops, everyone who has it gets the correction |
-| Hidden instructions in a message or on a web page | Treated as text; AI has no power to pay, send or delete |
-| WhatsApp, AI or Razorpay down | Donate page and email; templates and buttons; UPI QR if one is set |
+| Accident or illness | The office is told; it stays out of reports until cleared |
+| WhatsApp group not switched on | Not read, not even opened |
+| STOP | Ends news, requests and reminders at once; receipts still go |
+| Not on WhatsApp | Email if set up, otherwise a question for staff |
+| Company says no | It is never asked again |
+| Staff phone lost | Admin removes the number; from then on it is a stranger |
+| Nobody answers for a week | The questions wait; receipts and reminders go on |
+| Hidden instructions in a message, a file or on a web page | Treated as text; AI has no power to pay, send or delete |
+| WhatsApp, AI or the website down | Donate page and email; fixed texts; the other sources |
 
 **Answers for judges**
-- *How do you know my ₹500 bought these pads?* We do not, and we do not say so. All donations lie in one account. The oldest donation in a fund is used first, and yours was next.
-- *Is this proven for money?* No. Large trials showed it for blood donors. For money we tested it ourselves on the public donations of a US website: 349,000 first-time donors, no clear effect. So we promise no number. One in five is left out by chance, and the app says "too early" until the numbers are large enough.
-- *Then why build it?* UPAY's own ethics policy promises donors a use report every quarter, and today no donor can see one. Our message costs about ₹1 per donor. The reports, the matching and the saved typing do not depend on it.
-- *Why AI?* To write drafts and to find useful sentences. Which donation paid for what is arithmetic, so there is no AI in it.
-- *Can a donor have their data deleted?* Not with one button yet. The law asks for it [from May 2027, within 90 days](https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf). It is planned for weeks 7 and 8 of the pilot.
-- *What if UPAY sends no sheet?* Then nothing is claimed. The donation's page says "Waiting".
-- *Why not Salesforce or Bloomerang?* They keep records and send thank-yous well. None of their pages describes telling each donor when the donation was used. UPAY can also keep its present tools: we read their files.
+- *Is this only a chat bot?* No. Most work happens without any chat: matching, receipts, reminders, reports. The chat is the shortest way to ask staff.
+- *What if AI is wrong?* It never decides about money or people. Code checks its numbers, and a person approves every text.
+- *What if WhatsApp blocks the number?* A linked number is not the official way, so we use only a spare one. The official Cloud API is built in; only the reading of groups needs a linked number.
+- *Is it legal to read the groups?* The admin chooses each group, and the members are told. Only facts about activities are kept, without names. UPAY should put this in its privacy notice.
+- *How do you know my ₹500 bought these books?* We do not, and we do not say so. The oldest donation in a fund is used first, and we say what it supported.
+- *Does the report bring donors back?* We promise no number. For blood donors it did in large trials; for money our own test on 349,000 first-time donors showed no clear effect (section 6). The saved work does not depend on it.
+- *Why not Salesforce or an Indian donor CRM?* They store what staff type. UPAY can keep its present tools; we read their files.
 
 ## 8. Notice to the dataset's owners
 
@@ -256,4 +240,4 @@ Its terms ask for a note with the results, and we must not name the charity in t
 
 ## 9. Not built
 
-A copy or the deletion of one donor's data on request (planned, see above), voice notes, reading Instagram or Facebook, ask-your-data chat, funding-gap alerts, slides made inside the app, AutoPay set-up inside the app, mobile app, reimbursements, badges, blockchain, and filing of tax forms. Accounts can download the year-end list with PANs and fill the form from it.
+Automatic monthly debits (AutoPay), a stock register for goods, reimbursements, voice notes, reading Instagram or Facebook, a link or QR code for each campaign, a mobile app, and filing of tax forms. Accounts downloads the year-end list with PANs and fills the form from it.

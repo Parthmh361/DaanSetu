@@ -24,15 +24,16 @@ export function zip(files) {
   return Buffer.concat([...parts, list, end]);
 }
 
-// Returns name -> function that unpacks this one file. A small file that would unpack to more than `limit` bytes throws instead of filling the memory.
+// Returns name -> function that unpacks this one file, as text or, with null, as bytes. A small file that would unpack to more than `limit` bytes throws instead of filling the memory.
 export function unzip(b, limit = 200e6) {
   const end = b.lastIndexOf('PK\x05\x06', undefined, 'latin1'), files = new Map();
   for (let i = 0, at = b.readUInt32LE(end + 16); i < b.readUInt16LE(end + 10); i++) {
     if (b.readUInt32LE(at) !== 0x02014b50) throw new Error('Not a zip file');
     const packed = b.readUInt32LE(at + 20), length = b.readUInt16LE(at + 28), from = b.readUInt32LE(at + 42), method = b.readUInt16LE(at + 10);
-    files.set(b.toString('utf8', at + 46, at + 46 + length), () => {
+    files.set(b.toString('utf8', at + 46, at + 46 + length), (as = 'utf8') => {
       const start = from + 30 + b.readUInt16LE(from + 26) + b.readUInt16LE(from + 28), data = b.subarray(start, start + packed);
-      return (method ? inflateRawSync(data, { maxOutputLength: limit }) : data).toString('utf8');
+      const out = method ? inflateRawSync(data, { maxOutputLength: limit }) : data;
+      return as ? out.toString(as) : out;
     });
     at += 46 + length + b.readUInt16LE(at + 30) + b.readUInt16LE(at + 32);
   }

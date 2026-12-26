@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readDonor, readUpdate, readDate, numbers, redact, checkSentence, isMemorial, readCause } from '../src/text.js';
+import { readDonor, readUpdate, readDate, numbers, redact, checkSentence, isMemorial, readCause, readCash } from '../src/text.js';
 
 const CAUSES = ['Education', 'Meals', 'Health', 'Where needed most'];
 const [E, M, H, W] = CAUSES;
@@ -135,4 +135,19 @@ test('UPAY’s own causes, in the words donors use', () => {
   const causes = ['Child Education', 'Skill Development', 'Health & Nutrition', 'Women Empowerment', 'Where needed most'];
   const said = { 'for school books': 0, 'bachchon ki padhai': 0, 'one sewing machine': 1, 'silai class ke liye skill': null, 'khana for kids': 2, 'health camp': 2, 'sanitary pads': 3, 'mahila': 3, 'anywhere you need it': 4, 'aap decide karo': 4, 'my friend told me': null };
   for (const [text, i] of Object.entries(said)) assert.equal(readCause(text, causes).cause, i === null ? null : causes[i], text);
+});
+
+test('a cash sentence is taken apart the way volunteers type it', () => {
+  const read = (s) => { const r = readCash(s, { causes: CAUSES, centres: [{ name: 'Nagpur' }, { name: 'Jagdish Nagar' }] }); return r && [r.amount, r.name, r.phone, r.cause, r.collected, r.centre, r.method]; };
+  for (const [text, ...want] of [
+    ['cash 500 Ramesh education 9876543210', 500, 'Ramesh', '919876543210', E, null, null, 'cash'],
+    ['500 cash Ramesh Kumar 98765 43210 meals by Deepak Jain', 500, 'Ramesh Kumar', '919876543210', M, 'Deepak Jain', null, 'cash'],
+    ['cheque 5000 from Sunita Rao for education at Jagdish Nagar centre collected by rakesh kumar', 5000, 'Sunita Rao', null, E, 'Rakesh Kumar', 'Jagdish Nagar', 'cheque'],
+    ['ramesh ne 500 rupaye cash diye', 500, 'Ramesh', null, null, null, null, 'cash'],
+    ['cash 75000 98765 43210 Asha', 75000, 'Asha', '919876543210', null, null, null, 'cash'],
+    ['Rs.1,500/- cash Smt. Leela Nair khana ke liye, given to Deepak', 1500, 'Smt. Leela Nair', null, M, 'Deepak', null, 'cash'],
+    ['paanch sau nakad hari +91 9876543210', 500, 'Hari', '919876543210', null, null, null, 'cash'],
+    ['cash 250', 250, null, null, null, null, null, 'cash'],
+  ]) assert.deepEqual(read(text), want, text);
+  for (const text of ['how much cash came this month?', 'December me kitna cash aaya', 'cash register', '500 for education']) assert.equal(read(text), null, text);
 });

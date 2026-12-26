@@ -11,7 +11,7 @@ const { queue, sendSaved, whyNot, agreed } = await import('../src/outbox.js');
 const { setConsent, stopOutreach, mergeDonors, undoMerge } = await import('../src/donors.js');
 const { newActivity, confirmActivity, savePhoto, setPhotoConsent } = await import('../src/activities.js');
 const R = await import('../src/reports.js');
-const { scoreDonors, segments } = await import('../src/growth.js');
+const { scoreDonors } = await import('../src/growth.js');
 after(() => rmSync(MEDIA_DIR, { recursive: true, force: true }));
 
 let out = [], n = 0;
@@ -53,7 +53,9 @@ test('a report uses confirmed records only, and an invented number or a child’
 
 test('one report per donor and quarter, only with consent, personal lines written by code', async () => {
   const [asha, ravi, noConsent, old, stopped] = [donor('Asha'), donor('Ravi'), donor('Quiet', { updates: false }), donor('Old'), donor('Stopped')];
-  gave(asha, 20, 500, { centre: nagpur }); gave(asha, 90, 700, { centre: nagpur }); gave(ravi, 5); gave(noConsent, 10); gave(old, 500); gave(stopped, 10);
+  gave(asha, 20, 500, { centre: nagpur }); gave(asha, 90, 700, { centre: nagpur }); gave(ravi, 5, 500, { centre: nagpur }); gave(noConsent, 10, 500, { centre: nagpur }); gave(old, 500, 500, { centre: nagpur }); gave(stopped, 10, 500, { centre: nagpur });
+  const elsewhere = donor('No centre');
+  gave(elsewhere, 4);
   stopOutreach(stopped, 'test');
   const first = await R.draftReport(nagpur, cycle, 'fund');
   assert.equal(R.decideReport(first, { approve: true }, 'fund').queued, 2);
@@ -62,11 +64,14 @@ test('one report per donor and quarter, only with consent, personal lines writte
   const body = (d) => get('SELECT body FROM message WHERE donor_id = ? AND report_id = ?', d, first).body;
   assert.match(body(asha), /^Namaste Asha,/);
   assert.match(body(asha), /Your 2 donations since .*₹1,200 in total, supported the Nagpur centre\./);
-  assert.match(body(ravi), /Your donation of ₹500 on .* supported Education at UPAY\. Here is news from one of our centres, Nagpur\./);
+  assert.match(body(ravi), /Your donation of ₹500 on .* supported the Nagpur centre\./);
   assert.match(body(ravi), /Send STOP/);
 
   await update(pune, 'aaj 30 bachche aaye, english class');
-  assert.equal(R.decideReport(await R.draftReport(pune, cycle, 'fund'), { approve: true }, 'fund').queued, 0, 'both already have this quarter’s report');
+  assert.equal(R.decideReport(await R.draftReport(pune, cycle, 'fund'), { approve: true }, 'fund').queued, 0, 'nobody gave for Pune');
+  const everyone = await R.draftReport(null, cycle, 'fund');
+  assert.deepEqual(R.audience(R.getReport(everyone)), [elsewhere], 'who named no centre reads about all of them; the others already have this quarter’s report');
+  assert.match(R.personal(R.getReport(everyone), elsewhere).body, /Your donation of ₹500 on .* supported Education at UPAY\./);
 
   R.pauseReport(first, true, 'fund');
   assert.equal((await drain()).length, 0);
@@ -181,14 +186,14 @@ test('segments follow the rules, and a chance is never shown without enough hist
   assert.deepEqual([s(fresh), s(lapsed), s(loyal), s(none)].map((x) => `${x.segment}: ${x.action}`), ['New: thank', 'Lapsed: winback', 'Loyal: report', 'No contact: none']);
   assert.equal(s(lapsed).probability, null);
   assert.match(setting('model').note, /Not enough history/);
-  assert.ok(segments().length > 3);
+  assert.ok(get('SELECT count(DISTINCT segment) AS n FROM score').n > 3);
 });
 
 test('a donor nobody can reach is left out of reports instead of failing one by one', () => {
   const d = id(run("INSERT INTO donor(name, email) VALUES ('Only mail', 'only@example.org')"));
   setConsent(d, { updates: true }, 'test');
   assert.match(whyNot(d, 'update'), /email is not set up/);
-  assert.equal(whyNot(d, 'receipt'), null, 'a failed receipt still becomes a task for staff');
+  assert.match(whyNot(d, 'receipt'), /email is not set up/);
   Object.assign(process.env, { BREVO_API_KEY: 'test', EMAIL_FROM: 'office@example.org' });
   assert.equal(whyNot(d, 'update'), null);
   delete process.env.BREVO_API_KEY;
@@ -206,4 +211,38 @@ test('when WhatsApp cannot deliver, the message goes by email with its links int
   }
   assert.equal(mails[0].textContent, 'We received ₹500 for Education, thank you.\n\nReceipt: https://donate.example.org/r/_ab_cd-_e\n\nSend STOP to end it.');
   assert.equal(get('SELECT detail FROM message WHERE donor_id = ?', d).detail, 'By email');
+});
+
+test('the quarter that ended writes itself: counted sentences, one approval, nobody gets two, changed words stay', async () => {
+  const last = R.lastCycle(), [from] = R.range(last), on = (n) => new Date(Date.parse(from) + n * 864e5).toISOString().slice(0, 10), c = centre('Raipur'), other = centre('Durg');
+  const [a, b] = [donor('Raipur giver'), donor('Everyone giver')];
+  gave(a, 30, 500, { centre: c }); gave(b, 40);
+  const add = (day, type, count, place = c) => run("INSERT INTO activity(centre_id, date, type, child_count, raw_text, status, source) VALUES (?,?,?,?,'x','confirmed','WhatsApp group “X”')", place, on(day), type, count);
+  for (const [day, count] of [[1, 40], [2, 42], [3, 44], [8, 41]]) add(day, 'maths class', count);
+  add(9, 'health check-up', 60); add(10, 'health check-up', 58); add(11, 'Bal Sabha', null); add(5, 'class', 20, other);
+  await R.prepareQuarter();
+  const [raipur, all1] = R.quarterParts(last).filter((r) => !r.centre || r.centre === 'Raipur');
+  const months = R.cycleName(last).replace(/ \d+$/, '');
+  assert.deepEqual(raipur.sentences.slice(0, 2).map((s) => s.text), [`From ${months}, the Raipur centre reported classes and other activities on 7 days. 44 children came on a usual day.`, 'Besides classes there were health check-ups on 2 days and a Bal Sabha.']);
+  assert.match(raipur.sentences.at(-1).text, /there was a Bal Sabha\.$/);
+  assert.match(all1.sentences[0].text, /^From \w+ to \w+, 2 of our centres reported 8 classes and other activities\./);
+  assert.deepEqual([raipur.to, all1.to.includes(b), all1.to.includes(a), raipur.problems.flat(), all1.problems.flat()], [[a], true, false, [], []]);
+  assert.deepEqual(R.sources(last), ['8 messages in the centres’ WhatsApp groups']);
+
+  await R.prepareQuarter();
+  assert.equal(R.quarterParts(last)[0].id === raipur.id || R.quarterParts(last).some((r) => r.id === raipur.id), true, 'nothing new, nothing written again');
+  add(12, 'maths test', 39);
+  await R.prepareQuarter();
+  const again = R.quarterParts(last).find((r) => r.centre === 'Raipur');
+  assert.ok(again.id > raipur.id, 'new facts, new text');
+  R.editReport(again.id, again.sentences.slice(0, 1), 'fund');
+  add(13, 'maths test', 39);
+  await R.prepareQuarter();
+  assert.deepEqual(R.quarterParts(last).filter((r) => r.centre === 'Raipur').map((r) => [r.id, r.sentences.length]), [[again.id, 1]], 'a text that staff changed stays as it is');
+
+  assert.ok(R.sendQuarter(last, 'fund') >= 2);
+  assert.equal(all("SELECT 1 FROM message WHERE cycle = ? AND donor_id IN (?, ?)", last, a, b).length, 2);
+  assert.throws(() => R.sendQuarter(last, 'fund'), /already/);
+  await R.prepareQuarter();
+  assert.equal(R.quarterParts(last).some((r) => r.status === 'draft'), false, 'an approved report is not written again');
 });

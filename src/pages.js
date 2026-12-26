@@ -1,6 +1,7 @@
 // Pages donors open without signing in: what one donation did, and what all donations were used for. They never show a name or the amount of a single donation.
-import { get, DEMO } from './db.js';
-import { inr, TOKEN_RE } from './payments.js';
+import { get, run, audit, DEMO } from './db.js';
+import { inr, clean, sealedPan, TOKEN_RE, UserError } from './payments.js';
+import { canStorePan } from './secure.js';
 import { donationState, start, usualDays } from './ledger.js';
 import { approvedMonths, monthName, dayName, purpose, supported, list } from './notice.js';
 
@@ -21,6 +22,26 @@ function told(s) {
     before: `This list starts with donations received from ${dayName(start())}. This one came earlier, so we cannot show it here.`, refunded: 'This donation was refunded, so it was not used.', void: 'This entry was corrected by our team. Please contact us if you have a question.',
   }[s.state];
 }
+// The tax certificate needs a PAN and an address. The link came to the donor's own phone or email. What is saved already is neither shown nor replaced here.
+function openTax(token) {
+  const d = process.env.ORG_80G_NO && canStorePan() && TOKEN_RE.test(token) && get(`SELECT r.id, r.name, r.address FROM donation g JOIN donor d ON d.id = g.donor_id JOIN donor r ON r.id = coalesce(d.merged_into, d.id)
+    WHERE g.view_token = ? AND g.status = 'received' AND g.channel != 'platform' AND r.pan_enc IS NULL AND coalesce(r.phone, r.email, r.jid, r.wa_user_id) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM intent WHERE id = g.intent_id AND donor_pan IS NOT NULL)`, token);
+  return d || null;
+}
+export function saveTax(token, b) {
+  const d = openTax(token), pan = sealedPan(b.pan), address = clean(b.address, 300) ?? d?.address, name = d?.name ?? clean(b.name);
+  if (!d) throw new UserError('This is saved already, or the link is not known.');
+  if (!pan || !address || !name) throw new UserError(`Please enter your ${!pan ? 'PAN' : !name ? 'name' : 'address'}.`);
+  run('UPDATE donor SET pan_enc = ?, address = ?, name = ? WHERE id = ?', pan, address, name, d.id);
+  audit('donor', 'pan.saved', `donor:${d.id}`);
+}
+const taxForm = (d) => `<h2>Your tax certificate</h2><p>It needs your PAN${d.address ? '' : ' and your address'}. Only our accounts team can open the PAN.</p>
+<form id="tax" novalidate>${[!d.name && ['name', 'Name as on the PAN card', 100, 'name'], ['pan', 'PAN', 10, 'off'], !d.address && ['address', 'Address', 300, 'street-address']].filter(Boolean).map(([id, label, max, fill]) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" name="${id}" maxlength="${max}" autocomplete="${fill}"${id === 'pan' ? ' placeholder="ABCDE1234F" autocapitalize="characters"' : ''}></div>`).join('')}
+<p class="err" id="tax-err" role="alert"></p><button class="btn pri">Save</button></form>
+<script>document.getElementById('tax').onsubmit=async(e)=>{e.preventDefault();const f=e.target,err=document.getElementById('tax-err');err.textContent='';
+try{const r=await fetch('/api/donation/'+location.pathname.split('/').pop()+'/tax',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(f)))}),d=await r.json();
+if(!r.ok)err.textContent=d.error;else{const p=document.createElement('p');p.className='done-note';p.setAttribute('role','status');p.textContent='Saved. Thank you.';f.replaceWith(p)}}catch{err.textContent='No connection. Please try again.'}}</script>`;
+
 export function donationPage(token) {
   const id = TOKEN_RE.test(token) && get('SELECT id FROM donation WHERE view_token = ?', token)?.id, s = id && donationState(id);
   if (!s) return null;
@@ -28,7 +49,7 @@ export function donationPage(token) {
   for (const p of s.parts) { const key = `${p.month}|${p.centre}`; (places.get(key) ?? places.set(key, { ...p, labels: [] }).get(key)).labels.push(p.label); }
   const where = (p) => (!p.centre ? `The work of ${esc(ORG)}` : `${p.source_url ? `<a href="${esc(p.source_url)}" rel="noopener">${esc(p.centre)}</a>` : esc(p.centre)}${p.children ? `<br><small class="mute">${p.children.toLocaleString('en-IN')} children learn here</small>` : ''}`);
   return shell(`Your donation to ${ORG}`, `<div class="top"><div><h1>Your donation to ${esc(ORG)}</h1><p class="mute">Given on ${esc(dayName(s.day))} ${esc(purpose(s))}</p></div><span class="badge ${kind}">${word}</span></div>
-<p class="lead">${esc(told(s))}</p>
+<p class="lead">${esc(told(s))}</p>${openTax(token) ? taxForm(openTax(token)) : ''}
 ${[...Map.groupBy(places.values(), (p) => p.month)].map(([month, rows]) => `<h2>${esc(monthName(month))}</h2><table><thead><tr><th scope="col">Where</th><th scope="col">What for</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${where(p)}</td><td>${esc(list(p.labels))}</td></tr>`).join('')}</tbody></table>`).join('')}
 ${s.others > 0 ? `<p>${s.others === 1 ? 'One other donor' : `${s.others.toLocaleString('en-IN')} other donors`} helped to pay for the same things.</p>` : ''}
 ${RULE}<p><a href="/funds">See what all donations were used for</a>, or <a href="/">make another donation</a>.</p>`);

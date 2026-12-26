@@ -1,5 +1,5 @@
 // Places each donor in a segment, picks one next action, and estimates the chance and size of the next donation.
-import { all, get, run, tx, setting, saveSetting, istDay } from './db.js';
+import { all, run, tx, setting, saveSetting, istDay } from './db.js';
 import { vector, train, predict, auc, calibration } from './model.js';
 import { inr } from './payments.js';
 
@@ -53,13 +53,13 @@ function learn(by, today, firstGap) {
 function states() {
   const person = 'SELECT coalesce(d.merged_into, d.id) AS id', set = (from) => new Set(all(`${person} FROM ${from}`).map((r) => r.id));
   const complaint = set("task t JOIN donor d ON d.id = t.donor_id WHERE t.kind = 'Complaint' AND t.closed_at IS NULL"), monthly = set("subscription s JOIN donor d ON d.id = s.donor_id WHERE s.status = 'active'");
-  // "Your donation has been used" does not count as a report here: donors with and without it must be asked at the same time, or the comparison would be unfair.
+  // "Your donation has been used" does not count as a report here: it goes to givers all year, and would keep moving the date of the next request.
   const report = new Map(all(`${person}, max(coalesce(m.sent_at, m.created_at)) AS at FROM message m JOIN donor d ON d.id = m.donor_id WHERE m.cycle IS NOT NULL AND m.donation_id IS NULL AND m.status IN ('sent','delivered','read','simulated') GROUP BY 1`).map((r) => [r.id, r.at]));
   return all('SELECT id, opted_out_at, (phone IS NULL AND email IS NULL AND wa_user_id IS NULL) AS unreachable FROM donor WHERE merged_into IS NULL')
     .map((d) => ({ ...d, complaint: complaint.has(d.id), monthly: monthly.has(d.id), report_at: report.get(d.id) }));
 }
 
-// The first rule that matches wins, and rules with less contact come first. Every limit can be changed on the Growth page.
+// The first rule that matches wins, and rules with less contact come first.
 function place(d, r, today, rules, high) {
   const months = Math.round(r.recencyDays / 30), overdue = r.recencyDays > rules.overdueTimes * r.usualGapDays;
   if (d.opted_out_at) return ['Opted out', 'none', 'Asked us to stop'];
@@ -80,7 +80,7 @@ function place(d, r, today, rules, high) {
 }
 
 export function scoreDonors() {
-  const by = histories(), today = num(istDay()), rules = setting('rules'), learned = learn(by, today, rules.firstGapDays), version = istDay(), cost = setting('messageCost');
+  const by = histories(), today = num(istDay()), rules = setting('rules'), learned = learn(by, today, rules.firstGapDays), version = istDay(), cost = 1.02; // rupees per message through WhatsApp's official way: 0.8631 + 18% GST
   const known = new Map(), years = [];
   for (const [id, donations] of by) { const r = summary(donations, today, rules.firstGapDays); if (!r) continue; known.set(id, r); if (r.yearPaise) years.push(r.yearPaise); }
   years.sort((a, b) => b - a);
@@ -101,6 +101,3 @@ export function scoreDonors() {
   });
   return people.length;
 }
-
-export const ACTIONS = { call: 'Call personally', ask: 'Gentle ask', winback: 'Welcome-back message', autopay: 'Offer monthly giving', thank: 'Thank, then first report', report: 'Send the report', none: 'Do not contact' };
-export const segments = () => all('SELECT segment, action, count(*) AS donors, sum(value_paise) AS year_paise, avg(probability) AS chance, sum(probability * expected_paise) AS expected_paise FROM score GROUP BY segment, action ORDER BY donors DESC');

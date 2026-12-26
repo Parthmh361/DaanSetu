@@ -1,20 +1,19 @@
 # DaanSetu
 
-DaanSetu helps an NGO keep its donors. Every donor tool stops at "Thank you". This one also says "Your donation has been used", and checks whether that brings the donor back.
+DaanSetu does the paperwork of an NGO's donation team. It reads the money and messages the NGO already gets, does the follow-up itself, and asks staff only what it cannot decide, one question at a time, on one page or on WhatsApp.
 
-1. A donor gives on WhatsApp, on the web page, or in cash. Every donation lands on one record per donor, also from Razorpay, bank and offline files.
-2. Once a month, Accounts brings in the expense sheet the centres already send. The software works out which donations paid for it: in each fund the oldest donation is used first.
-3. Fundraising reads one page and approves it once. Donors whose donation is now used up are told, and every donation has a page of its own.
-4. One in five of these donors, picked by chance, hears it about three months later. So the software can measure whether the message brings people back.
-5. News for the quarterly report comes from the NGO's own website. Nobody types an event a second time.
-6. The utilisation report, a proposal with real costs, and a company's statement of expenditure are Word files made from the same records.
-7. A donor model suggests one next step per donor: thank, report, ask, offer monthly giving, or leave alone.
+1. **Who paid, and receipts.** It reads the bank statement, bank SMS, Razorpay, payment screenshots and one sentence about cash. It asks "Who is it?" once for each payer and remembers the UPI ID.
+2. **Reports by themselves.** It reads the NGO's website, the centres' WhatsApp groups, a photo of the monthly paper report and the expense sheet. After each quarter it writes one report for each centre and one for all of them, also as Word and PowerPoint. Staff approve once.
+3. **New funds.** It lists companies to ask, each with a reason: donors who work there, past partners, CSR news, the government's CSR list. It makes the proposal with the real cost per child and asks a week later what they said.
+4. **Dues.** Member fees, monthly donations and promises: two WhatsApp messages with a payment link, then a call card for staff.
+5. **Answers.** "December me kitna aaya?" gives a number and a table. On Monday the founder gets five lines.
 
 It is one Node.js program with one database file. It works without any keys; each key you add switches on one more service.
 
+- Guide for staff: [docs/STAFF-GUIDE.md](docs/STAFF-GUIDE.md)
+- Test with a real user, 20 minutes: [docs/UPAY-TEST.md](docs/UPAY-TEST.md)
 - Decisions, evidence, numbers and the demo script: [docs/DECISIONS.md](docs/DECISIONS.md)
 - Colours, letters and layout rules: [DESIGN.md](DESIGN.md)
-- Guide for NGO staff: [docs/STAFF-GUIDE.md](docs/STAFF-GUIDE.md)
 
 ## Try it with made-up data
 
@@ -29,14 +28,13 @@ You need Node.js 22.13 or newer.
    npm run demo-data
    ```
 
-   `seed` makes 30,000 donors in `demo.db` (about 20 seconds) and prints the staff sign-ins. The centres, causes and website news are UPAY's own; the people and the money are made up, and every page says so. Your real database is never touched.
-3. Open http://localhost:3000/admin. Sign in as `admin`, or as `fund`, `accounts`, `sunita` or `imran` with the printed password. Each role sees its own menu.
-4. Donate on http://localhost:3000, for example ₹500 for Women Empowerment. The demo uses a UPI ID that does not exist, so play the bank yourself: as `accounts`, open **Donations → Payment requests** and press **Mark paid**. The donate page then links to the page of this donation, which says "Waiting".
-5. On **Imports**, bring in `samples/4-expense-sheet.xlsx` and choose this month. The page of the donation now says "Used", with the centre and the reason.
-6. On **Money used**, open this month and approve it. The donors are told, and http://localhost:3000/funds shows the month to everyone.
-7. The other three files in `samples/` show how bank, Razorpay and offline lists become one record per donor. Import them in the order of their numbers.
+   `seed` makes 30,000 donors in `demo.db` (about 40 seconds) and prints the staff sign-ins. The centres, causes and website news are UPAY's own; the people and the money are made up, and every page says so. Your real database is never touched.
+3. Open http://localhost:3000/admin. Sign in as `accounts`, `fund`, `sunita` or `imran` with the printed password, or as `admin`. Each role gets its own questions.
+4. As `accounts`, answer "Who is it?" and type *cash 500 Ramesh 98200 00000 education* in the box.
+5. As `fund`, read and send the July to September report, and make a proposal for a company.
+6. The files in `samples/` can be dropped on the page Today: an offline form, a bank statement, a Razorpay list and an expense sheet. Take them in the order of their numbers.
 
-Seed again before each demo: the expense sheet counts only once, and all dates start from today.
+Seed again before each demo, because all dates start from today.
 
 For phones, `npm run demo-data:public` gives a public `https://….trycloudflare.com` address. It needs `bin/cloudflared.exe` ([download](https://github.com/cloudflare/cloudflared/releases/latest), free, no account).
 
@@ -44,7 +42,7 @@ For a live WhatsApp chat, start with WhatsApp on. In PowerShell: `$env:WHATSAPP=
 
 ## Use it with real data
 
-`npm start` uses `daansetu.db`. An older database is upgraded at the first start, and the old file is kept as `daansetu.db.v2.bak`. `npm run demo` does the same with a public address.
+`npm start` uses `daansetu.db`. An older database is upgraded at the first start, and the old file is kept beside it, for example as `daansetu.db.v3.bak`. `npm run demo` does the same with a public address.
 
 ### Which key switches on what
 
@@ -52,12 +50,12 @@ For a live WhatsApp chat, start with WhatsApp on. In PowerShell: `$env:WHATSAPP=
 |---|---|---|
 | Razorpay payment links | `RAZORPAY_*` | Donors pay a UPI QR straight into the NGO's account, confirmed by the bank's SMS or by Accounts |
 | WhatsApp Cloud API | `WHATSAPP_*` | An ordinary WhatsApp number, linked with the QR on the Settings page |
-| AI drafts and unclear messages | `ANTHROPIC_API_KEY` | Fixed templates and rules |
+| AI for report texts, unclear messages, photos of paper reports | `AI_KEY` | Fixed templates and rules; paper reports are typed |
 | PAN fields | `PAN_KEY` | Hidden |
 | Email when WhatsApp fails | `BREVO_API_KEY`, `EMAIL_FROM` | A task for staff |
 | Automatic bank SMS | `SMS_*`, `BANK_*` | Accounts confirms UPI payments by hand or imports the statement |
 
-The expense sheets and the website need no key. The website addresses are on the Settings page. They are read once a day, only the public WordPress pages and posts, and never anything behind a sign-in.
+Everything else needs no key. The website addresses are on the Settings page. They are read once a day, only the public WordPress pages and posts, and never anything behind a sign-in. WhatsApp groups are read only when the admin has switched them on, and only through a linked number: the Cloud API has no groups.
 
 ### Razorpay
 
@@ -79,21 +77,24 @@ The expense sheets and the website need no key. The website addresses are on the
 | `gentle_ask` | Marketing | Namaste {{1}}, {{2}} Send STOP to end these messages. |
 | `report_correction` | Utility | Namaste {{1}}, please note this change. {{2}} Reply here if you have a question. |
 | `centre_reminder` | Utility | Namaste! We have no update from {{1}} for {{2}} days. Please type what happened, for example: aaj 42 bachche aaye, maths test hua |
+| `reminder` | Utility (Meta may move it to Marketing) | Namaste {{1}}, {{2}} |
+| `questions` | Utility | Good morning {{1}}, {{2}} questions about donations wait for your answer. Reply to this message to see the first one. |
+| `week` | Utility | Good morning {{1}}. Last week: {{2}} |
 
 In `donation_used`, {{2}} is for example "3 October for Child Education" and {{3}} "the Jagdish Nagar centre in December: notebooks and books". Reports and requests go out between 9 am and 9 pm, and "has been used" from 5 pm, because in a large trial it worked best in the evening. `SEND_ANY_TIME=1` switches this off for a demo.
 
 A Meta test number can write only to phones registered with it. That is enough for a demo.
 
-### AI (Claude)
+### AI (Groq, free)
 
-```
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
+1. Make a free key at https://console.groq.com/keys and put it in `.env` as `AI_KEY`.
+2. In the same console, switch on **Zero Data Retention**. Without it, Groq may keep requests [for up to 30 days](https://console.groq.com/docs/your-data) to find abuse. Its [contract](https://console.groq.com/docs/legal/services-agreement) forbids training on them.
+3. The free key allows [100 requests a day](https://console.groq.com/docs/rate-limits) for each model. The app counts them, keeps some for chats, and uses fixed texts when they are used up.
 
-- With the sign-in, also set `ANTHROPIC_PROFILE=default` in `.env`. On a server, use a key.
-- The model is `claude-opus-5-6`. It needs an account with 30-day data retention; an account set to zero retention gets an error, and the templates take over.
-- If the model declines a request, Anthropic's API may answer with another Claude model (`fallbacks: 'default'` in `src/ai.js`).
-- Phone numbers, emails, PAN and child names are removed before anything is sent. The model never decides on payments, sending or deleting.
+- Names, phone numbers, emails, PAN and UPI IDs are removed before anything is sent. Payment screenshots are read on your own computer.
+- The photo of a paper report is the one exception: it goes to Groq as it is. That stays off until the admin allows it on the Settings page. Ask the centres to cover names first.
+- AI cannot pay, send or delete. Code checks every number it writes, and staff approve every text.
+- Another provider with the same kind of interface: set `AI_URL`, `AI_MODEL` and `AI_PHOTO_MODEL`.
 
 ### Bank SMS phone (for UPI without a gateway)
 
@@ -123,40 +124,46 @@ Each NGO gets its own copy with its own database file.
 
 | Path | What it does |
 |---|---|
-| `src/server.js` | Starts everything: web app, payment checks, sending, reminders, backups |
+| `src/server.js` | Starts everything: web app, payment checks, sending, reading, reminders, backups |
 | `src/app.js` | Web pages and staff API, with a permission check on every route |
-| `src/db.js` | Tables, upgrades of older databases, backups, log |
-| `src/payments.js`, `src/razorpay.js`, `src/alerts.js` | Payment requests, matching, receipts; Razorpay; bank SMS |
-| `src/imports.js`, `src/sheet.js`, `src/zip.js` | Files from Razorpay, the bank, the offline form, other donation websites and the centres; reading CSV and Excel without a package |
-| `src/ledger.js` | Which donation paid for which expense. The only file that decides this |
-| `src/notice.js`, `src/pages.js` | "Your donation has been used": who is told, the text, the comparison; the page of one donation and `/funds` |
-| `src/website.js` | Centres and news from the NGO's website |
-| `src/documents.js`, `src/docx.js` | Utilisation report, statement of expenditure and proposal as Word files |
-| `src/chat.js`, `src/whatsapp.js`, `src/text.js` | WhatsApp conversations; the two ways to connect; reading amounts, dates and Hinglish |
-| `src/activities.js`, `src/reports.js`, `src/pdf.js` | Centre updates and photos; drafts, checks, approval; the PDF |
+| `src/cards.js` | The one list of questions, each with its answers and what they do. The page and WhatsApp both use it |
+| `src/box.js`, `src/ask.js` | The box on the page Today: files, photos, cash, questions; the answers about numbers |
+| `src/staff.js` | The same for staff on WhatsApp, the message at nine and the Monday summary |
+| `src/imports.js`, `src/sheet.js`, `src/zip.js`, `src/screenshot.js` | Whose payment is it? Reading CSV, Excel and payment screenshots |
+| `src/payments.js`, `src/razorpay.js`, `src/alerts.js` | Payment requests and receipts; Razorpay; bank SMS |
+| `src/dues.js`, `src/leads.js` | Member fees, monthly donations and promises; companies to ask |
+| `src/website.js`, `src/groups.js`, `src/activities.js` | Facts from the website, the WhatsApp groups and the centres' own updates and photos |
+| `src/reports.js`, `src/documents.js`, `src/docx.js`, `src/pptx.js`, `src/pdf.js` | Report texts, checks, approval, sending; the Word, PowerPoint and PDF files |
+| `src/ledger.js`, `src/notice.js`, `src/pages.js` | Which donation paid for which expense; the message "has been used"; the page of one donation and `/funds` |
+| `src/chat.js`, `src/whatsapp.js`, `src/text.js` | Conversations with donors and centres; the two ways to connect; reading amounts, dates, names and Hinglish |
 | `src/ai.js` | The only file that talks to an AI provider |
-| `src/donors.js`, `src/outbox.js` | Joining records, consent, STOP; every message out goes through one place that checks the rules |
-| `src/growth.js`, `src/model.js`, `src/insights.js` | Donor groups and next steps; the model; dashboard numbers |
-| `src/auth.js`, `src/secure.js` | Staff sign-in, roles, two-step codes; encryption and signatures |
+| `src/people.js`, `src/donors.js`, `src/outbox.js` | One person's page, copy and deletion of their data; joining records, consent, STOP; every message goes out through one place |
+| `src/growth.js`, `src/model.js` | Donor groups and next steps; the donor model |
+| `src/auth.js`, `src/secure.js`, `src/db.js` | Sign-in, roles, two-step codes; encryption; tables, upgrades, backups |
 | `public/donate.html`, `public/admin.html`, `public/ui/` | Donor page; staff pages |
-| `scripts/` | `seed`, `demo`, `simulate-sms`, `register-phone`, `backtest`, `letter-test`; `xlsx.js` writes the sample sheet |
+| `data/partners.json` | UPAY's past partners from its annual report 2020-21 |
+| `scripts/` | `seed`, `demo`, `test-month`, `simulate-sms`, `register-phone`, `backtest`, `letter-test` |
 
 ## Tests
 
 - `npm test` takes a few seconds and needs no keys.
+- `npm run test-month` plays three months of 300 made-up payments and counts how many needed a person (about 10 seconds).
 - `npm run backtest` repeats the test of the donor model on public data. The script says where to download the file.
 - `npm run letter-test` repeats our test of “it has been used” on 4.6 million public donations. It takes a minute; the first time it downloads 750 MB to `data/donorschoose/`, which takes one to two hours. The last result is in `data/letter-test.json`.
 
 ## Known limits
 
-- **Not yet tried against the real services:** Razorpay, the WhatsApp Cloud API, Claude and Brevo were tested with stand-ins. Try each once with test keys before showing it.
+- **Not yet tried against the real services:** Razorpay, the WhatsApp Cloud API, Groq and Brevo were tested with stand-ins. Try each once with test keys before showing it.
 - **"Oldest donation first" is a rule, not a trace.** All money lies in one account, so the app says what a donation *supported*. The NGO's treasurer must agree to the rule and to which budget head belongs to which cause (Settings).
 - **The list starts on 1 April** of the financial year of the first sheet. Money carried over from before is not in it.
 - **Expense sheets** were tested with our own files, built from the columns in UPAY's Financial Policy. A real sheet may need one more column name in `COLUMNS` in `src/ledger.js`.
 - **Websites** must run on WordPress. Instagram and Facebook are not read, because that needs the NGO's own login.
 - **Linked WhatsApp number:** unofficial, and WhatsApp may block the number. It sends slowly for that reason. Use the Cloud API for real donors.
+- **WhatsApp groups:** group messages arrive only while the linked number is connected. Older ones come in with WhatsApp's own export (group, **Export chat**, without media).
+- **Handwriting** on a paper report is easy to misread, so a person confirms the sentence before it counts.
+- **CSR news** gives few leads: one public feed that allows automatic reading. The government's list must be downloaded by hand.
 - **No voice notes:** the chat asks for typed text. Replies are in English; Hindi and Hinglish are understood.
-- **Monthly giving:** staff set up UPI AutoPay in Razorpay and note the result on the donor's page.
-- **Tax forms:** the receipt is not the tax certificate, and nothing is filed automatically. Accounts downloads the year-end list with PANs and fills the yearly statement from it. Addresses are not stored.
+- **Monthly giving:** a reminder with a payment link every month, not an automatic debit.
+- **Tax forms:** the receipt is not the tax certificate, and nothing is filed automatically. Accounts downloads the year-end list with PANs and fills the yearly statement from it. The donor adds PAN and address on the page of the donation.
 - **UPI QR:** GPay and PhonePe refuse payment links to a personal UPI ID but accept its QR. If the SMS phone is off, confirmations wait; the admin gets an alert after 15 minutes.
 - **One server process per database.** A second one on the same file is not supported.

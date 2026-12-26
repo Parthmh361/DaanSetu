@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { sealPan } from './secure.js';
 
 export const DB_PATH = process.env.DB_PATH || 'daansetu.db';
-const VERSION = 3;
+const VERSION = 4;
 
 function open() {
   const d = new DatabaseSync(DB_PATH);
@@ -72,7 +72,9 @@ CREATE TABLE IF NOT EXISTS donor (
   email TEXT,
   name TEXT,
   city TEXT,
+  address TEXT,                 -- the yearly donation form asks for it
   type TEXT NOT NULL DEFAULT 'individual' CHECK (type IN ('individual','corporate')),
+  member TEXT CHECK (member IN ('general','life')), -- pays a yearly fee before 31 March
   pan_enc TEXT,
   jid TEXT,
   wa_user_id TEXT,              -- WhatsApp may send this instead of a phone number
@@ -181,6 +183,9 @@ CREATE TABLE IF NOT EXISTS raw_import (
   phone TEXT,
   email TEXT,
   status TEXT NOT NULL CHECK (status IN ('matched','review','duplicate','unidentified','ignored')),
+  ask TEXT,                     -- which question staff get while it is open; see cards.js
+  payer TEXT,                   -- UPI ID the bank wrote, see payerKey() in imports.js
+  likely TEXT,                  -- JSON list of up to 3 donors it could be
   reason TEXT,
   suggest_donor_id INTEGER REFERENCES donor(id),
   suggest_donation_id INTEGER REFERENCES donation(id),
@@ -189,6 +194,66 @@ CREATE TABLE IF NOT EXISTS raw_import (
   reviewed_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Whose UPI ID is it? Staff answer once. A collector is a volunteer who banks collected cash and never becomes the donor of it.
+CREATE TABLE IF NOT EXISTS payer (
+  key TEXT PRIMARY KEY,
+  donor_id INTEGER REFERENCES donor(id),
+  collector TEXT,
+  learned_by TEXT NOT NULL,
+  learned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK ((donor_id IS NULL) <> (collector IS NULL))
+);
+-- A payment reference a donor typed or sent as a screenshot. It says who paid; only the bank says that it was paid.
+CREATE TABLE IF NOT EXISTS claim (
+  utr TEXT NOT NULL,
+  donor_id INTEGER NOT NULL REFERENCES donor(id),
+  amount_paise INTEGER,
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (utr, donor_id)
+) WITHOUT ROWID;
+-- Money somebody promised: the yearly member fee, a monthly donation, or a date agreed on the phone. At most two messages each, then a call.
+CREATE TABLE IF NOT EXISTS due (
+  id INTEGER PRIMARY KEY,
+  donor_id INTEGER NOT NULL REFERENCES donor(id),
+  kind TEXT NOT NULL CHECK (kind IN ('member','monthly','promise')),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  due_on TEXT NOT NULL,
+  cause TEXT,
+  told INTEGER NOT NULL DEFAULT 0,
+  told_at TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','paid','stopped')),
+  donation_id INTEGER REFERENCES donation(id),
+  since TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (donor_id, kind, due_on)
+);
+-- Companies and grants that could fund the NGO, each with a plain reason and the day to look at it again.
+CREATE TABLE IF NOT EXISTS lead (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('donors','partner','news','csr')),
+  why TEXT NOT NULL,
+  points INTEGER NOT NULL DEFAULT 0,
+  source_url TEXT,
+  city TEXT,
+  deadline TEXT,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','contacted','won','no')),
+  next_on TEXT,
+  donor_id INTEGER REFERENCES donor(id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- What staff heard on the phone.
+CREATE TABLE IF NOT EXISTS note (
+  id INTEGER PRIMARY KEY,
+  donor_id INTEGER REFERENCES donor(id),
+  lead_id INTEGER REFERENCES lead(id),
+  text TEXT NOT NULL,
+  by TEXT NOT NULL,
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK ((donor_id IS NULL) <> (lead_id IS NULL))
+);
+-- Questions staff put off.
+CREATE TABLE IF NOT EXISTS later (card TEXT PRIMARY KEY, until TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS subscription (
   id INTEGER PRIMARY KEY,
@@ -212,10 +277,11 @@ CREATE TABLE IF NOT EXISTS activity (
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','confirmed','void')),
   staff_id INTEGER REFERENCES staff(id),
   source_url TEXT,              -- the web page it was copied from, word for word
+  source TEXT,                  -- where else it comes from, such as the WhatsApp group of a centre
   confirmed_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
--- Posts on the NGO's website. Staff tick the sentences donors may see; each becomes an activity.
+-- Posts on the NGO's website that were read. The sentences donors may see are in activity.
 CREATE TABLE IF NOT EXISTS web_item (
   id INTEGER PRIMARY KEY,
   url TEXT UNIQUE NOT NULL,
@@ -269,12 +335,12 @@ CREATE TABLE IF NOT EXISTS message (
   id INTEGER PRIMARY KEY,
   donor_id INTEGER REFERENCES donor(id),
   direction TEXT NOT NULL DEFAULT 'out' CHECK (direction IN ('in','out')),
-  category TEXT NOT NULL CHECK (category IN ('chat','receipt','update','appeal')),
+  category TEXT NOT NULL CHECK (category IN ('chat','receipt','due','update','appeal')),
   body TEXT NOT NULL,
   report_id INTEGER REFERENCES report(id),
   donation_id INTEGER REFERENCES donation(id),
   cycle TEXT,
-  status TEXT NOT NULL CHECK (status IN ('queued','paused','sending','sent','delivered','read','failed','skipped','simulated','received','held')), -- held = chosen by chance to get nothing, to compare with
+  status TEXT NOT NULL CHECK (status IN ('queued','paused','sending','sent','delivered','read','failed','skipped','simulated','received')),
   detail TEXT,
   wa_id TEXT UNIQUE,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -370,6 +436,8 @@ CREATE INDEX IF NOT EXISTS expense_day ON expense(spent_on);
 CREATE INDEX IF NOT EXISTS used_donation ON used(donation_id);
 CREATE INDEX IF NOT EXISTS raw_status ON raw_import(status, id);
 CREATE INDEX IF NOT EXISTS raw_external ON raw_import(external_id);
+CREATE INDEX IF NOT EXISTS raw_payer ON raw_import(payer) WHERE payer IS NOT NULL;
+CREATE INDEX IF NOT EXISTS raw_donation ON raw_import(donation_id) WHERE donation_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS activity_centre ON activity(centre_id, date);
 CREATE INDEX IF NOT EXISTS media_activity ON media(activity_id);
 CREATE INDEX IF NOT EXISTS message_donor ON message(donor_id, id);
@@ -382,6 +450,10 @@ CREATE INDEX IF NOT EXISTS consent_donor ON consent(donor_id, purpose);
 CREATE INDEX IF NOT EXISTS score_action ON score(action, value_paise);
 CREATE INDEX IF NOT EXISTS task_open ON task(kind, donor_id) WHERE closed_at IS NULL;
 CREATE INDEX IF NOT EXISTS subscription_donor ON subscription(donor_id);
+CREATE INDEX IF NOT EXISTS due_open ON due(due_on) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS due_donor ON due(donor_id);
+CREATE INDEX IF NOT EXISTS note_donor ON note(donor_id);
+CREATE INDEX IF NOT EXISTS payer_donor ON payer(donor_id);
 
 CREATE TRIGGER IF NOT EXISTS donation_amount_fixed BEFORE UPDATE OF amount_paise ON donation
   BEGIN SELECT RAISE(ABORT, 'Amounts are never edited; add a correction with a reason'); END;
@@ -398,9 +470,9 @@ CREATE VIEW IF NOT EXISTS received_donation AS
   FROM donation g JOIN donor p ON p.id = g.donor_id WHERE g.status = 'received';
 `;
 
-const upgrade = get('PRAGMA user_version').user_version === 2;
-if (upgrade) {
-  const bak = `${DB_PATH}.v2.bak`;
+const was = get('PRAGMA user_version').user_version, upgrade = was === 2;
+if (was === 2 || was === 3) {
+  const bak = `${DB_PATH}.v${was}.bak`;
   if (!existsSync(bak)) db.exec(`VACUUM INTO '${bak.replace(/'/g, "''")}'`);
   console.log(`Upgrading the database. The old one is kept at ${bak}`);
 }
@@ -408,7 +480,12 @@ if (upgrade) {
 db.exec('PRAGMA journal_mode = WAL; PRAGMA cache_size = -64000; PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
 try {
   if (upgrade) for (const t of ['bank_txn', 'intent', 'donor']) db.exec(`ALTER TABLE ${t} RENAME TO old_${t}`);
+  if (was === 3) db.exec(`ALTER TABLE donor ADD COLUMN address TEXT; ALTER TABLE donor ADD COLUMN member TEXT CHECK (member IN ('general','life'));
+    ALTER TABLE raw_import ADD COLUMN ask TEXT; ALTER TABLE raw_import ADD COLUMN payer TEXT; ALTER TABLE raw_import ADD COLUMN likely TEXT; ALTER TABLE activity ADD COLUMN source TEXT; ALTER TABLE message RENAME TO old_message`);
   db.exec(TABLES);
+  if (was === 3) db.exec(`INSERT INTO message(id, donor_id, direction, category, body, report_id, donation_id, cycle, status, detail, wa_id, created_at, sent_at)
+      SELECT id, donor_id, direction, category, body, report_id, donation_id, cycle, CASE status WHEN 'held' THEN 'skipped' ELSE status END, detail, wa_id, created_at, sent_at FROM old_message;
+    DROP TABLE old_message`);
   if (upgrade) {
     db.exec(`
       INSERT INTO donor(id, phone, email, name, jid, created_at) SELECT id, phone, email, name, jid, created_at FROM old_donor;
@@ -470,17 +547,19 @@ const DEFAULTS = {
   },
   rules: {
     newDays: 90, repeatDonations: 2, lapsedDays: 365, loyalYears: 3, highPercent: 5, overdueTimes: 1.5, firstGapDays: 180,
-    askAfterReportDays: 7, appealGapDays: 30, holdPercent: 20,
+    askAfterReportDays: 7, appealGapDays: 30,
   },
   largeDonation: 50000,
-  messageCost: 1.02,            // rupees per marketing message: 0.8631 + 18% GST
-  reportMinutesByHand: null,    // NULL until UPAY tells us how long one donor report takes today
   ledgerStart: null,            // first day whose donations and expenses are counted; fixed by the first expense sheet
   heads: {},                    // budget head -> cause, where the treasurer disagrees with ledger.js
   remindCentres: false,         // ask coordinators on WhatsApp for updates; off, because reports are made from the expense sheets and the website
   websites: ['https://upayngo.org', 'https://upayngo.wordpress.com'], // WordPress sites the NGO publishes on
   websiteRead: null,            // when they were last read and what came of it
   wishes: {},                   // a donor's own words for a purpose -> the cause staff chose for them
+  thankFrom: null,              // the app's first day at the NGO: older payments in an imported file are recorded, but nobody gets a receipt for them again
+  memberFee: { general: 1500, life: 2000 }, // rupees a year, from UPAY's financial policy, page 40; asked for from 1 March
+  groups: {},                   // WhatsApp group -> { name, centre }: only these are read, and nothing is ever written in them
+  paperToAI: false,             // photos of the paper monthly report may go to the AI service; the admin decides
 };
 export const setting = (key) => {
   const saved = get('SELECT value FROM setting WHERE key = ?', key);

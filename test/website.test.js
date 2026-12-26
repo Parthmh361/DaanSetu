@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 
 Object.assign(process.env, { DB_PATH: ':memory:', ORG_NAME: 'UPAY' });
 const { all, get, run, saveSetting } = await import('../src/db.js');
-const { web, feed, readCentres, readWebsite, news, useNews } = await import('../src/website.js');
-const { draftReport, getReport, decideReport } = await import('../src/reports.js');
+const { web, feed, readCentres, readWebsite } = await import('../src/website.js');
+const { draftReport, getReport, decideReport, prepareQuarter, quarterParts } = await import('../src/reports.js');
 
 // Built like the pages on upayngo.org: name, sometimes a phone number or the programme's name, label, number, address.
 const block = (...parts) => parts.map((p) => `<div class="x"><h3>${p}</h3></div>`).join('\n');
@@ -47,12 +47,13 @@ test('the daily read keeps numbers right, adds a centre only when an admin asks,
   assert.deepEqual([again.posts, again.added, again.changed, get('SELECT count(*) AS n FROM centre').n, get('SELECT count(*) AS n FROM web_item').n], [0, 0, 0, 7, 2]);
 });
 
-test('offered: facts word for word. Not offered: money, phone numbers, illness, one person’s life, opinions', () => {
-  const [internship, story] = news();
-  assert.equal(internship.title, 'Building India’s Next Generation');
-  assert.deepEqual(internship.sentences.map((s) => s.text), ['Between 2020 and March 2026, 5,269 students applied, while 1,191 were successfully onboarded.']);
-  assert.deepEqual(story.sentences.map((s) => [s.text, s.names]), [['Jadhav joined our Kumbhari centre in 2019 and is now 18 years old.', ['Jadhav']], ['Our volunteers opened 2 new learning corners at Kumbhari in June.', []]]);
-  assert.equal(story.sentences[1].centreId, get("SELECT id FROM centre WHERE name = 'Kumbhari'").id);
+test('kept: facts word for word, with their centre. Left out: money, phone numbers, illness, possible names, opinions', () => {
+  const kumbhari = get("SELECT id FROM centre WHERE name = 'Kumbhari'").id;
+  assert.deepEqual(all('SELECT centre_id, date, type, summary, source_url, status FROM activity ORDER BY date').map((a) => ({ ...a })), [
+    { centre_id: kumbhari, date: '2026-07-03', type: 'news', summary: 'Our volunteers opened 2 new learning corners at Kumbhari in June.', source_url: 'https://upayngo.wordpress.com/story/', status: 'confirmed' },
+    { centre_id: null, date: '2026-09-08', type: 'news', summary: 'Between 2020 and March 2026, 5,269 students applied, while 1,191 were successfully onboarded.', source_url: 'https://upayngo.wordpress.com/internship/', status: 'confirmed' },
+  ], 'the sentence about Jadhav is not there: it may be a name');
+  assert.equal(get("SELECT count(*) AS n FROM web_item WHERE url LIKE '%opinion%'").n, 0);
 });
 
 test('a site that does not answer loses nothing', async () => {
@@ -60,38 +61,27 @@ test('a site that does not answer loses nothing', async () => {
   const r = await readWebsite({ add: true }, 'admin');
   assert.equal(r.problems.length, 2);
   assert.match(r.problems[0], /upayngo\.org \(pages\): answered 503/);
-  assert.deepEqual([get('SELECT count(*) AS n FROM centre').n, news().length], [7, 2]);
+  assert.deepEqual([get('SELECT count(*) AS n FROM centre').n, get('SELECT count(*) AS n FROM activity').n], [7, 2]);
   down = null;
 });
 
-test('ticked sentences reach the report unchanged; names need a person’s check, and a child without consent is refused', async () => {
-  const [internship, story] = news(), kumbhari = get("SELECT id FROM centre WHERE name = 'Kumbhari'").id;
-  assert.throws(() => useNews(story.id, { use: [0], centres: { 0: kumbhari } }, 'fund'), /not children's names: Jadhav/);
-  run("INSERT INTO child(code, first_name, centre_id) VALUES ('KUM-1', 'Jadhav', ?)", kumbhari);
-  assert.throws(() => useNews(story.id, { use: [0], centres: { 0: kumbhari }, checked: true }, 'fund'), /child's name without recorded consent/);
-  assert.throws(() => useNews(story.id, { use: [1], centres: { 1: 999 } }, 'fund'), /centre was not found/);
-  assert.equal(get('SELECT count(*) AS n FROM activity').n, 0);
-  assert.deepEqual(useNews(story.id, { use: [1], centres: { 1: kumbhari } }, 'fund'), { used: 1 });
-  assert.throws(() => useNews(story.id, { use: [1] }, 'fund'), /already decided/);
-  useNews(internship.id, { use: [0] }, 'fund');
-  await readWebsite();
-  assert.equal(news().length, 0, 'a decided post does not come back');
-  assert.deepEqual(all('SELECT centre_id, date, type, child_count, source_url, status FROM activity ORDER BY id').map((a) => ({ ...a })), [
-    { centre_id: kumbhari, date: '2026-07-03', type: 'news', child_count: null, source_url: 'https://upayngo.wordpress.com/story/', status: 'confirmed' },
-    { centre_id: null, date: '2026-09-08', type: 'news', child_count: null, source_url: 'https://upayngo.wordpress.com/internship/', status: 'confirmed' },
-  ]);
-  const everyone = getReport(await draftReport(null, '2026-Q3', 'fund'));
+test('the quarter’s report writes itself from the website, and one approval is all it needs', async () => {
+  await prepareQuarter('2026-Q3');
+  const [everyone] = quarterParts('2026-Q3');
   assert.deepEqual(everyone.sentences.map((s) => s.text), ['Our volunteers opened 2 new learning corners at Kumbhari in June.', 'Between 2020 and March 2026, 5,269 students applied, while 1,191 were successfully onboarded.']);
-  assert.deepEqual(everyone.problems.flat(), []);
-  assert.equal(everyone.facts.glance['Children at our centres'], '1,518');
+  assert.deepEqual([everyone.problems.flat(), everyone.names, everyone.facts.glance['Children at our centres']], [[], [], '1,518']);
+  const kumbhari = get("SELECT id FROM centre WHERE name = 'Kumbhari'").id;
   assert.equal(getReport(await draftReport(kumbhari, '2026-Q3', 'fund')).sentences.length, 1, 'news about the whole organisation stays out of a centre’s report');
   assert.ok(decideReport(everyone.id, { approve: true }, 'fund'));
 });
 
-test('a post without anything to use is skipped, and staff can put one aside', async () => {
-  assert.equal(get("SELECT count(*) AS n FROM web_item WHERE url LIKE '%opinion%'").n, 0);
-  posts.push(post('more', 'More', '2026-09-20', 'Our 40 volunteers planted trees around the Wadoda centre.'));
+test('a page that changes: a new sentence comes in, a sentence that is gone is withdrawn, and one post does not repeat itself', async () => {
+  posts.push(post('more', 'More', '2026-09-20', 'Our 40 volunteers planted trees around the Wadoda centre.', 'These volunteers came from 9 colleges in Nagpur, and our 40 volunteers planted trees.', 'Our 40 volunteers also cleaned the Wadoda centre after planting.'));
   assert.equal((await readWebsite()).posts, 1);
-  assert.deepEqual(useNews(news()[0].id, { use: [] }, 'fund'), { used: 0 });
-  assert.equal(get("SELECT status FROM web_item WHERE url LIKE '%more%'").status, 'ignored');
+  const now = () => all("SELECT summary FROM activity WHERE source_url LIKE '%more%' AND status = 'confirmed'").map((a) => a.summary);
+  assert.deepEqual(now(), ['Our 40 volunteers planted trees around the Wadoda centre.'], 'the other two say nothing new or hang on the sentence before');
+  posts.at(-1).content = '<p>Our 55 volunteers planted trees around the Wadoda centre.</p>';
+  assert.equal((await readWebsite()).posts, 1);
+  assert.deepEqual(now(), ['Our 55 volunteers planted trees around the Wadoda centre.']);
+  assert.equal((await readWebsite()).posts, 0);
 });

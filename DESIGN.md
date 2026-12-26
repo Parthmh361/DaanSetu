@@ -61,10 +61,11 @@ Anek by Ek Type, Mumbai (Open Font License, `public/fonts/OFL.txt`), in two weig
 
 ## Layout
 
-Space in steps of 4px. Text lines stay under 80 letters (`56ch` in Anek). Four figures stand in one strip with thin lines, not in four boxes. On a phone each table row becomes a small block. Buttons and fields are at least 44px high on touch screens.
+Space in steps of 4px. Text lines stay under 80 letters (`56ch` in Anek). The page Today shows one question; nothing on it competes with that. On a phone each table row becomes a small block. Buttons and fields are at least 44px high on touch screens.
 
 ## Components
 
+- **Question**: the only tinted surface of a page. A sentence, one line of reason, and two or three answers as full-width buttons. Rare answers are folded away.
 - **Button**: white for most things, `pri` (navy) for the main step, `give` (orange) for giving money.
 - **Badge** and **note**: `ok`, `warn`, `bad`, or plain.
 - **Bridge**: the arch of the icon, only at the foot of the donate and sign-in pages. Setu means bridge.

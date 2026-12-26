@@ -1,10 +1,19 @@
 // One donor, one history: consent, STOP, merges that can be undone, and corrections that keep the old entry.
 import { all, get, run, tx, audit } from './db.js';
 import { agreed } from './outbox.js';
-import { clean, nextReceiptNo, rupees, toPaise, UserError } from './payments.js';
+import { clean, nextReceiptNo, normalPhone, normalEmail, rupees, toPaise, UserError } from './payments.js';
 import { openPan } from './secure.js';
 import { sameName } from './text.js';
 import { allocate } from './ledger.js';
+
+// A person staff know is new, even on a phone number the family shares.
+export function addDonor({ name, phone, email, city }, by) {
+  const n = clean(name), p = normalPhone(phone), e = normalEmail(email);
+  if (!n || (phone && !p) || (email && !e)) throw new UserError(!n ? 'Please enter the name.' : phone && !p ? 'Please enter a valid phone number.' : 'Please enter a valid email address.');
+  const id = Number(run('INSERT INTO donor(name, phone, email, city) VALUES (?,?,?,?)', n, p, e, clean(city)).lastInsertRowid);
+  audit(by, 'donor.add', `donor:${id}`);
+  return id;
+}
 
 export function setConsent(donorId, wants, proof) {
   for (const [purpose, yes] of Object.entries(wants)) {
@@ -21,7 +30,9 @@ export function stopOutreach(donorId, proof, by = 'donor') {
   for (const id of samePhone(donorId)) {
     run("UPDATE donor SET opted_out_at = coalesce(opted_out_at, datetime('now')) WHERE id = ?", id);
     setConsent(id, { updates: false, appeals: false }, proof);
-    run("UPDATE message SET status = 'skipped', detail = 'Asked us to stop' WHERE donor_id = ? AND status IN ('queued','paused') AND category IN ('update','appeal')", id);
+    run("UPDATE message SET status = 'skipped', detail = 'Asked us to stop' WHERE donor_id = ? AND status IN ('queued','paused') AND category IN ('update','appeal','due')", id);
+    run("UPDATE due SET status = 'stopped' WHERE donor_id = ? AND status = 'open'", id);
+    run("UPDATE subscription SET status = 'cancelled' WHERE donor_id = ? AND status = 'active'", id);
   }
   audit(by, 'donor.stop', `donor:${donorId}`, { proof });
 }
@@ -100,10 +111,20 @@ export function correctDonation(id, { amount, donorId, reason, cancel }, by) {
   });
 }
 
+// Cash the office counted itself, or whose deposit slip it holds: received before the bank line comes.
+export function receiveCash(ids, reason, by) {
+  if (!clean(reason)) throw new UserError('Please say how you checked this money.');
+  return tx(() => ids.map((id) => {
+    if (!run("UPDATE donation SET status = 'received', receipt_no = ?, confirmed_by = ?, note = ? WHERE id = ? AND status = 'pending'", nextReceiptNo(), by, `Checked by staff: ${clean(reason, 200)}`, Number(id)).changes) throw new UserError('This donation is not waiting any more.');
+    audit(by, 'donation.receive', `donation:${id}`, { reason });
+    return Number(id);
+  }));
+}
+
 // One line per donor, PAN and way of paying for the financial year that starts in this April. Accounts fills the yearly donation statement (Form 113) from it.
 export function yearList(year) {
   const lines = new Map();
-  for (const g of all(`SELECT r.id, CASE WHEN i.donor_pan IS NULL THEN r.name ELSE coalesce(i.donor_name, r.name) END AS name, coalesce(i.donor_pan, r.pan_enc, d.pan_enc) AS sealed, r.city, g.method, g.channel, g.payer_name, g.amount_paise - g.refunded_paise AS paise
+  for (const g of all(`SELECT r.id, CASE WHEN i.donor_pan IS NULL THEN r.name ELSE coalesce(i.donor_name, r.name) END AS name, coalesce(i.donor_pan, r.pan_enc, d.pan_enc) AS sealed, r.address, r.city, g.method, g.channel, g.payer_name, g.amount_paise - g.refunded_paise AS paise
       FROM donation g JOIN donor d ON d.id = g.donor_id JOIN donor r ON r.id = coalesce(d.merged_into, d.id) LEFT JOIN intent i ON i.id = g.intent_id
       WHERE g.status = 'received' AND g.amount_paise > g.refunded_paise AND date(g.received_at, '+330 minutes') BETWEEN ? AND ? ORDER BY r.id, g.received_at`, `${year}-04-01`, `${year + 1}-03-31`)) {
     const pan = openPan(g.sealed), paid = { cash: 'Cash', other: 'Other' }[g.method] ?? 'Electronic or cheque', key = [g.id, pan, paid].join('|');
@@ -112,9 +133,10 @@ export function yearList(year) {
     line.total += g.paise;
     if (!g.name) line.check.add('Name missing');
     if (!pan) line.check.add('PAN missing');
+    if (!g.address) line.check.add('Address missing');
     if (paid === 'Cash' && g.paise > 200000) line.check.add('A cash donation above 2,000 rupees gives no tax deduction');
     if (g.payer_name && g.name && !g.payer_name.includes('@') && !sameName(g.payer_name, g.name)) line.check.add(`Paid by ${g.payer_name}`);
     if (g.channel === 'platform') line.check.add('Given through another website: check who issues the certificate');
   }
-  return [...lines.values()].map((l) => [l.id, l.name, l.pan, l.city, l.paid, l.donations, rupees(l.total), [...l.check].join('. ')]);
+  return [...lines.values()].map((l) => [l.id, l.name, l.pan, l.address, l.city, l.paid, l.donations, rupees(l.total), [...l.check].join('. ')]);
 }

@@ -10,15 +10,14 @@ try {
   for (const s of ['', '-wal', '-shm']) rmSync(FILE + s, { force: true }); // only ever this file, never the real database
 } catch { console.error('demo.db is in use. Stop the demo server first (Ctrl+C in its window), then run this again.'); process.exit(1); }
 rmSync('media/demo', { recursive: true, force: true }); // photos from earlier rehearsals: no record points to them any more
-Object.assign(process.env, { DB_PATH: FILE, PAN_KEY: '', PUBLIC_URL: 'http://localhost:3000', WHATSAPP: 'off' });
+Object.assign(process.env, { DB_PATH: FILE, PAN_KEY: '', PUBLIC_URL: 'http://localhost:3000', WHATSAPP: 'off', MEDIA_DIR: 'media/demo', AI_KEY: '', DEMO: '1' });
 const { run, get, all, tx, istDay, setting, saveSetting } = await import('../src/db.js');
 const { hashPassword } = await import('../src/secure.js');
 const { scoreDonors } = await import('../src/growth.js');
-const { draftReport, cycleOf, getReport, decideReport, sendNext } = await import('../src/reports.js');
+const { draftReport, cycleOf, lastCycle, range, getReport, decideReport, prepareQuarter, sendNext } = await import('../src/reports.js');
 const { importFile } = await import('../src/imports.js');
-const { tellUsed, heldBack, trial } = await import('../src/notice.js');
-const { useNews } = await import('../src/website.js');
-const { niceDate } = await import('../src/text.js');
+const { tellUsed } = await import('../src/notice.js');
+const { readWebsite, web } = await import('../src/website.js');
 
 const rnd = random(20261225), pick = (a) => a[Math.floor(rnd() * a.length)], chance = (p) => rnd() < p;
 const weighted = (o) => { let r = rnd() * Object.values(o).reduce((a, b) => a + b, 0); for (const [k, w] of Object.entries(o)) if ((r -= w) < 0) return k; };
@@ -67,29 +66,23 @@ tx(() => {
     if (kind === 'often' && chance(0.35)) run("INSERT INTO subscription(donor_id, amount_paise, status, next_charge) VALUES (?,?,'active',?)", id, usual * 100, day(-12));
   }
   run("UPDATE donor SET name = 'Demo Company ' || id || ' Ltd' WHERE type = 'corporate'"); // a company's statement needs a company's name
-  // One donor in five is left out of "it has been used" by chance, decided by the donor number. A donation made live on stage must not be one of them,
-  // so the numbers that come next are ones that are told.
-  let next = DONORS + 2;
-  while (Array.from({ length: 8 }, (_, k) => next + k).some(heldBack)) next++;
-  run("INSERT INTO donor(id, phone, email, name, city, type, created_at) VALUES (?, '910999999999', 'csr@example.org', 'Example Company Ltd', 'Pune', 'corporate', ?)", next - 1, at(300));
-  for (const [ago, rupees, cause] of [[245, 250000, EDUCATION], [70, 150000, HEALTH]]) run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, status, gateway_id, received_at, confirmed_by) VALUES (?,?,'bank','bank',?,'received',?,?,'seed')", next - 1, rupees * 100, cause, `demo_company_${ago}`, at(ago));
-  run("INSERT INTO consent(donor_id, purpose, given_at, proof) VALUES (?, 'updates', ?, 'demo data')", next - 1, at(300));
+  const company = Number(run("INSERT INTO donor(phone, email, name, city, type, created_at) VALUES ('910999999999', 'csr@example.org', 'Example Company Ltd', 'Pune', 'corporate', ?)", at(300)).lastInsertRowid);
+  for (const [ago, rupees, cause] of [[245, 250000, EDUCATION], [70, 150000, HEALTH]]) run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, status, gateway_id, received_at, confirmed_by) VALUES (?,?,'bank','bank',?,'received',?,?,'seed')", company, rupees * 100, cause, `demo_company_${ago}`, at(ago));
+  run("INSERT INTO consent(donor_id, purpose, given_at, proof) VALUES (?, 'updates', ?, 'demo data')", company, at(300));
 
   // Two centres also send field updates. All others are reported from the expense sheets and the website alone.
   const DID = [['maths class', EDUCATION, ['The children practised tables and simple fractions.', 'The children solved word problems in small groups.']], ['English class', EDUCATION, ['The children read a short story aloud and learned new words.']], ['maths test', EDUCATION, ['The children took a written maths test, and the teacher went through the answers with them.']],
     ['health check-up', HEALTH, ['A visiting doctor checked eyes and teeth.']], ['science class', EDUCATION, ['The children made a small model of the water cycle.']], ['event', EDUCATION, ['The children sang and showed their drawings to their parents.']]];
-  for (const [name, staff, usual] of [['Jagdish Nagar', 3, 88], ['Dandekar Pul', 4, 24]]) for (let ago = 170; ago > 1; ago -= 6 + Math.floor(rnd() * 12)) {
+  for (const [name, staff, usual] of [['Jagdish Nagar', 3, 88], ['Dandekar Pul', 4, 24]]) for (let ago = 265; ago > 1; ago -= 6 + Math.floor(rnd() * 12)) {
     const [type, cause, notes] = pick(DID), count = usual + Math.floor(rnd() * 7);
     run("INSERT INTO activity(centre_id, date, type, child_count, cause, summary, raw_text, status, staff_id, confirmed_at) VALUES (?,?,?,?,?,?,?,'confirmed',?,?)", centreId(name), day(ago), type, count, cause, chance(0.7) ? pick(notes) : null, `aaj ${count} bachche aaye, ${type}`, staff, at(ago));
   }
   run("INSERT INTO activity(centre_id, date, type, child_count, cause, raw_text, status, staff_id, confirmed_at, concern) VALUES (?,?,'sports session',31,?,'aaj sirf 31 bachche aaye, ek bachche ko chot lagi, khel hua','confirmed',3,?,'The update mentions \"chot\". Only 31 children came; 90 is usual')", centreId('Jagdish Nagar'), day(1), EDUCATION, at(1));
-  run("INSERT INTO task(kind, note) VALUES ('Centre concern', ?)", `Jagdish Nagar, ${niceDate(day(1))}: The update mentions "chot". Only 31 children came; 90 is usual. It stays out of donor reports until someone clears it.`);
-  // UPAY's own two latest blog posts with facts. One is already used in a report, the other waits for a decision.
-  for (const p of SITE.posts) run('INSERT INTO web_item(url, title, published_on, sentences) VALUES (?,?,?,?)', p.url, p.title, p.date, JSON.stringify(p.sentences));
-  saveSetting('websiteRead', { at: new Date().toISOString(), posts: SITE.posts.length, centres: SITE.centres.length, added: SITE.centres.length, changed: 0, problems: [] });
+  saveSetting('thankFrom', day(10)); // the app has been in use for ten days
 });
-const interns = get("SELECT id, sentences FROM web_item WHERE sentences LIKE '%1,191%'");
-if (interns) useNews(interns.id, { use: [JSON.parse(interns.sentences).findIndex((s) => /^Between .*5,269 students applied/.test(s.text))] }, 'fund');
+// UPAY's own two latest blog posts with facts, read the same way as on the live website. The one about a person is left out by itself.
+web.read = async (url) => (/posts/.test(url) ? SITE.posts.map((p) => ({ link: p.url, date: p.date, title: p.title, content: p.sentences.map((s) => `<p>${s.text}</p>`).join('') })) : []);
+await readWebsite();
 
 // ---------- What the centres spent: one sheet a month, read the same way as a real one ----------
 const months = [], following = (m) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1)).toISOString().slice(0, 7), now = istDay().slice(0, 7), april = Number(now.slice(0, 4)) - (now.slice(5) < '04' ? 1 : 0);
@@ -120,7 +113,7 @@ for (const m of months) {
   const share = m === months[0] ? 0.45 : 0.9, last = new Date(Date.parse(`${following(m)}-01`) - DAY).getUTCDate(), rows = lines(m, Object.fromEntries([EDUCATION, HEALTH, SKILL, WOMEN].map((c) => [c, share * income(c, `${m}-01`, `${following(m)}-01`)]).concat([['office', 0.8 * income(ANY, `${m}-01`, `${following(m)}-01`)]])));
   const dated = rows.map(([c, ...r]) => [c, `${String(/rent/i.test(r[1]) ? 5 : /honorarium/i.test(r[1]) ? last : 8 + Math.floor(rnd() * (last - 8))).padStart(2, '0')}/${m.slice(5)}/${m.slice(0, 4)}`, ...r]);
   importFile(xlsx({ Expenses: [[TITLE], [], ['Centre', 'Date', 'Budget Head', 'Particulars', 'Voucher No', 'Amount (Rs)'], ...dated, ['Total', '', '', '', '', total(rows)]] }), { file: `expenses-${m}.xlsx` }, 'accounts');
-  const { id } = tellUsed(m, {}, 'fund', on); // nothing is built in to make the message work: whether these donors gave again was drawn before
+  const { id } = tellUsed(m, 'fund', on); // nothing is built in to make the message work: whether these donors gave again was drawn before
   run('UPDATE report SET created_at = ? WHERE id = ?', on, id);
   run("UPDATE message SET created_at = ?, sent_at = CASE status WHEN 'queued' THEN datetime(?, '+20 minutes') END, status = CASE status WHEN 'queued' THEN 'simulated' ELSE status END WHERE report_id = ?", on, on, id);
 }
@@ -161,15 +154,15 @@ const sheet = [...lines(now, Object.fromEntries([[EDUCATION, 0.6], [HEALTH, 0.6]
 writeFileSync('samples/4-expense-sheet.xlsx', xlsx({ Expenses: [[TITLE], [], ['Centre', 'Budget Head', 'Particulars', 'Voucher No', 'Amount (Rs)'], ...sheet, ['Total', '', '', '', total(sheet)]] }, { bold: [1, 3, sheet.length + 4], widths: [24, 32, 34, 14, 14] }));
 
 scoreDonors();
-// Last quarter's report for one centre was approved and "sent": made-up numbers are never dialled, they are only marked as simulated.
-const last = cycleOf(day(92)), r = await draftReport(centreId('Jagdish Nagar'), last, 'fund');
+// The report of the quarter before was approved and "sent": made-up numbers are never dialled, they are only marked as simulated.
+const [start] = range(lastCycle()), r = await draftReport(centreId('Jagdish Nagar'), cycleOf(istDay(Date.parse(start) - DAY)), 'fund');
 decideReport(r, { approve: true, namesChecked: true }, 'fund');
-run("UPDATE message SET status = 'simulated', sent_at = datetime('now', '-60 days'), created_at = datetime('now', '-60 days') WHERE report_id = ? AND id NOT IN (SELECT id FROM message WHERE report_id = ? LIMIT 1)", r, r);
+run("UPDATE message SET status = 'simulated', sent_at = ?, created_at = ? WHERE report_id = ? AND id NOT IN (SELECT id FROM message WHERE report_id = ? LIMIT 1)", `${start} 05:00:00`, `${start} 05:00:00`, r, r);
 while (await sendNext()); // one real pass through the sending path
-await draftReport(centreId('Dandekar Pul'), cycleOf(), 'fund'); // waits for approval; the others are left open for the live demo
 scoreDonors();
-const n = (t) => get(`SELECT count(*) AS n FROM ${t}`).n, t = trial();
+await (await import('./last-days.js')).lastDays();
+await prepareQuarter(); // the quarter that ended has written itself and waits for one approval
+const n = (t) => get(`SELECT count(*) AS n FROM ${t}`).n;
 console.log(`${FILE}: ${n('donor')} donors, ${n('received_donation')} donations, ${n('expense')} expense lines, ${n('used')} matches of donation and expense, ${getReport(r).messages.simulated} simulated report messages.
-Comparison so far: ${t.told.n} donors told, ${t.held.n} not told, result "${t.verdict}".
 Demo logins: fund, accounts, sunita, imran. Password: ${password}
 The admin login uses ADMIN_PASSWORD from .env. Start it with: npm run demo-data`);

@@ -2,6 +2,7 @@
 import { all, get, run, tx, addTask } from './db.js';
 import { hmac, safeEq } from './secure.js';
 import { createIntent, settle, recordRefund, inr, UserError } from './payments.js';
+import { recordPayment } from './imports.js';
 
 const env = process.env;
 export const razorpayOn = () => !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
@@ -53,6 +54,7 @@ function linkPaid(linkId, p) {
 
 export const verifyWebhook = (raw, sig) => !!env.RAZORPAY_WEBHOOK_SECRET && safeEq(hmac(env.RAZORPAY_WEBHOOK_SECRET, raw), sig ?? '');
 
+const linkOf = (p) => `plink_${String(p.description ?? '').match(/^#(\w+)$/)?.[1]}`; // Razorpay writes the link's own number there
 // Returns what is new, so the caller can tell the donor. A repeated event returns {}.
 export function applyEvent({ event, payload }) {
   const p = payload?.payment?.entity, link = payload?.payment_link?.entity;
@@ -60,9 +62,12 @@ export function applyEvent({ event, payload }) {
     const paid = linkPaid(link.id, p);
     return paid ? { paid } : {};
   }
+  if (event === 'payment.captured' && p && !get('SELECT 1 FROM intent WHERE link_id = ?', linkOf(p))) { // paid on the NGO's own page; for our links the event above comes too
+    const [paid] = recordPayment(p, 'razorpay');
+    return paid ? { paid } : {};
+  }
   if (event === 'payment.failed' && p) {
-    const id = String(p.description ?? '').match(/^#(\w+)$/)?.[1];
-    const i = id && get("SELECT * FROM intent WHERE link_id = ? AND failed_at IS NULL AND status = 'created'", 'plink_' + id);
+    const i = get("SELECT * FROM intent WHERE link_id = ? AND failed_at IS NULL AND status = 'created'", linkOf(p));
     if (!i) return {};
     run("UPDATE intent SET failed_at = datetime('now') WHERE id = ?", i.id);
     return { failed: i };

@@ -5,40 +5,55 @@ const ROLE = { admin: 'Admin', fundraising: 'Fundraising', accounts: 'Accounts',
 const WA = { connected: ['Connected', 'ok'], scan: ['Waiting for the scan', 'warn'], starting: ['Starting', 'warn'], off: ['Switched off', ''], disconnected: ['Not connected', 'bad'], error: ['Not connected', 'bad'] };
 const centre = (value) => ({ name: 'centreId', label: 'Centre', type: 'select', value, options: [['', 'None'], ...app.me.centres.map((c) => [c.id, c.name])] });
 const saved = async (work) => { await work; app.me = await api('/api/me'); };
+const folded = (title, ...kids) => h('section.card', h('details', h('summary', title), h('div.view', kids)));
 
-const connections = (s) => card('Connections', h('div.grid2',
-  h('div', h('h3', 'WhatsApp'), h('p', badge(...(WA[s.whatsapp.status] ?? WA.error)), ` ${s.whatsapp.mode}${s.whatsapp.number ? `, +${s.whatsapp.number}` : ''}`), s.whatsapp.qr && [h('p', 'On the phone with this number, open WhatsApp, then Linked devices, then Link a device, and scan:'), h('img.code', { src: s.whatsapp.qr, alt: 'WhatsApp link code' })]),
-  h('div', h('h3', 'Razorpay'), h('p', s.razorpay), h('h3', 'AI for drafts and messages'), h('p', `${s.ai}${s.aiUse?.calls ? `. ${s.aiUse.calls} calls since the last start` : ''}`),
-    h('h3', 'Email, when WhatsApp does not work'), h('p', s.email ? 'On' : 'Off, so donors who left only an email address get no messages')),
-  s.sms && h('div', h('h3', 'Phone that reads the bank’s SMS'), h('p', s.sms.silent === null ? badge('No signal yet', 'warn') : badge(s.sms.silent > 15 ? 'Silent' : 'Online', s.sms.silent > 15 ? 'bad' : 'ok'), s.sms.lastPing && ` Last signal ${when(s.sms.lastPing)}`)),
-  h('div', h('h3', 'Donate page'), s.publicUrl ? h('p', h('a', { href: s.publicUrl, target: '_blank', rel: 'noopener' }, s.publicUrl)) : note('PUBLIC_URL is not set.'))));
+const row = (name, state, ...more) => h('li.bar', h('span', h('b', name), more.length > 0 && h('small', more)), state);
+const connections = (s) => card('Connections', h('ul.rows',
+  row('WhatsApp', badge(...(WA[s.whatsapp.status] ?? WA.error)), s.whatsapp.number ? `+${s.whatsapp.number}` : s.whatsapp.mode),
+  s.whatsapp.qr && h('li', h('p', 'Take the phone with the spare number. Open WhatsApp, Linked devices, Link a device, and scan this:'), h('img.code', { src: s.whatsapp.qr, alt: 'WhatsApp link code' })),
+  s.sms && row('Phone that reads the bank’s SMS', s.sms.silent === null ? badge('No signal yet', 'warn') : badge(s.sms.silent > 15 ? 'Silent' : 'Online', s.sms.silent > 15 ? 'bad' : 'ok'), s.sms.lastPing && `Last signal ${when(s.sms.lastPing)}`),
+  row('Razorpay', badge(s.razorpay ?? 'Off', s.razorpay === 'Live' ? 'ok' : 'warn'), !s.razorpay && 'Donors pay by UPI QR code'),
+  row('AI', badge(s.ai ? 'On' : 'Off', s.ai ? 'ok' : 'warn'), s.ai ? `${count(s.ai.calls)} requests since the last start` : 'Fixed texts are used. Put a free Groq key as AI_KEY in the .env file.'),
+  row('Email', badge(s.email ? 'On' : 'Off', s.email ? 'ok' : 'warn'), 'For donors without WhatsApp'),
+  row('Donate page', s.publicUrl ? h('a', { href: s.publicUrl, target: '_blank', rel: 'noopener' }, 'Open') : badge('Not public yet', 'warn'), h('a', { href: '/admin/poster', target: '_blank', rel: 'noopener' }, 'Poster with a QR code'))));
 
 function basics(d) {
   const form = h('form.view', { onsubmit: (e) => e.preventDefault() }, h('div.grid2',
     field({ name: 'causes', label: 'Causes, one per line', type: 'textarea', rows: 5, value: d.causes.join('\n'), help: 'Shown on WhatsApp and the donate page. Keep one “needed most” choice.' }),
     field({ name: 'prices', label: 'Examples on the donate page, one per line', type: 'textarea', rows: 5, value: Object.entries(d.prices).map(([c, text]) => `${c}: ${text}`).join('\n'), help: 'The cause, a colon, then what an amount pays for.' }),
-    h('div.view', field({ name: 'largeDonation', label: 'From this amount in rupees, a person takes over the chat', type: 'number', min: 1000, value: d.largeDonation }), field({ name: 'messageCost', label: 'Cost of one WhatsApp message in rupees', type: 'number', min: 0, step: '0.01', value: d.messageCost }), field({ name: 'reportMinutesByHand', label: 'Minutes one donor report takes by hand', type: 'number', min: 1, value: d.reportMinutesByHand, help: 'Leave empty if unknown. The dashboard then shows no saved hours.' }))),
-    h('div.acts.left', btn('Save', async () => { const v = values(form); await saved(api('/api/settings', { ...v, causes: v.causes.split('\n'), prices: v.prices.split('\n'), largeDonation: Number(v.largeDonation), messageCost: Number(v.messageCost), reportMinutesByHand: v.reportMinutesByHand || null })); say('Saved.'); }, 'pri')));
-  return card('Causes and numbers', form);
+    field({ name: 'largeDonation', label: 'From this amount in rupees, a person takes over the chat', type: 'number', min: 1000, value: d.largeDonation }),
+    field({ name: 'general', label: 'Yearly fee of a general member, in rupees', type: 'number', min: 0, value: d.memberFee.general }), field({ name: 'life', label: 'Yearly fee of a life member, in rupees', type: 'number', min: 0, value: d.memberFee.life, help: 'Members get a message on 1 March and one reminder. 0 means nobody is asked.' })),
+    h('div.acts.left', btn('Save', async () => { const v = values(form); await saved(api('/api/settings', { ...v, causes: v.causes.split('\n'), prices: v.prices.split('\n'), largeDonation: Number(v.largeDonation), memberFee: { general: v.general, life: v.life } })); say('Saved.'); }, 'pri')));
+  return folded('Causes, amounts and member fees', form);
 }
 
 function heads(d) {
   const form = h('form.view', { onsubmit: (e) => e.preventDefault() }, h('div.grid2', d.heads.map((x) => field({ name: x.code, label: `${x.code} ${x.name}`, type: 'select', value: x.cause ?? '', options: [['', 'Running costs'], ...d.causes.filter((c) => !/needed most/i.test(c)).map((c) => [c, c])] }))),
     h('div.acts.left', btn('Save', async () => { await api('/api/settings', { heads: values(form) }); say('Saved. It counts for sheets you import from now on.'); }, 'pri')));
-  return card('Which donations pay for which budget head', note('The treasurer decides this once. Running costs are paid only from “Where needed most”.'), h('details', h('summary', 'Show the 12 budget heads'), form));
+  return folded('Which donations pay for which budget head', note('The treasurer decides this once. Running costs are paid only from “Where needed most”.'), form);
 }
 
+function groups(d) {
+  const box = h('div.part', d.groups.length ? h('p', `Read now: ${d.groups.join(', ')}.`) : h('p', 'No group is read.'), h('div.acts.left', btn('Choose the groups', async () => {
+    const list = await api('/api/groups');
+    if (!list.length) throw new Error('The spare number is in no group yet. Add it to a centre’s group first. Or export the chat in WhatsApp and drop the file on the Today page.');
+    const form = h('form.view', { onsubmit: (e) => e.preventDefault() }, list.map((g) => field({ name: g.jid, label: g.name, type: 'select', value: g.read, options: [['', 'Do not read'], ...app.me.centres.map((c) => [c.id, `Read: ${c.name}`]), ['several', 'Read: several centres']] })), h('div.acts.left', btn('Save', async () => { const { on } = await api('/api/groups', { groups: values(form) }); say(on ? `${plural(on, 'group')} will be read from now on. Please tell the members.` : 'No group is read.'); await app.refresh(); }, 'pri')));
+    box.replaceChildren(form);
+  })));
+  return [h('h3', 'WhatsApp groups of the centres'), note('Only groups you choose are read. The app keeps only what happened at the centre and never writes in a group.'), box];
+}
 function website(d) {
   const r = d.websiteRead, form = h('form.view', { onsubmit: (e) => e.preventDefault() }, field({ name: 'websites', label: 'Websites, one per line', type: 'textarea', rows: 2, value: d.websites.join('\n'), help: 'WordPress sites. The centre pages and the news are read once a day.' }),
+    field({ name: 'paperToAI', type: 'checkbox', label: 'Photos of the monthly report on paper may be read by the AI service', help: 'The photo goes to Groq. Ask the centres to cover names and phone numbers first.', value: d.paperToAI }),
     field({ name: 'remindCentres', type: 'checkbox', label: 'Also ask coordinators on WhatsApp when a centre has sent no update for two weeks', value: d.remindCentres }),
-    h('div.acts.left', btn('Save', async () => { const v = values(form); await api('/api/settings', { websites: v.websites.split('\n'), remindCentres: v.remindCentres }); say('Saved.'); }, 'pri'),
+    h('div.acts.left', btn('Save', async () => { const v = values(form); await api('/api/settings', { websites: v.websites.split('\n'), remindCentres: v.remindCentres, paperToAI: v.paperToAI }); say('Saved.'); }, 'pri'),
       btn('Read the websites now', async () => { const x = await api('/api/website', {}); app.me = await api('/api/me'); say(x.problems.length ? `Not reached: ${x.problems.join('; ')}` : `Read. ${plural(x.centres, 'centre')}, ${x.added} new, ${x.changed} changed. ${plural(x.posts, 'new post')} with facts.`, x.problems.length > 0); await app.refresh(); })));
-  return card('News and centres from the website', form, note(r ? `Last read ${when(r.at)}: ${plural(r.centres, 'centre')}, ${plural(r.posts, 'new post')} with facts.${r.problems.length ? ` Not reached: ${r.problems.join('; ')}.` : ''}` : 'Not read yet.'));
+  return folded('Where the reports get their facts', h('h3', 'Website'), form, note(r ? `Last read ${when(r.at)}: ${plural(r.centres, 'centre')}, ${plural(r.posts, 'new post')} with facts.${r.problems.length ? ` Not reached: ${r.problems.join('; ')}.` : ''}` : 'Not read yet.'), ...groups(d));
 }
 
 const staff = (s) => act({
   title: s ? `Change ${s.name}` : 'Add a staff member', fields: [!s && { name: 'login', label: 'Login name', required: true, autocomplete: 'off', help: 'Small letters and numbers, without spaces' }, { name: 'name', label: 'Name', value: s?.name, required: true }, { name: 'role', label: 'Role', type: 'select', value: s?.role ?? 'coordinator', options: Object.entries(ROLE) },
-    { name: 'phone', label: 'WhatsApp number (coordinators send updates from it)', type: 'tel', value: s?.phone }, centre(s?.centre_id), { name: 'password', label: s ? 'New password (leave empty to keep the old one)' : 'Password', type: 'password', autocomplete: 'new-password', required: !s, help: `At least 10 characters.${s?.two_step ? ' A new password also switches off the two-step code, for a lost phone.' : ''}` },
+    { name: 'phone', label: 'WhatsApp number (the app asks and answers them there)', type: 'tel', value: s?.phone }, centre(s?.centre_id), { name: 'password', label: s ? 'New password (leave empty to keep the old one)' : 'Password', type: 'password', autocomplete: 'new-password', required: !s, help: `At least 10 characters.${s?.two_step ? ' A new password also switches off the two-step code, for a lost phone.' : ''}` },
     s && { name: 'active', type: 'checkbox', label: 'May sign in', value: s.active }].filter(Boolean),
   run: (v) => api('/api/staff', { ...v, id: s?.id }),
 }, 'Saved.');
@@ -49,14 +64,15 @@ const child = (c) => act({ title: c ? `Change ${c.code}` : 'Add a child code', t
 
 export default {
   title: 'Settings',
-  load: async () => { const [d, today] = await Promise.all([api('/api/settings'), api('/api/today')]); return { ...d, status: today.status }; },
+  load: () => api('/api/settings'),
   view: (d) => [
-    connections(d.status), basics(d), heads(d), website(d),
-    card('People', table([['Name', (s) => [h('b', s.name), h('small', s.login)]], ['Role', (s) => [ROLE[s.role], h('small', s.centre)]], ['WhatsApp', (s) => phone(s.phone), 'nowrap'], ['Two-step code', (s) => (s.two_step ? badge('On', 'ok') : badge('Off', 'warn'))], ['Status', (s) => (s.active ? 'May sign in' : badge('Blocked', 'bad'))], ['', (s) => s.login !== 'admin' && h('div.acts', btn('Change', () => staff(s)))]], d.staff), h('div.acts.left', btn('Add a person', () => staff())), note('The admin password is changed in the .env file.')),
-    card('Centres', table([['Name', (c) => [h('b', c.name), c.source_url && h('small', h('a', { href: c.source_url, target: '_blank', rel: 'noopener' }, 'On the website'))]], ['City', (c) => c.city], ['Code', (c) => c.code ?? h('span.mute', 'Not known'), 'num'], ['Children', (c) => (c.children ? count(c.children) : ''), 'r num'], ['Yearly target', (c) => (c.target_paise ? inr(c.target_paise) : 'Not set'), 'r num'], ['', (c) => h('div.acts', btn('Change', () => editCentre(c)))]], d.centres, 'No centres yet. Add the first one: field updates need a centre.'), h('div.acts.left', btn('Add a centre', () => editCentre()))),
-    card('Campaigns', table([['Name', (c) => h('b', c.name)], ['Cause', (c) => c.cause], ['Centre', (c) => c.centre ?? 'All'], ['Goal', (c) => (c.goal_paise ? inr(c.goal_paise) : 'Not set'), 'r num'], ['Dates', (c) => `${day(c.starts_on)} to ${day(c.ends_on)}`]], d.campaigns, 'No campaigns yet.'), h('div.acts.left', btn('Add a campaign', campaign))),
-    card('Verified answers', note('When a donor asks a question on WhatsApp, only these answers are sent. Everything else goes to a person.'), table([['Question', (f) => [h('b', f.question), h('small', f.answer), h('small', `Source: ${f.source}`)]], ['Checked', (f) => (f.verified_by ? badge(`By ${f.verified_by}`, 'ok') : badge('Not in use', 'warn'))], ['', (f) => h('div.acts', btn('Change', () => fact(f)), btn('Remove', () => act({ title: 'Remove this answer?', text: f.question, ok: 'Remove', run: () => api('/api/facts', { remove: f.id }) }, 'Removed.')))]], d.facts, 'No answers yet. Every question goes to a person.'), h('div.acts.left', btn('Add an answer', () => fact()))),
-    card('Child codes', note('Only for sponsorships and for keeping names out of reports.'), table([['Code', (c) => h('b', c.code)], ['Centre', (c) => c.centre], ['First name', (c) => c.first_name ?? 'Not stored'], ['Consent for name and photo', (c) => (c.consent ? badge('On file', 'ok') : badge('None', 'warn'))], ['', (c) => h('div.acts', btn('Change', () => child(c)))]], d.children, 'No child codes yet.'), h('div.acts.left', btn('Add a child code', () => child()))),
-    card('Latest changes', h('details', h('summary', 'Show the last 100 entries of the log'), table([['When', (a) => when(a.at), 'nowrap'], ['Who', (a) => a.actor], ['What', (a) => a.action], ['Entry', (a) => a.target]], d.audit))),
+    connections(d.status),
+    folded('Who may sign in', table([['Name', (s) => [h('b', s.name), h('small', s.login)]], ['Role', (s) => [ROLE[s.role], h('small', s.centre)]], ['WhatsApp', (s) => phone(s.phone), 'nowrap'], ['Two-step code', (s) => (s.two_step ? badge('On', 'ok') : badge('Off', 'warn'))], ['Status', (s) => (s.active ? 'May sign in' : badge('Blocked', 'bad'))], ['', (s) => s.login !== 'admin' && h('div.acts', btn('Change', () => staff(s)))]], d.staff), h('div.acts.left', btn('Add a person', () => staff())), note('The admin password is changed in the .env file.')),
+    folded('Centres', table([['Name', (c) => [h('b', c.name), c.source_url && h('small', h('a', { href: c.source_url, target: '_blank', rel: 'noopener' }, 'On the website'))]], ['City', (c) => c.city], ['Code', (c) => c.code ?? h('span.mute', 'Not known'), 'num'], ['Children', (c) => (c.children ? count(c.children) : ''), 'r num'], ['Yearly target', (c) => (c.target_paise ? inr(c.target_paise) : 'Not set'), 'r num'], ['', (c) => h('div.acts', btn('Change', () => editCentre(c)))]], d.centres, 'No centres yet. Add the first one: field updates need a centre.'), h('div.acts.left', btn('Add a centre', () => editCentre()))),
+    basics(d), website(d), heads(d),
+    folded('Campaigns', table([['Name', (c) => h('b', c.name)], ['Cause', (c) => c.cause], ['Centre', (c) => c.centre ?? 'All'], ['Goal', (c) => (c.goal_paise ? inr(c.goal_paise) : 'Not set'), 'r num'], ['Dates', (c) => `${day(c.starts_on)} to ${day(c.ends_on)}`]], d.campaigns, 'No campaigns yet.'), h('div.acts.left', btn('Add a campaign', campaign))),
+    folded('Answers the chat may give', note('When a donor asks a question on WhatsApp, only these answers are sent. Everything else goes to a person.'), table([['Question', (f) => [h('b', f.question), h('small', f.answer), h('small', `Source: ${f.source}`)]], ['Checked', (f) => (f.verified_by ? badge(`By ${f.verified_by}`, 'ok') : badge('Not in use', 'warn'))], ['', (f) => h('div.acts', btn('Change', () => fact(f)), btn('Remove', () => act({ title: 'Remove this answer?', text: f.question, ok: 'Remove', run: () => api('/api/facts', { remove: f.id }) }, 'Removed.')))]], d.facts, 'No answers yet. Every question goes to a person.'), h('div.acts.left', btn('Add an answer', () => fact()))),
+    folded('Children', note('Only for sponsorships and for keeping names out of reports.'), table([['Code', (c) => h('b', c.code)], ['Centre', (c) => c.centre], ['First name', (c) => c.first_name ?? 'Not stored'], ['Consent for name and photo', (c) => (c.consent ? badge('On file', 'ok') : badge('None', 'warn'))], ['', (c) => h('div.acts', btn('Change', () => child(c)))]], d.children, 'No child codes yet.'), h('div.acts.left', btn('Add a child code', () => child()))),
+    folded('Log of the last 100 changes', table([['When', (a) => when(a.at), 'nowrap'], ['Who', (a) => a.actor], ['What', (a) => a.action], ['Entry', (a) => a.target]], d.audit)),
   ],
 };

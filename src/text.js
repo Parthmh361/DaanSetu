@@ -56,7 +56,8 @@ const iso = (y, mo, d) => {
   return !isNaN(t) && t.toISOString().slice(0, 10) === s ? s : null;
 };
 // Shows a stored day, or a stored UTC time, as an Indian date: 24 Dec 2026.
-export const niceDate = (d) => new Date(d.length > 10 ? d.replace(' ', 'T') + 'Z' : d + 'T06:30:00Z').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
+const SHORT_DATE = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }); // made once: this is slow
+export const niceDate = (d) => SHORT_DATE.format(new Date(d.length > 10 ? d.replace(' ', 'T') + 'Z' : d + 'T06:30:00Z'));
 const shift = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
 
 // First date in a text as YYYY-MM-DD, day before month as in India. Without a year, the latest one that is not in the future.
@@ -110,6 +111,25 @@ export function readCause(text, causes) {
   return { cause: hit.size === 1 ? [...hit][0] : null, unclear: hit.size > 1 };
 }
 
+// "cash 500 Ramesh education 98765 43210 by Deepak": what a volunteer types after taking cash. Staff see it before it is saved, so a wrong guess costs one correction. null = something else.
+const CASH = /\b(?:cash|nakad|nagad|naqad|naqd|rokda|cheque|chq)\b|नकद|कैश/i, ASKS = /\?|\b(?:how|which|who|when|total|show|list|kitn[aei]|kaun|kab)\b/i;
+const FILLER = new Set(`cash nakad nagad naqad naqd rokda cheque chq नकद कैश rs inr rupee rupees rupaye received receive got collected taken mila mile mili aaya aaye diya diye di de ne se ko ka ki ke liye from for at in of the a an on by to and
+  donation donated daan given gave give gift through via phone mobile number no name centre center cause`.split(/\s+/));
+const properly = (words) => { const s = words.join(' ').trim(); return !s ? null : /\p{Lu}/u.test(s) ? s : s.replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase()); };
+export function readCash(text, { causes, centres = [] }) {
+  let t = ascii(text).replace(/\s+/g, ' ');
+  if (!CASH.test(t) || !numbers(t).length || ASKS.test(t)) return null;
+  const phone = t.match(/(?<!\d)(?:\+?91[ -]?|0)?([6-9]\d{9})(?!\d)/) ?? t.match(/.*((?<!\d)[6-9]\d{4}[ -]\d{5})(?!\d)/);
+  if (phone) t = t.replace(phone[1], ' ').replace(/\+91\b/, ' ');
+  const { amount } = readAmount(t), said = numbers(t).find((n) => n.value === amount), { cause } = readCause(t, causes), centre = centres.find((c) => t.toLowerCase().includes(c.name.toLowerCase())) ?? null;
+  if (said) t = `${t.slice(0, said.start)} ${t.slice(said.end)}`;
+  if (centre) t = t.replace(new RegExp(centre.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ');
+  const real = (words) => (words.match(/[\p{L}\p{M}.']+/gu) ?? []).filter((w) => /\p{L}/u.test(w)), about = (w) => FILLER.has(w.toLowerCase().replace(/\.$/, '')) || CAUSE_WORDS.some(([re]) => re.test(w)) || causes.some((c) => c.toLowerCase().split(/\W+/).includes(w.toLowerCase()));
+  const by = t.match(/\b(?:by|given to|through|via)\s+(.+)/i), after = by ? real(by[1]) : [], end = after.findIndex(about), taker = after.slice(0, end < 0 ? 3 : Math.min(end, 3));
+  if (taker.length) t = t.replace(taker.join(' '), ' ');
+  return { amount, method: /cheque|chq/i.test(t) ? 'cheque' : 'cash', phone: phone ? `91${phone[1].replace(/\D/g, '')}` : null, cause, centre: centre?.name ?? null, collected: properly(taker), name: properly(real(t).filter((w) => !about(w)).slice(0, 5)) };
+}
+
 const DEDICATION = /\b(?:in (?:the |loving )*memory of|in honou?r of|on behalf of|on (?:the occasion of )?(?:my|his|her|our)\s[\w' ]{0,30}?(?:birthday|anniversary)|for (?:my|his|her|our)\s[\w' ]{0,30}?(?:birthday|anniversary)|[\w']+(?: [\w']+)? ki (?:yaad|smriti)|(?:birthday|anniversary) of)\b[^.,!?\n₹\d]{0,60}/i;
 export const isMemorial = (d) => /memory|yaad|smriti/i.test(d || '');
 
@@ -124,7 +144,7 @@ export function readDonor(text, causes) {
     : short && is(/^(?:start|resume|shuru)\b/i) ? 'start'
     : is(/[$€£]|\b(?:usd|dollars?|euros?|gbp|aed|dirhams?|nri|foreign|abroad|from (?:the )?(?:us|usa|uk|uae|canada|australia|singapore|dubai|london))\b/i) && (gives || amount) ? 'foreign'
     : is(/\b(?:csr|corporate|pvt|private limited|ltd|llp|my company|our company|our firm)\b/i) ? 'corporate'
-    : is(/\b(?:complain\w*|shikayat|refund|paise? wapas|wrong amount|galat|deducted twice|do baar|double payment|charged twice)\b/i) ? 'complaint'
+    : is(/\b(?:complain\w*|shikayat|disappoint\w*|not happy|unhappy|cheat\w*|fraud|nobody (?:repl|answer|call)\w*|no (?:reply|response|answer)|naraz|dhokha|refund|paise? wapas|wrong amount|galat|deducted twice|do baar|double payment|charged twice)\b/i) ? 'complaint'
     : is(/\b(?:already paid|i(?: have|'ve)? paid|paid|payment (?:done|complete\w*|ho gaya|kar diya|successful)|kar diya|bhej diya|de diya|transferred)\b/i) || is(/^(?:done|ho gaya)[.! ]*$/i) ? 'paid'
     : is(/\b(?:receipts?|reciept|ras[ie]+d|status|80g|certificate|my donations?|history)\b/i) && !(amount && is(/\b(?:donate|give|giving|dena|deni|dunga|dungi|contribute)\b/i)) ? 'status'
     : is(/\b(?:monthly|every month|each month|per month|har mahin\w*|auto ?pay)\b/i) ? 'monthly'
@@ -140,6 +160,8 @@ const CHILD_BEFORE = /\b(?:attendance|present|total|count|bach+e|children|studen
 const NOT_COUNT = /^\s*(?:%|\/|(?:percent|years?|yrs?|saal|std|baje|am|pm|min\w*|ghant\w*|hours?|books?|copies|kits?|bags?|meals?|plates?|rupees?|rs|marks?|out of|mein se|me se|st|nd|rd|th)\b)/i;
 const SUBJECT = /\b(maths?|english|hindi|marathi|science|computers?|reading|writing|drawing|art|music|dance|craft)\b/i;
 const TYPES = [
+  // The monthly activities on UPAY's own report form come first: "Bal Sabha class" is a Bal Sabha.
+  [/\bbal ?sabha\b/i, 'Bal Sabha'], [/\b(?:ptm|parents?[’']?s? ?(?:teachers? ?)?meet\w*|palak sabha)\b/i, 'parents’ meeting'], [/\bseva ?(?:day|diwas)\b/i, 'Seva Day'], [/\b(?:clean\w*|swach+h?ta\w*|safai)\b/i, 'cleaning day'],
   [/\b(?:test|exam\w*|pariksha|quiz)\b/i, 'test'], [/\b(?:health|check-?up|doctor|medical|dental|eye camp)\b/i, 'health check-up'],
   [/\b(?:kh+a*na|meals?|lunch|dinner|food|bhojan|snacks?)\b/i, 'meal'], [/\b(?:distribut\w*|baan?t\w*|kits?|uniforms?|bags?|notebooks?|stationery)\b/i, 'distribution of supplies'],
   [/\b(?:festival|celebrat\w*|diwali|holi|christmas|utsav|event|function|annual day|picnic|trip|visit)\b/i, 'event'],
@@ -177,7 +199,7 @@ export function redact(text, names = []) {
 const ORDINARY = new Set(`monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december
   jan feb mar apr jun jul aug sep sept oct nov dec math maths english hindi marathi urdu science computer computers art music drawing dance reading writing
   diwali holi christmas eid dussehra navratri rakhi republic independence day gandhi jayanti new year children child teacher teachers school centre center class std grade
-  upay whatsapp india the and aaj kal`.split(/\s+/));
+  bal sabha sabhas seva days upay whatsapp india the and aaj kal`.split(/\s+/));
 // Capitalised words in mid-sentence that may be somebody's name. Masked before AI, and shown to staff before approval.
 export function possibleNames(text, known = '') {
   const skip = new Set(nameWords(known));

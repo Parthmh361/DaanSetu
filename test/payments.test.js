@@ -41,7 +41,7 @@ Date,Narration,Chq./Ref.No.,Withdrawal Amt.,Deposit Amt.
 02/12/26,ATM WITHDRAWAL,,500.00,
 `;
   const first = importFile(csv, {}, 'statement');
-  assert.deepEqual([first.source, first.rows, first.matched, first.unidentified], ['bank', 4, 3, 1]);
+  assert.deepEqual([first.source, first.rows, first.matched, first.unidentified], ['bank', 4, 4, 0]); // the unknown payer is recorded under the name the bank writes
   const paid = [byRef, byUtr, byAmt].map((i) => p.intentByToken(i.token));
   assert.deepEqual(first.paid, paid.map((i) => i.donation_id));
   assert.deepEqual(paid.map((i) => [i.status, i.donation_paise]), [byRef, byUtr, byAmt].map((i) => ['paid', i.payable_paise]));
@@ -53,7 +53,7 @@ Date,Narration,Chq./Ref.No.,Withdrawal Amt.,Deposit Amt.
   const before = get('SELECT count(*) n, sum(paise) s FROM received_donation');
   assert.equal(importFile(csv, {}, 'statement').duplicate, 4);
   // A bank alert for an already-paid intent only confirms it; no second receipt.
-  assert.deepEqual(credit({ amount_paise: byRef.payable_paise, narration: byRef.ref_code }), { status: 'duplicate', paid: null });
+  assert.deepEqual(credit({ amount_paise: byRef.payable_paise, narration: byRef.ref_code }), { status: 'duplicate', paid: [] });
   assert.equal(p.markPaid(byRef.id, { by: 'admin' }), null);
   assert.deepEqual(get('SELECT count(*) n, sum(paise) s FROM received_donation'), before);
   // A new bank reference for the same tagged amount is a second real payment, so staff must look at it.
@@ -92,7 +92,7 @@ test('paise tags: 99 per rupee amount, a paid tag is not reused, then the next r
   assert.equal(tags.size, 99);
   assert.throws(() => p.createIntent({ amount: 700 }), /₹701/);
   // A repeated alert for the paid intent confirms it and pays nothing else.
-  assert.deepEqual(credit({ amount_paise: first.payable_paise, narration: 'repeat' }), { status: 'duplicate', paid: null });
+  assert.deepEqual(credit({ amount_paise: first.payable_paise, narration: 'repeat' }), { status: 'duplicate', paid: [] });
 });
 
 test('amount in words uses Indian numbering', () => {

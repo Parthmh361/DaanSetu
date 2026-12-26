@@ -2,11 +2,12 @@
 import QRCode from 'qrcode';
 import pino from 'pino';
 import { hmac, safeEq } from './secure.js';
+import { UserError } from './payments.js';
 
 const env = process.env, GRAPH = 'https://graph.facebook.com/v27.0';
 export const cloudOn = () => !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID);
 export const wa = { status: 'off', qr: null, sock: null, number: null };
-export const incoming = { message: async () => {}, status: () => {} }; // set by the chat module
+export const incoming = { message: async () => {}, status: () => {}, reads: () => false, group: async () => {} }; // set by the chat and group modules
 export const transport = { send }; // tests put a stand-in here
 
 // Donor numbers made up by the seed script start with 910, which no real Indian mobile does. They are never dialled.
@@ -20,8 +21,8 @@ async function send(to, msg) {
   const jid = to.jid || (to.phone && (await wa.sock.onWhatsApp(`${to.phone}@s.whatsapp.net`))?.find((r) => r.exists)?.jid);
   if (!jid) throw new Error('This number is not on WhatsApp');
   // A linked number cannot show buttons, so options become a numbered list.
-  const text = [msg.text, msg.options && msg.options.map((o, n) => `*${n + 1}.* ${o.title}`).join('\n') + '\n\n_Reply with a number._', msg.link && `${msg.link.title}: ${msg.link.url}`].filter(Boolean).join('\n\n');
-  const sent = await wa.sock.sendMessage(jid, msg.file ? { document: msg.file.data, mimetype: 'application/pdf', fileName: msg.file.name, caption: text } : msg.image ? { image: msg.image, caption: text } : { text });
+  const text = [msg.text, msg.options && msg.options.map((o, n) => `*${n + 1}.* ${o.title}${o.more ? ` (${o.more})` : ''}`).join('\n') + '\n\n_Reply with a number._', msg.link && `${msg.link.title}: ${msg.link.url}`].filter(Boolean).join('\n\n');
+  const sent = await wa.sock.sendMessage(jid, msg.file ? { document: msg.file.data, mimetype: msg.file.type ?? 'application/pdf', fileName: msg.file.name, caption: text } : msg.image ? { image: msg.image, caption: text } : { text });
   return { id: sent?.key?.id };
 }
 
@@ -47,10 +48,10 @@ async function cloudSend(to, msg) {
     const components = [{ type: 'body', parameters: template.values.map((v) => ({ type: 'text', text: oneLine(v) })) }];
     if (file) components.unshift({ type: 'header', parameters: [{ type: 'document', document: { id: await upload(file.data, 'application/pdf', file.name), filename: file.name } }] });
     content = { type: 'template', template: { name: template.name, language: { code: env.WHATSAPP_TEMPLATE_LANG || 'en' }, components } };
-  } else if (file) content = { type: 'document', document: { id: await upload(file.data, 'application/pdf', file.name), filename: file.name, caption: text } };
+  } else if (file) content = { type: 'document', document: { id: await upload(file.data, file.type ?? 'application/pdf', file.name), filename: file.name, caption: text } };
   else if (image) content = { type: 'image', image: { id: await upload(image, 'image/png', 'pay.png'), caption: text } };
-  else if (options?.length > 3) {
-    content = action('list', { button: 'Choose', sections: [{ title: 'Options', rows: options.slice(0, 10).map((o) => ({ id: o.id, title: o.title.slice(0, 24), ...(o.more && { description: o.more.slice(0, 72) }) })) }] });
+  else if (options?.length > 3 || options?.some((o) => o.title.length > 20)) { // a button holds 20 letters, a line of a list has room for more
+    content = action('list', { button: 'Choose', sections: [{ title: 'Options', rows: options.slice(0, 10).map((o) => ({ id: o.id, title: o.title.slice(0, 24), ...((o.more || o.title.length > 24) && { description: (o.title.length > 24 ? o.title : o.more).slice(0, 72) }) })) }] });
   } else if (options?.length) content = action('button', { buttons: options.map((o) => ({ type: 'reply', reply: { id: o.id, title: o.title.slice(0, 20) } })) });
   else if (link) content = action('cta_url', { name: 'cta_url', parameters: { display_text: link.title.slice(0, 20), url: link.url } });
   else content = { type: 'text', text: { body: text } };
@@ -72,6 +73,13 @@ export function inOrder(key, job) {
 }
 const receive = (m) => inOrder(m.phone ?? m.waUserId ?? m.jid, () => incoming.message(m));
 
+const MAX_FILE = 25e6, TOO_BIG = 'This file is too big for WhatsApp. Please add it on the Today page.';
+async function download(id) {
+  const { url, file_size: size } = await (await graph(`${GRAPH}/${encodeURIComponent(id)}`)).json();
+  if (!/^https:\/\/[\w.-]+\.(?:fbsbx\.com|facebook\.com|whatsapp\.net)\//.test(url)) throw new Error('Unexpected media address');
+  if (size > MAX_FILE) throw new UserError(TOO_BIG);
+  return Buffer.from(await (await graph(url)).arrayBuffer());
+}
 export function cloudWebhook(body) {
   const jobs = [];
   for (const { value: v } of (body.entry ?? []).flatMap((e) => e.changes ?? [])) {
@@ -81,17 +89,16 @@ export function cloudWebhook(body) {
       jobs.push(receive({
         // People with a WhatsApp username may hide their number; then only this business-scoped ID arrives.
         id: m.id, phone: m.from ?? null, waUserId: m.from_user_id ?? who?.user_id ?? null, jid: null, name: who?.profile?.name ?? null,
-        text: (m.text?.body ?? m.image?.caption ?? pick?.title ?? m.button?.text ?? '').trim(), choice: pick?.id ?? m.button?.payload ?? null, voice: m.type === 'audio',
-        photo: m.type === 'image' ? async () => {
-          const { url } = await (await graph(`${GRAPH}/${encodeURIComponent(m.image.id)}`)).json();
-          if (!/^https:\/\/[\w.-]+\.(?:fbsbx\.com|facebook\.com|whatsapp\.net)\//.test(url)) throw new Error('Unexpected media address');
-          return Buffer.from(await (await graph(url)).arrayBuffer());
-        } : null,
+        text: (m.text?.body ?? m.image?.caption ?? m.document?.caption ?? pick?.title ?? m.button?.text ?? '').trim(), choice: pick?.id ?? m.button?.payload ?? null, voice: m.type === 'audio',
+        photo: m.type === 'image' ? () => download(m.image.id) : null, file: m.type === 'document' ? { name: m.document.filename ?? 'file', read: () => download(m.document.id) } : null,
       }));
     }
   }
   return Promise.all(jobs);
 }
+
+// The groups this number is a member of, so the admin can choose which ones may be read. The official Cloud API has none.
+export const myGroups = async () => (wa.sock && wa.status === 'connected' ? Object.values(await wa.sock.groupFetchAllParticipating()).map((g) => ({ jid: g.id, name: g.subject })) : []);
 
 const LINKED_STATUS = { 2: 'sent', 3: 'delivered', 4: 'read', 5: 'read' };
 export async function connect() {
@@ -127,15 +134,16 @@ export async function connect() {
     if (type !== 'notify') return;
     for (const m of messages) {
       const jid = m.key.remoteJid;
-      if (m.key.fromMe || !jid || jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue;
-      const c = normalizeMessageContent(m.message), text = (c?.conversation || c?.extendedTextMessage?.text || c?.imageMessage?.caption || '').trim();
-      if (!text && !c?.imageMessage && !c?.audioMessage) continue;
+      if (m.key.fromMe || !jid || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue;
+      const group = jid.endsWith('@g.us');
+      if (group && !incoming.reads(jid)) continue; // a group nobody switched on is not even opened
+      const c = normalizeMessageContent(m.message), text = (c?.conversation || c?.extendedTextMessage?.text || c?.imageMessage?.caption || c?.documentMessage?.caption || '').trim();
+      if (!text && !c?.imageMessage && !c?.audioMessage && !c?.documentMessage) continue;
+      const fetchIt = () => downloadMediaMessage(m, 'buffer', {}), photo = c.imageMessage ? fetchIt : null, doc = c.documentMessage;
+      if (group) { inOrder(jid, () => incoming.group({ jid, at: Number(m.messageTimestamp) * 1000 || Date.now(), text, photo })); continue; }
       // Chats may be addressed by LID; the alt JID carries the real phone number.
       const real = m.key.remoteJidAlt?.endsWith('@s.whatsapp.net') ? m.key.remoteJidAlt : jid.endsWith('@s.whatsapp.net') ? jid : null;
-      receive({
-        id: m.key.id, phone: real?.split('@')[0].split(':')[0] ?? null, waUserId: null, jid, name: m.pushName ?? null, text, choice: null, voice: !!c.audioMessage,
-        photo: c.imageMessage ? () => downloadMediaMessage(m, 'buffer', {}) : null,
-      });
+      receive({ id: m.key.id, phone: real?.split('@')[0].split(':')[0] ?? null, waUserId: null, jid, name: m.pushName ?? null, text, choice: null, voice: !!c.audioMessage, photo, file: doc ? { name: doc.fileName ?? 'file', read: () => { if (Number(doc.fileLength) > MAX_FILE) throw new UserError(TOO_BIG); return fetchIt(); } } : null });
     }
   });
 }

@@ -62,17 +62,19 @@ export function say(text, bad = false) {
   say.timer = setTimeout(() => box.replaceChildren(), bad ? 9000 : 5000);
 }
 // A button that cannot be pressed twice, and says so when something fails.
-export const btn = (text, fn, cls = '') => h('button', {
+export const btn = (inside, fn, cls = '') => h('button', {
   type: 'button', className: `btn ${cls}`,
   onclick: async (e) => {
-    const b = e.currentTarget, label = b.textContent, slow = setTimeout(() => { b.textContent = 'Please wait…'; }, 500);
+    const b = e.currentTarget, kids = [...b.childNodes], slow = setTimeout(() => b.replaceChildren('Please wait…'), 500);
     b.disabled = true;
     try { await fn(e); } catch (x) { say(x.message, true); } finally {
-      clearTimeout(slow); b.textContent = label; b.disabled = false;
+      clearTimeout(slow); b.replaceChildren(...kids); b.disabled = false;
       if (document.activeElement === document.body && b.isConnected) b.focus(); // a closed dialog cannot give focus back to a disabled button
     }
   },
-}, text);
+}, inside);
+// A wide button for one possible answer, with a line that helps to choose.
+export const answer = (label, more, fn, cls = '') => btn([h('b', label), more && h('small', more)], fn, `answer ${cls}`);
 
 // cols: [heading, row => cell, class]. On a phone each row becomes a small card, and data-label repeats the heading.
 export function table(cols, rows, empty = 'Nothing here yet.') {
@@ -127,9 +129,3 @@ export async function act(question, done) {
   if (done) say(typeof done === 'function' ? done(out) : done);
   await app.refresh();
 }
-export const go = (page, params = {}) => { const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString(); location.hash = `#${page}${q ? `?${q}` : ''}`; };
-// A row of filters above a list. It reloads the list through the address, so "back" and shared links work.
-export const filters = (page, params, fields) => {
-  const form = h('form.filters', { role: 'search', onsubmit: (e) => { e.preventDefault(); go(page, values(form)); }, onchange: (e) => { if (e.target.tagName === 'SELECT') go(page, values(form)); } }, fields.map((f) => field({ ...f, value: params[f.name] })), fields.some((f) => f.type === 'search') && h('button.btn', { type: 'submit' }, 'Search')); // a choice from a list applies at once
-  return form;
-};

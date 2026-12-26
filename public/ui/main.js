@@ -1,20 +1,16 @@
 // Sign-in, the menu, and changing between pages. A page is { title, load(at), view(data, at) }.
 import { app, api, h, btn, card, field, values, can } from './ui.js';
 import today from './today.js';
-import { donations, requests } from './donations.js';
-import { donors, donor, duplicates } from './donors.js';
-import imports from './imports.js';
-import { money, month } from './money.js';
-import updates from './updates.js';
+import { people, person } from './people.js';
 import { reports, report } from './reports.js';
-import insights from './insights.js';
-import growth from './growth.js';
+import month from './month.js';
+import quarter from './quarter.js';
 import settings from './settings.js';
 import account from './account.js';
 
-const PAGES = { today, donations, requests, donors, donor, duplicates, imports, money, month, updates, reports, report, insights, growth, settings, account };
+const PAGES = { today, people, person, reports, quarter, report, month, settings, account };
 // Page, name in the menu, permission it needs. The server checks the same permission again.
-const MENU = [['today', 'Today', 'donors'], ['donations', 'Donations', 'donors'], ['donors', 'Donors', 'donors'], ['imports', 'Imports', 'money'], ['money', 'Money used', 'donors'], ['reports', 'Reports', 'approve'], ['updates', 'Field updates', 'updates'], ['insights', 'Insights', 'donors'], ['growth', 'Growth', 'donors'], ['settings', 'Settings', 'settings']];
+const MENU = [['today', 'Today'], ['people', 'People', 'donors'], ['reports', 'Reports', 'donors'], ['settings', 'Settings', 'settings']], menuOf = () => MENU.filter(([, , what]) => !what || can(what));
 const root = document.getElementById('root'), title = h('h1', { tabIndex: -1 }), main = h('main.view');
 const wordmark = () => h('p.wordmark', 'Daan', h('b', 'Setu'));
 
@@ -35,23 +31,23 @@ function signIn(message) {
   form.querySelector('input').focus();
 }
 
-const at = () => { const [path, query] = location.hash.slice(1).split('?'), [name, arg] = path.split('/'); return { name: name === 'money' && arg ? 'month' : name, arg, params: Object.fromEntries(new URLSearchParams(query)) }; };
+const at = () => { const [path, query] = location.hash.slice(1).split('?'), [name, arg] = path.split('/'); return { name, arg, params: Object.fromEntries(new URLSearchParams(query)) }; };
 let onScreen = ''; // the data now shown, so live pages are only drawn again when something changed
 async function draw({ live = false, moved = false } = {}) {
-  const menu = MENU.filter(([, , what]) => can(what)), here = at(), page = PAGES[here.name], group = page?.nav ?? here.name, allowed = here.name === 'account' || menu.some(([id]) => id === group);
+  const menu = menuOf(), here = at(), page = PAGES[here.name], group = page?.nav ?? here.name, allowed = here.name === 'account' || menu.some(([id]) => id === group);
   if (!page || !allowed) return location.replace(`#${menu[0][0]}`);
   const address = location.hash;
   if (moved) for (const a of document.querySelectorAll('.side nav a')) a.hash === `#${group}` ? (a.setAttribute('aria-current', 'page'), a.scrollIntoView({ block: 'nearest', inline: 'nearest' })) : a.removeAttribute('aria-current');
   if (!live) main.classList.add('loading');
   try {
-    const data = await page.load(here), text = JSON.stringify(data);
+    const data = await page.load(here), text = JSON.stringify(page.same?.(data) ?? data);
     if (address !== location.hash || (live && text === onScreen)) return; // moved on meanwhile, or nothing new
     onScreen = text;
     title.textContent = page.heading?.(data) ?? page.title;
     document.title = `${title.textContent} · DaanSetu`;
     main.replaceChildren(...[page.view(data, here)].flat(Infinity).filter(Boolean));
     if (moved) scrollTo(0, 0);
-    if (moved || (!live && document.activeElement === document.body)) title.focus({ preventScroll: true });
+    if (moved || (!live && document.activeElement === document.body)) ((!moved && main.querySelector('[data-focus]')) || title).focus({ preventScroll: true });
   } catch (e) {
     if (live || document.body.className === 'signin' || address !== location.hash) return;
     onScreen = '';
@@ -62,9 +58,9 @@ async function draw({ live = false, moved = false } = {}) {
 
 async function start() {
   try { app.me = await api('/api/me'); } catch { return; } // signedOut() below has shown the sign-in form
-  const menu = MENU.filter(([, , what]) => can(what));
+  const menu = menuOf();
   document.body.className = 'app';
-  root.replaceChildren(h('div.side', wordmark(), app.me.demo && h('p.badge.warn', { title: app.me.demo }, 'Made-up data'), h('nav', { 'aria-label': 'Main' }, menu.map(([id, name]) => h('a', { href: `#${id}` }, name))),
+  root.replaceChildren(h('div.side', wordmark(), app.me.demo && h('p.badge.warn', { title: app.me.demo }, 'Made-up data'), menu.length > 1 && h('nav', { 'aria-label': 'Main' }, menu.map(([id, name]) => h('a', { href: `#${id}` }, name))),
     h('div.who', h('a', { href: '#account' }, app.me.name), h('button', { type: 'button', onclick: async () => { await api('/api/logout', {}); app.me = null; signIn(''); } }, 'Sign out'))), h('div.work', h('div.bar', title), main));
   await draw({ moved: true });
 }
@@ -72,5 +68,5 @@ app.refresh = () => draw();
 app.signedOut = () => { const before = app.me; app.me = null; signIn(before ? 'You were signed out. Please sign in again.' : ''); };
 addEventListener('hashchange', () => app.me && draw({ moved: true }));
 // New payments show up by themselves, unless someone is typing or has a question open.
-setInterval(() => { if (app.me && !document.hidden && PAGES[at().name]?.live && !document.querySelector('dialog') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) draw({ live: true }); }, 5000);
+setInterval(() => { if (app.me && !document.hidden && PAGES[at().name]?.live && !document.querySelector('dialog, [data-busy], details[open]') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) draw({ live: true }); }, 5000);
 start();

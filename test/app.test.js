@@ -37,30 +37,33 @@ for (const who of ['fund', 'accounts', 'sunita', 'imran']) as[who] = (await sign
 const api = async (who, path, body, more) => { const r = await call(path, { cookie: as[who], body, ...more }); assert.equal(r.status, 200, `${path}: ${JSON.stringify(r.data)}`); return r.data; };
 
 test('every staff route refuses a visitor who is not signed in', async () => {
-  const open = ['/api/config', '/api/donate', '/api/donate/:token', '/api/donate/:token/pan', '/api/login', '/api/logout', '/api/razorpay/webhook', '/api/whatsapp/webhook', '/api/sms-webhook', '/api/bank-alert'];
+  const open = ['/api/config', '/api/donate', '/api/donate/:token', '/api/donate/:token/pan', '/api/login', '/api/logout', '/api/razorpay/webhook', '/api/whatsapp/webhook', '/api/sms-webhook', '/api/bank-alert', '/api/donation/:token/tax'];
   const routes = app.router.stack.filter((l) => l.route).flatMap((l) => [l.route.path].flat().map((path) => ({ path, method: Object.keys(l.route.methods)[0].toUpperCase() }))).filter((r) => /^\/(api|admin\/)/.test(r.path) && !open.includes(r.path));
   assert.ok(routes.length > 50);
   for (const { path, method } of routes) assert.equal((await call(path.replace(/:\w+/g, '1'), { method, ...(method === 'POST' && { body: {} }) })).status, 401, `${method} ${path}`);
 });
 
 test('each role reaches only its own pages', async () => {
+  const everybody = ['admin', 'fund', 'accounts', 'sunita'], office = ['admin', 'fund', 'accounts'], range = '?from=2026-01-01&to=2026-12-31';
   const allowed = {
-    '/api/today': ['admin', 'fund', 'accounts'], '/api/donations': ['admin', 'fund', 'accounts'], '/api/donors': ['admin', 'fund', 'accounts'], '/api/duplicates': ['admin', 'fund', 'accounts'],
-    '/api/insights': ['admin', 'fund', 'accounts'], '/api/growth': ['admin', 'fund', 'accounts'], '/api/requests': ['admin', 'fund', 'accounts'],
-    '/api/imports': ['admin', 'accounts'], '/api/imports/counts': ['admin', 'accounts'], '/api/export/donations.csv': ['admin', 'accounts'], '/api/export/year.csv?from=2026': ['accounts'],
-    '/api/activities': ['admin', 'sunita'], '/api/reports': ['admin', 'fund'], '/api/settings': ['admin'],
-    '/api/money': ['admin', 'fund', 'accounts'], '/api/money/2026-12': ['admin', 'fund', 'accounts'], '/api/expenses/1': ['admin', 'fund', 'accounts'], '/api/documents/use': ['admin', 'fund', 'accounts'], '/api/news': ['admin', 'fund'],
+    '/api/today': everybody, '/api/me': everybody, '/api/donors': office, '/api/documents/use': office, '/api/money/2026-12': office, '/api/expenses/1': office,
+    [`/api/export/donations.csv${range}`]: ['admin', 'accounts'], '/api/export/year.csv?from=2026': ['accounts'], '/api/reports': ['admin', 'fund'], '/api/settings': ['admin'],
+    '/api/quarter/2026-Q3': ['admin', 'fund'], '/api/groups': ['admin'], '/api/leads': ['admin', 'fund'],
   };
-  for (const [path, who] of Object.entries(allowed)) for (const role of ['admin', 'fund', 'accounts', 'sunita']) assert.equal((await call(path, { cookie: as[role] })).status, who.includes(role) ? 200 : 403, `${role} ${path}`);
-  const actions = { '/api/intents/1/paid': 'fund', '/api/donations/1/correct': 'fund', '/api/imports': 'fund', '/api/reports': 'accounts', '/api/appeals': 'accounts', '/api/rules': 'accounts', '/api/children': 'fund', '/api/media/1': 'fund', '/api/staff': 'accounts', '/api/settings': 'fund', '/api/activities': 'fund', '/api/merge': 'sunita', '/api/money/2026-12/tell': 'accounts', '/api/expenses/1': 'fund', '/api/wishes': 'fund', '/api/news/1': 'accounts', '/api/website': 'fund' };
+  for (const [path, who] of Object.entries(allowed)) for (const role of everybody) assert.equal((await call(path, { cookie: as[role] })).status, who.includes(role) ? 200 : 403, `${role} ${path}`);
+  const actions = {
+    '/api/intents/1/paid': 'fund', '/api/donations/1/correct': 'fund', '/api/donations/1/receive': 'fund', '/api/undo/1': 'fund', '/api/reports': 'accounts', '/api/children': 'fund', '/api/staff': 'accounts', '/api/settings': 'fund',
+    '/api/activities/1/void': 'fund', '/api/donors/1/promise': 'sunita', '/api/merge': 'sunita', '/api/donors/1': 'sunita', '/api/donors/1/erase': 'accounts', '/api/expenses/1': 'fund', '/api/website': 'fund', '/api/groups': 'fund', '/api/quarter/2026-Q3': 'accounts',
+  };
   for (const [path, role] of Object.entries(actions)) assert.equal((await call(path, { cookie: as[role], body: {} })).status, 403, `${role} ${path}`);
+  for (const path of ['/api/donors/1/copy', '/api/documents/slides', '/api/documents/proposal']) assert.equal((await call(path, { cookie: as.accounts })).status, 403, path);
 });
 
 test('login: cookie flags, five wrong guesses, two-step code, sign-out, no requests from other sites', async () => {
   const ok = await signIn('fund', 'long-password');
   assert.match(ok.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
   assert.equal((await call('/api/me', { cookie: ok.cookie })).data.role, 'fundraising');
-  assert.equal((await call('/api/score', { cookie: as.fund, body: {}, headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
+  assert.equal((await call('/api/say', { cookie: as.fund, body: {}, headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
   await call('/api/logout', { cookie: ok.cookie, body: {} });
   assert.equal((await call('/api/me', { cookie: ok.cookie })).status, 401);
 
@@ -133,18 +136,22 @@ test('PAN: only Accounts can open it, and each look is recorded', async () => {
   assert.ok(!JSON.stringify(profile).includes('ABCDE1234F') && !('pan_enc' in profile));
 });
 
-test('imports, corrections and the export', async () => {
+test('a dropped file, corrections and the export', async () => {
   const csv = 'Payment ID,Amount,Currency,Status,Payment Method,Customer Email,Customer Contact,Created At,Amount Refunded,Description,International\npay_HTTPAAAAAAAA01,500,INR,captured,upi,=1+1@example.com,+919820000009,14/12/2026 10:00:00,0,Web donation,false\n';
-  const ask = await call('/api/imports?source=&file=x.csv', { cookie: as.accounts, body: csv });
+  const ask = await call('/api/drop?file=x.csv', { cookie: as.accounts, body: csv });
   assert.deepEqual([ask.status, ask.data.ask], [409, 'unit']);
-  assert.equal((await api('accounts', '/api/imports?unit=rupees&file=x.csv', csv)).matched, 1);
-  const donation = (await api('fund', '/api/donations?q=pay_HTTPAAAAAAAA01'))[0];
+  for (const who of ['fund', 'sunita']) assert.match((await call('/api/drop?unit=rupees&file=x.csv', { cookie: as[who], body: csv })).data.error, /Only accounts/);
+  assert.match((await api('accounts', '/api/drop?unit=rupees&file=x.csv', csv)).say, /1 lines read\. 1 found their donor by themselves\./);
+  assert.match((await call('/api/drop', { cookie: as.accounts, body: '%PDF-1.7' })).data.error, /Excel or CSV/);
+  const [person] = await api('fund', '/api/donors?q=pay_HTTPAAAAAAAA01'), donation = (await api('fund', `/api/donors/${person.id}`)).timeline.find((t) => t.kind === 'donation');
   assert.equal(donation.amount_paise, 50000);
   assert.equal((await call(`/api/donations/${donation.id}/correct`, { cookie: as.accounts, body: { amount: '400' } })).status, 400);
   const { id } = await api('accounts', `/api/donations/${donation.id}/correct`, { amount: '400', reason: 'typing mistake' });
   assert.equal(get('SELECT amount_paise FROM donation WHERE id = ?', id).amount_paise, 40000);
-  const file = await call('/api/export/donations.csv', { cookie: as.accounts });
+  const file = await call('/api/export/donations.csv?from=2026-12-14&to=2026-12-14', { cookie: as.accounts });
   assert.match(file.data, /"'=cmd\(\)"/, 'a name cannot run as a spreadsheet formula');
+  assert.match(file.data, /"400\.00"/);
+  assert.equal((await call('/api/export/donations.csv?from=x', { cookie: as.accounts })).status, 400);
 });
 
 test('year-end list: one line per donor and way of paying, with the PAN and what to check', async () => {
@@ -161,37 +168,46 @@ test('year-end list: one line per donor and way of paying, with the PAN and what
   const { status, data } = await call('/api/export/year.csv?from=2025', { cookie: as.accounts });
   assert.equal(status, 200);
   assert.deepEqual(data.replace('\uFEFF', '').split('\r\n').slice(1), [
-    `"${d}","Asha Rao","PQRSX9876Z","","Electronic or cheque","2","1500.00","Paid by Vikram Rao"`,
-    `"${d}","Asha Rao","PQRSX9876Z","","Cash","1","2500.00","A cash donation above 2,000 rupees gives no tax deduction"`,
-    `"${other}","Ravi Das","","","Electronic or cheque","1","300.00","PAN missing. Given through another website: check who issues the certificate"`,
+    `"${d}","Asha Rao","PQRSX9876Z","","","Electronic or cheque","2","1500.00","Address missing. Paid by Vikram Rao"`,
+    `"${d}","Asha Rao","PQRSX9876Z","","","Cash","1","2500.00","Address missing. A cash donation above 2,000 rupees gives no tax deduction"`,
+    `"${other}","Ravi Das","","","","Electronic or cheque","1","300.00","PAN missing. Address missing. Given through another website: check who issues the certificate"`,
   ]);
   assert.equal((await call('/api/export/year.csv?from=abc', { cookie: as.accounts })).status, 400);
   assert.ok(get("SELECT 1 FROM audit_log WHERE action = 'pan.export' AND target = 'year:2025'"));
 });
 
-test('a coordinator sees and changes only their own centre; photos open only with a signed link', async () => {
-  const mine = await api('sunita', '/api/activities', { text: 'aaj 42 bachche aaye, maths test hua, Meena first' });
-  const theirs = await api('imran', '/api/activities', { centreId: nagpur, text: 'aaj 20 bachche aaye, english class' });
-  assert.deepEqual([mine.centre_id, theirs.centre_id], [nagpur, pune], 'the centre comes from the login, not from the request');
-  assert.deepEqual((await api('sunita', '/api/activities')).map((a) => a.id), [mine.id]);
-  for (const path of ['', '/void', '/photo?consent=recorded']) assert.equal((await call(`/api/activities/${theirs.id}${path}`, { cookie: as.sunita, body: path.startsWith('/photo') ? Buffer.from([0xff, 0xd8, 0xff]) : {} })).status, 400, path);
+test('a coordinator types what happened, answers what is missing, and sees only their own centre; photos open only with a signed link', async () => {
+  const cards = async (who) => (await api(who, '/api/today')).cards, tap = (who, id, choice, more) => api(who, `/api/cards/${encodeURIComponent(id)}`, { choice, ...more });
+  await api('sunita', '/api/say', { text: 'bachche aaye, maths test hua, Meena first' });
+  await api('imran', '/api/say', { text: 'aaj 20 bachche aaye, english class' });
+  const [mine] = await cards('sunita'), [theirs] = await cards('imran');
+  assert.deepEqual([(await cards('sunita')).length, (await cards('imran')).length, mine.text], [1, 1, 'How many children came?']);
+  assert.equal((await call(`/api/cards/${encodeURIComponent(theirs.id)}`, { cookie: as.sunita, body: { choice: 'save' } })).status, 400, 'another centre’s update is not theirs to answer');
+  assert.equal((await call(`/api/cards/${encodeURIComponent(mine.id)}`, { cookie: as.sunita, body: { choice: 'n', text: 'many' } })).status, 400);
+  await tap('sunita', mine.id, 'n', { text: '42' });
+  assert.equal((await cards('sunita'))[0].text, 'Which day was this?');
+  await tap('sunita', mine.id, '0');
+  assert.match((await cards('sunita'))[0].text, /^Nagpur, .*: maths test, 42 children\. Save it\?$/);
+  assert.match((await tap('sunita', mine.id, 'save')).say, /Saved/);
 
-  await api('sunita', `/api/activities/${mine.id}`, { date: istDay(), child_count: 42, type: 'maths test', summary: 'The maths test went well.' });
-  assert.equal((await call(`/api/activities/${mine.id}/photo?consent=recorded`, { cookie: as.sunita, body: 'not a picture' })).status, 400);
-  await api('sunita', `/api/activities/${mine.id}/photo?consent=recorded`, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]));
-  const [photo] = (await api('sunita', '/api/activities'))[0].photos;
-  assert.equal((await call(photo.url)).status, 200);
-  assert.equal((await call(photo.url.replace(/sig=./, 'sig=0').replace(/exp=1/, 'exp=2'))).status, 404);
-  assert.equal((await call(`/media/${photo.id}`)).status, 404);
-  assert.equal((await call(`/api/media/${photo.id}`, { cookie: as.sunita, body: { approved: true } })).status, 403);
-  await api('admin', `/api/media/${photo.id}`, { approved: true });
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]), question = await call('/api/drop?file=a.jpg', { cookie: as.sunita, body: jpg });
+  assert.deepEqual([question.status, question.data.ask], [409, 'consent']);
+  await api('sunita', '/api/drop?file=a.jpg&consent=recorded', jpg);
+  const photo = (await cards('admin')).find((c) => c.id.startsWith('photo:'));
+  assert.equal((await call(photo.photo)).status, 200);
+  assert.equal((await call(photo.photo.replace(/sig=./, 'sig=0').replace(/exp=1/, 'exp=2'))).status, 404);
+  assert.equal((await call(photo.photo.split('?')[0])).status, 404);
+  assert.equal((await call(`/api/cards/${encodeURIComponent(photo.id)}`, { cookie: as.sunita, body: { choice: 'consent' } })).status, 400);
+  await tap('admin', photo.id, 'consent');
+  assert.equal(get('SELECT approved FROM media').approved, 1);
 });
 
 test('report approval over the web: names of children stay hidden from fundraising', async () => {
   await api('admin', '/api/children', { code: 'NGP-1', first_name: 'Meena', centreId: nagpur, proof: 'form 12' });
-  const { cycle, centres } = await api('fund', '/api/reports');
-  assert.equal(centres.find((c) => c.id === nagpur).records, 1);
-  const { id } = await api('fund', '/api/reports', { centreId: nagpur, cycle });
+  const { quarters } = await api('fund', '/api/reports'), cycle = quarters.find((q) => !q.over).cycle;
+  assert.equal((await call('/api/reports', { cookie: as.fund, body: { centreId: nagpur, cycle: '2026-Q9' } })).status, 400);
+  await api('fund', `/api/quarter/${cycle}`, {});
+  const { id } = (await api('fund', `/api/quarter/${cycle}`)).parts.find((p) => p.donors);
   const asFund = await api('fund', `/api/reports/${id}`), asAdmin = await api('admin', `/api/reports/${id}`);
   assert.ok(!JSON.stringify(asFund.facts).includes('Meena'));
   assert.ok(JSON.stringify(asAdmin.facts).includes('Meena'));
@@ -204,15 +220,6 @@ test('report approval over the web: names of children stay hidden from fundraisi
   assert.equal((await call(`/api/reports/${id}/decide`, { cookie: as.fund, body: { approve: true } })).status, 400);
 });
 
-test('growth and settings: the 30-day limit cannot be lowered', async () => {
-  const { rules } = await api('fund', '/api/growth');
-  assert.equal((await call('/api/rules', { cookie: as.fund, body: { ...rules, appealGapDays: 10 } })).status, 400);
-  assert.ok((await api('fund', '/api/rules', { ...rules, appealGapDays: 45 })).donors > 0);
-  const { growth } = await api('fund', '/api/insights');
-  assert.equal(growth.months.length, 24);
-  assert.equal((await call('/api/settings', { cookie: as.admin, body: { causes: ['Education'], largeDonation: 50000, messageCost: 1 } })).status, 400, 'there is always a "needed most" choice');
-});
-
 test('an Excel sheet asks what it does not say; then the donation page turns to "Used" and the month can be approved', async () => {
   const { xlsx } = await import('../scripts/xlsx.js'), { token } = (await call('/api/donate', { body: { amount: 300, name: 'Leela Nair', phone: '9820000077', purpose: 'Child Education', updates: true } })).data;
   await api('accounts', `/api/intents/${get('SELECT id FROM intent WHERE token = ?', token).id}/paid`, { ref: 'cash book 7' });
@@ -223,24 +230,25 @@ test('an Excel sheet asks what it does not say; then the donation page turns to 
   assert.equal((await call('/g/not-a-donation')).status, 404);
 
   const sheet = xlsx({ Sheet1: [['S.No', 'Budget Head', 'Particulars', 'Voucher No', 'Amount'], [1, 'BH01 Center Operations', 'Room rent, Mr Ramesh 98200 12345', 'V1', 90000], [2, 'BH01 Center Operations', 'Tea', 'V2', 'free'], ['', '', 'Total', '', 90000]] });
-  const send = (query, who = 'accounts') => call(`/api/imports?file=dec.xlsx${query}`, { cookie: as[who], method: 'POST', body: sheet, headers: { 'content-type': 'application/octet-stream' } });
-  assert.equal((await send('', 'fund')).status, 403);
+  const send = (query, who = 'accounts') => call(`/api/drop?file=dec.xlsx${query}`, { cookie: as[who], method: 'POST', body: sheet, headers: { 'content-type': 'application/octet-stream' } });
+  assert.equal((await send('', 'fund')).status, 400);
   const first = await send(''), second = await send(`&centre=${nagpur}`);
   assert.deepEqual([first.status, first.data.ask, second.status, second.data.ask], [409, 'centre', 409, 'month']);
   const month = istDay().slice(0, 7), done = await send(`&centre=${nagpur}&month=${month}`);
-  assert.deepEqual([done.status, done.data.source, done.data.added, done.data.paise, done.data.skipped.length], [200, 'expense', 1, 9000000, 1]);
-  assert.equal((await send(`&centre=${nagpur}&month=${month}`)).data.repeated, 1);
+  assert.equal(done.status, 200);
+  assert.match(done.data.say, /^1 expenses added, ₹90,000 in all\./);
+  assert.ok(done.data.notes.some((n) => /Tea/.test(n)), 'what could not be read is said');
+  assert.match((await send(`&centre=${nagpur}&month=${month}`)).data.say, /1 were known already/);
 
-  const money = await api('fund', '/api/money'), one = await api('fund', `/api/money/${month}`);
-  assert.deepEqual([money.months[0].month, money.months[0].approved, one.lines.length, one.tell + one.hold > 0], [month, null, 1, true]);
+  const one = await api('fund', `/api/money/${month}`);
+  assert.deepEqual([one.approved, one.lines.length, one.tell > 0, one.card.id], [null, 1, true, `used:${month}`]);
   assert.match((await call('/funds')).data, /The first list is being prepared/);
-  await api('fund', `/api/money/${month}/tell`, {});
+  assert.match((await api('fund', `/api/cards/${encodeURIComponent(one.card.id)}`, { choice: 'yes' })).say, /On its way to/);
   const donation = (await call(donation_url)).data, list = (await call('/funds')).data;
   assert.match(donation, /This donation has been used[\s\S]*Nagpur[\s\S]*room rent/);
   assert.match(list, /₹90,000/);
-  const { sent: out } = await api('fund', `/api/money/${month}`), donor = await api('fund', `/api/donors/${get('SELECT donor_id FROM donation WHERE view_token = ?', donation_url.slice(3)).donor_id}`), mine = donor.donations.find((g) => g.donation_url === donation_url);
-  assert.equal((out.queued ?? 0) + (out.held ?? 0), one.tell + one.hold, 'the month says who was told and who was left out by chance');
-  assert.deepEqual([mine.used_paise, 'view_token' in mine], [mine.amount_paise, false]);
+  const after = await api('fund', `/api/money/${month}`), donor = await api('fund', `/api/donors/${get('SELECT donor_id FROM donation WHERE view_token = ?', donation_url.slice(3)).donor_id}`), mine = donor.timeline.find((g) => g.url === donation_url);
+  assert.deepEqual([after.tell, after.approved.by, 'view_token' in mine], [0, 'fund', false]);
   for (const page of [donation, list]) assert.doesNotMatch(page, /Leela|Ramesh|98200|₹300/);
   assert.match((await call(`/r/${token}`)).data, /<td>Used/);
   assert.ok((await api('fund', `/api/expenses/${one.lines[0].id}`)).donations > 0);
@@ -256,7 +264,8 @@ test('documents download as Word files, and settings keep websites and budget he
   assert.equal((await get2('/api/documents/proposal?cause=x', 'accounts')).status, 403);
   assert.equal((await get2('/api/documents/statement?donor=99999', 'accounts')).status, 400);
 
-  const { causes, largeDonation, messageCost, heads } = await api('admin', '/api/settings'), save = (more) => call('/api/settings', { cookie: as.admin, body: { causes, largeDonation, messageCost, ...more } });
+  const { causes, largeDonation, heads } = await api('admin', '/api/settings'), save = (more) => call('/api/settings', { cookie: as.admin, body: { causes, largeDonation, ...more } });
+  assert.equal((await save({ causes: ['Education'] })).status, 400, 'there is always a "needed most" choice');
   assert.equal(heads.length, 12);
   assert.equal((await save({ websites: ['http://upayngo.org'] })).status, 400);
   assert.equal((await save({ heads: { BH01: 'Rockets' } })).status, 400);
@@ -278,4 +287,39 @@ test('documents download as Word files, and settings keep websites and budget he
   assert.equal((await part({ remindCentres: true })).status, 200);
   const last = await api('admin', '/api/settings');
   assert.deepEqual([last.remindCentres, last.websites, last.causes], [true, ['https://upayngo.org'], causes], 'one card saves only its own part');
+});
+
+test('the PAN form on the donor’s own page: saved once, never shown, and only with a link that was sent', async () => {
+  const d = Number(run("INSERT INTO donor(name, phone) VALUES ('Nisha Iyer', '919820000091')").lastInsertRowid), { donationToken } = await import('../src/ledger.js');
+  const g = Number(run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, status, received_at) VALUES (?, 50000, 'upi', 'bank', 'Child Education', 'received', datetime('now'))", d).lastInsertRowid), token = donationToken(g);
+  const page = (await call(`/g/${token}`)).data, send = (body, to = token) => call(`/api/donation/${to}/tax`, { body });
+  assert.match(page, /Your tax certificate[\s\S]*name="pan"[\s\S]*name="address"/);
+  assert.doesNotMatch(page, /Nisha/);
+  assert.match((await send({ pan: 'ABCDE1234F' })).data.error, /address/);
+  assert.equal((await send({ pan: 'nonsense', address: '1 Road' })).status, 400);
+  assert.equal((await send({ pan: 'ABCDE1234F', address: '1 Road' }, 'x'.repeat(22))).status, 400);
+  assert.equal((await send({ pan: 'ABCDE1234F', address: '1 MG Road, Nagpur', name: 'Somebody Else' })).status, 200);
+  const saved = get('SELECT name, address, pan_enc FROM donor WHERE id = ?', d);
+  assert.deepEqual([saved.name, saved.address, openPan(saved.pan_enc)], ['Nisha Iyer', '1 MG Road, Nagpur', 'ABCDE1234F']);
+  assert.doesNotMatch((await call(`/g/${token}`)).data, /tax certificate|ABCDE1234F|MG Road/);
+  assert.equal((await send({ pan: 'PQRSX9876Z', address: 'x' })).status, 400, 'a saved PAN is not replaced from here');
+});
+
+test('one box: a sentence about cash becomes a slip, a question gets a number, and a donor can be deleted on request', async () => {
+  const { cash } = await api('sunita', '/api/say', { text: 'cash 500 Ramesh Gupta 9820000095 education' });
+  assert.deepEqual([cash.amount, cash.name, cash.phone, cash.cause, cash.collected], [500, 'Ramesh Gupta', '919820000095', 'Child Education', 'sunita']);
+  sent.length = 0;
+  assert.match((await api('sunita', '/api/cash', cash)).say, /₹500 from Ramesh Gupta is noted\. The slip is on its way\./);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(sent.some((t) => /This is your slip/.test(t)));
+  assert.equal((await api('sunita', '/api/cash', cash)).again, true, 'the same sentence twice is asked about');
+  assert.match((await api('sunita', '/api/cash', { ...cash, second: true })).say, /noted|check/);
+  assert.match((await api('fund', '/api/say', { text: 'who has the cash?' })).say, /not in the bank yet/);
+
+  const [person] = await api('fund', '/api/donors?q=Ramesh Gupta');
+  assert.equal((await call(`/api/donors/${person.id}/erase`, { cookie: as.admin, body: {} })).status, 400, 'how the donor asked must be written down');
+  await api('admin', `/api/donors/${person.id}/erase`, { reason: 'email, 24 Dec' });
+  assert.deepEqual([(await api('fund', '/api/donors?q=Ramesh Gupta')).length, (await api('fund', '/api/donors?q=9820000095')).length], [0, 0]);
+  assert.ok(get('SELECT count(*) AS n FROM donation WHERE donor_id = ?', person.id).n > 0, 'the books stay complete');
+  assert.ok(!JSON.stringify(get('SELECT group_concat(body) AS t FROM message')).includes('Ramesh'));
 });

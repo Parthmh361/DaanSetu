@@ -1,9 +1,9 @@
 // What centres report: read the text, find what is missing, confirm it, and keep photos only when consent allows.
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { all, get, run, addTask, audit, setting, istDay, DB_PATH } from './db.js';
-import { readUpdate, readCause, niceDate } from './text.js';
+import { all, get, run, audit, setting, istDay, DB_PATH } from './db.js';
+import { readUpdate, readCause } from './text.js';
 import { readFieldUpdate } from './ai.js';
 import { UserError } from './payments.js';
 
@@ -33,7 +33,7 @@ export async function newActivity(centreId, staffId, text) {
   const id = Number(run('INSERT INTO activity(centre_id, staff_id, raw_text) VALUES (?,?,?)', centreId, staffId, text.slice(0, 2000)).lastInsertRowid);
   return setFields(id, read);
 }
-export const withCause = (type) => ({ type, cause: causeOf(type, setting('causes')) });
+export const withCause = (type) => ({ type: tidy(type), cause: causeOf(type, setting('causes')) });
 
 export function confirmActivity(id, by) {
   const a = getActivity(id);
@@ -44,7 +44,6 @@ export function confirmActivity(id, by) {
   const usual = past.length >= 4 ? past[Math.floor(past.length / 2)] : 0;
   const concern = [a.concern && `The update mentions "${a.concern}"`, a.child_count < usual / 2 && `Only ${a.child_count} children came; ${usual} is usual`].filter(Boolean).join('. ') || null;
   run("UPDATE activity SET status = 'confirmed', confirmed_at = datetime('now'), concern = ? WHERE id = ?", concern, id);
-  if (concern) addTask('Centre concern', null, `${a.centre}, ${niceDate(a.date)}: ${concern}. It stays out of donor reports until someone clears it.`);
   audit(by, 'activity.confirm', `activity:${id}`, { date: a.date, type: a.type, child_count: a.child_count });
   return getActivity(id);
 }
@@ -57,6 +56,11 @@ export function savePhoto(activityId, data) {
   mkdirSync(MEDIA_DIR, { recursive: true });
   writeFileSync(join(MEDIA_DIR, file), data);
   return Number(run('INSERT INTO media(activity_id, file, mime) VALUES (?,?,?)', activityId, file, jpg ? 'image/jpeg' : 'image/png').lastInsertRowid);
+}
+// The bytes of a photo donors may see, or null: consent may have been withdrawn since a draft was written.
+export function photoFile(mediaId) {
+  const m = get('SELECT file FROM media WHERE id = ? AND approved = 1', mediaId);
+  try { return m ? readFileSync(join(MEDIA_DIR, m.file)) : null; } catch { return null; }
 }
 export function setPhotoConsent(mediaId, consent, by) {
   const m = get('SELECT * FROM media WHERE id = ?', mediaId);

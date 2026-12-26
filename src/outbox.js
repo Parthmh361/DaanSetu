@@ -8,14 +8,15 @@ export const agreed = (donorId, purpose) => !!get('SELECT 1 FROM consent WHERE d
 
 export const emailOn = () => !!(env.BREVO_API_KEY && env.EMAIL_FROM);
 
-// Why this donor must not get this kind of message now; null when it may go. Chat replies and receipts always may.
+// Why this donor must not get this kind of message now; null when it may go. Chat replies always may, and receipts whenever there is a way to send them.
 export function whyNot(donorId, category, messageId = 0) {
-  if (category === 'chat' || category === 'receipt') return null;
+  if (category === 'chat') return null;
   const purpose = category === 'appeal' ? 'appeals' : 'updates', gap = setting('rules').appealGapDays;
   const d = get('SELECT opted_out_at, email, coalesce(phone, jid, wa_user_id) AS chat FROM donor WHERE id = ?', donorId);
-  if (d.opted_out_at) return 'Asked us to stop';
+  if (d.opted_out_at && category !== 'receipt') return 'Asked us to stop';
   if (!d.chat && !(d.email && emailOn())) return d.email ? 'Left only an email address, and email is not set up' : 'No phone number or email';
-  if (!agreed(donorId, purpose)) return category === 'appeal' ? 'Has not agreed to requests' : 'Has not agreed to updates';
+  if (category === 'receipt') return null;
+  if (category !== 'due' && !agreed(donorId, purpose)) return category === 'appeal' ? 'Has not agreed to requests' : 'Has not agreed to updates';
   if (get(`SELECT 1 FROM task WHERE donor_id ${MINE} AND kind = 'Complaint' AND closed_at IS NULL`, donorId, donorId)) return 'A complaint is open';
   if (category !== 'appeal') return null;
   if (get(`SELECT 1 FROM message WHERE donor_id ${MINE} AND category = 'appeal' AND id != ? AND status NOT IN ('failed','skipped','paused') AND (sent_at IS NULL OR sent_at > datetime('now', ?))`, donorId, donorId, messageId, `-${gap} days`))
@@ -28,7 +29,7 @@ export function whyNot(donorId, category, messageId = 0) {
 export const queue = ({ donorId, category, body, reportId = null, donationId = null, cycle = null, status = 'queued' }) =>
   Number(run(`INSERT INTO message(donor_id, category, body, report_id, donation_id, cycle, status) VALUES (?,?,?,?,?,?,?)`, donorId, category, body, reportId, donationId, cycle, status).lastInsertRowid);
 
-const windowOpen = (at) => !!at && Date.now() - Date.parse(at.replace(' ', 'T') + 'Z') < 23.5 * 3600e3;
+export const windowOpen = (at) => !!at && Date.now() - Date.parse(at.replace(' ', 'T') + 'Z') < 23.5 * 3600e3;
 
 // Sends one saved message: WhatsApp first, then email, then a task for staff.
 export async function sendSaved(id, extra = {}) {
@@ -45,7 +46,7 @@ export async function sendSaved(id, extra = {}) {
 async function fallback(m, d, reason, { file, subject } = {}) {
   if (m.category !== 'chat' && d.email && emailOn()) {
     try {
-      await sendEmail(d.email, subject ?? (m.category === 'receipt' ? 'Your donation' : `News from ${env.ORG_NAME || 'UPAY'}`), plain(m.body), file);
+      await sendEmail(d.email, subject ?? `${{ receipt: 'Your donation to', due: 'A reminder from' }[m.category] ?? 'News from'} ${env.ORG_NAME || 'UPAY'}`, plain(m.body), file);
       return run("UPDATE message SET status = 'sent', detail = 'By email', sent_at = datetime('now') WHERE id = ?", m.id);
     } catch (e) { reason += `; email: ${e.message}`; }
   }

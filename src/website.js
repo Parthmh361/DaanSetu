@@ -1,11 +1,10 @@
-// Reads what the NGO already publishes, so nobody types it again: posts become quotes staff can tick, centre pages say how many children there are.
+// Reads what the NGO already publishes, so nobody types it again: posts become sentences for the reports, centre pages say how many children there are.
 // Everything here is text from outside. It is stored and shown word for word, never followed or run.
 import { all, get, run, tx, audit, setting, saveSetting, istDay } from './db.js';
 import { numbers, possibleNames, checkSentence, redact, readCause } from './text.js';
 import { childNames } from './activities.js';
 import { centreReader } from './ledger.js';
 import { pickSentences } from './ai.js';
-import { UserError } from './payments.js';
 
 const ORG = process.env.ORG_NAME || 'UPAY', LOOK_BACK = 200; // days: this quarter's report and the one before it
 
@@ -18,7 +17,7 @@ const lines = (html) => bare(html).split(/<\/?(?:p|li|ul|ol|h[1-6]|div|br|td|tr|
 // ---------- Posts ----------
 const DID = /\b(?:start|open|launch|complet|distribut|organi[sz]|conduct|celebrat|receiv|train|enrol|join|inaugurat|built|taught|provid|host|held|reach|establish|support|onboard|represent|clear|pass|secur|appear|appl)(?:t?ed|led|t|ing)?\b/i;
 const AMOUNT = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh)\b/i;
-// Never offered: one person's life or health, even without a name, and sentences that only make sense after the one before.
+// Never taken: one person's life or health, even without a name, and sentences that only make sense after the one before.
 const PRIVATE = /\b(?:he|she|his|hers?|him)\b|\b(?:tubercul|cancer|illness|disease|disab|suffer|amputat|surger|hospital|alcohol|abus|addict|orphan|died|death|divorc|slum-dwell|HIV)/i, HANGS = /^(?:this|these|that|those|it|they|their|but|and|yet|so|then|today|once again|such)\b|\bthem\b/i;
 const sentencesIn = new Intl.Segmenter('en', { granularity: 'sentence' });
 // The sentences that state a fact and could stand in a report on their own, best first: a number counts most, then something done, then who did it.
@@ -34,13 +33,13 @@ export function factSentences(html) {
   return out.sort((a, b) => b.score - a.score).slice(0, 12).map((o) => o.text);
 }
 // Every word of the post that may be a name, also where it starts a sentence. A word that is written small elsewhere in the post is no name.
-// It rather asks once too often: a needless question costs staff one tick, a missed name could be a child's.
+// It rather finds one too many: that costs one sentence, but a missed name could be a child's.
 function namesIn(html) {
   const all = lines(String(html).replace(/<(h[1-6])\b[\s\S]*?<\/\1>/gi, ' ')).flatMap((l) => [...sentencesIn.segment(l)].map((s) => `x ${s.segment}`)).join('\n'), small = new Set(all.match(/(?<!\p{L})\p{Ll}+/gu));
   return possibleNames(all, `${knownNames()} ${STARTERS}`).filter((n) => !small.has(n.toLowerCase()));
 }
 const STARTERS = 'our we at in on over under between with without from for one two three four five six seven eight nine ten when while since after before during through every each all many some most more several there here what how where who why as if by to both together among along across around within until though although even now today every however since last next this that these those their they it its his her he she education volunteers interns students parents families';
-const knownNames = () => `${ORG} ${all('SELECT name, city FROM centre').map((c) => `${c.name} ${c.city ?? ''}`).join(' ')} ${setting('causes').join(' ')} Programme Internship Social Foundation Trust University College Institute Library Government Maharashtra Nagpur Pune Mumbai Delhi Bengaluru Bangalore Kolkata Gurugram Gurgaon Noida Mouda Mauda Meghalaya Footpathshala Reach Teach Samarth Impact Report Class Annual Certificate`;
+export const knownNames = () => `${ORG} ${all('SELECT name, city FROM centre').map((c) => `${c.name} ${c.city ?? ''}`).join(' ')} ${setting('causes').join(' ')} Programme Internship Social Foundation Trust University College Institute Library Government Maharashtra Nagpur Pune Mumbai Delhi Bengaluru Bangalore Kolkata Gurugram Gurgaon Noida Mouda Mauda Meghalaya Footpathshala Reach Teach Samarth Impact Report Class Annual Certificate`;
 
 // ---------- Centre pages ----------
 const COUNT = /^(?:total\s+)?(children|students?|women|beneficiaries)(?:\s+(?:serving|enrolled))?\s*:?$/i, NOT_A_NAME = /^(?:contact|phone|mobile|email|address)\b|^[\d\s()+/-]+$|^reach\s*(?:&|and)\s*teach\s*cent/i, NO_NAME = /^(?:footpath\s?shaa?la|samarth|sdc|library)$/i;
@@ -75,13 +74,30 @@ export const web = { // tests replace this
   },
 };
 
+// Without AI: up to three sentences, each with numbers the others have not told yet, so one post does not say the same thing twice.
+function pickByNumbers(facts) {
+  const told = new Set(), mine = [], fresh = (s) => new Set(numbers(s).map((n) => n.value).filter((n) => !told.has(n) && !(n > 1989 && n < 2060))).size; // a year is no news
+  while (mine.length < 3) {
+    const next = facts.filter((s) => !mine.includes(s)).sort((a, b) => fresh(b) - fresh(a))[0];
+    if (!next || (mine.length && !fresh(next))) break;
+    mine.push(next);
+    for (const n of numbers(next)) told.add(n.value);
+  }
+  return mine;
+}
+// Nobody ticks anything: a sentence that states a fact and holds no possible name becomes a record with its web address. People approve the finished report.
 async function savePost(p) {
-  const old = get('SELECT status, title, sentences FROM web_item WHERE url = ?', p.link), title = tidy(p.title.replace(/<[^>]+>/g, '')) || 'Without a title', facts = old?.status && old.status !== 'new' ? [] : factSentences(p.content);
-  if (!facts.length || (old && JSON.parse(old.sentences).every((s) => facts.includes(s.text)))) return 0; // decided already, unchanged, or nothing a report could use
-  const picks = await pickSentences(title, facts), names = namesIn(p.content), mine = picks ? facts.filter((_, i) => picks.includes(i)) : facts.slice(0, 8);
-  if (!mine.length) return 0;
-  return run(`INSERT INTO web_item(url, title, published_on, sentences) VALUES (?,?,?,?) ON CONFLICT(url) DO UPDATE SET title = excluded.title, sentences = excluded.sentences, read_at = datetime('now') WHERE status = 'new'`,
-    p.link, title, p.date, JSON.stringify(mine.map((text) => ({ text, names: names.filter((n) => new RegExp(`(?<!\\p{L})${n}(?!\\p{L})`, 'u').test(text)) })))).changes && !old ? 1 : 0;
+  const old = get('SELECT decided_by, sentences FROM web_item WHERE url = ?', p.link), title = tidy(p.title.replace(/<[^>]+>/g, '')) || 'Without a title', facts = factSentences(p.content), found = JSON.stringify(facts);
+  if (old ? old.decided_by || old.sentences === found : !facts.length) return 0; // chosen by staff in an older version, unchanged, or nothing a report could use
+  const names = [...namesIn(p.content), ...childNames(null, true)], safe = facts.filter((s) => redact(s, names) === s), picks = safe.length ? await pickSentences(title, safe) : [], mine = picks ? safe.filter((_, i) => picks.includes(i)) : pickByNumbers(safe), centre = centreReader();
+  return tx(() => {
+    run(`INSERT INTO web_item(url, title, published_on, sentences, status) VALUES (?,?,?,?,'used') ON CONFLICT(url) DO UPDATE SET title = excluded.title, sentences = excluded.sentences, status = 'used', read_at = datetime('now')`, p.link, title, p.date, found);
+    const known = all('SELECT id, summary FROM activity WHERE source_url = ?', p.link);
+    for (const a of known) if (!facts.includes(a.summary)) run("UPDATE activity SET status = 'void' WHERE id = ?", a.id); // the NGO took it off its page, so no report says it either
+    const fresh = mine.filter((s) => !known.some((a) => a.summary === s));
+    for (const s of fresh) run(`INSERT INTO activity(centre_id, date, type, cause, summary, raw_text, source_url, status, confirmed_at) VALUES (?,?,'news',?,?,?,?,'confirmed',datetime('now'))`, centre(s) ?? null, p.date, readCause(s, setting('causes')).cause, s, s, p.link);
+    return fresh.length ? 1 : 0;
+  });
 }
 const same = (s) => s.toLowerCase().replace(/[^\p{L}\d]/gu, '');
 function saveCentres(found, add) {
@@ -109,27 +125,4 @@ export async function readWebsite({ add = false } = {}, by = 'system') {
   saveSetting('websiteRead', out);
   if (out.posts || out.added || out.changed) audit(by, 'website.read', null, out);
   return out;
-}
-
-// ---------- What staff do with it ----------
-export const news = () => {
-  const read = centreReader();
-  return all("SELECT * FROM web_item WHERE status = 'new' ORDER BY published_on DESC, id DESC LIMIT 20").map(({ sentences, ...w }) => ({ ...w, sentences: JSON.parse(sentences).map((s) => ({ ...s, centreId: read(s.text) ?? null })) }));
-};
-// Each ticked sentence becomes a confirmed record with its web address. centres[i] is the centre it is about, empty for the whole organisation.
-export function useNews(id, { use = [], centres = {}, checked }, by) {
-  const w = get("SELECT * FROM web_item WHERE id = ? AND status = 'new'", Number(id));
-  if (!w) throw new UserError('This was already decided.');
-  const all = JSON.parse(w.sentences), picked = [...new Set(use.map(Number))].filter((i) => all[i]).map((i) => ({ ...all[i], centreId: Number(centres[i]) || null })), names = [...new Set(picked.flatMap((s) => s.names))];
-  const child = childNames(null, true).find((n) => picked.some((s) => new RegExp(`(?<![\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'iu').test(s.text)));
-  if (child) throw new UserError(`"${child}" is a child's name without recorded consent, so that sentence cannot be used.`);
-  if (names.length && !checked) throw new UserError(`Please check that these are not children's names: ${names.join(', ')}`);
-  if (picked.some((s) => s.centreId && !get('SELECT 1 FROM centre WHERE id = ?', s.centreId))) throw new UserError('That centre was not found.');
-  tx(() => {
-    for (const s of picked) run(`INSERT INTO activity(centre_id, date, type, cause, summary, raw_text, source_url, status, confirmed_at) VALUES (?,?,'news',?,?,?,?,'confirmed',datetime('now'))`,
-      s.centreId, w.published_on, readCause(s.text, setting('causes')).cause, s.text, s.text, w.url);
-    run('UPDATE web_item SET status = ?, decided_by = ? WHERE id = ?', picked.length ? 'used' : 'ignored', by, w.id);
-    audit(by, picked.length ? 'news.use' : 'news.ignore', `web:${w.id}`, { url: w.url, sentences: picked.map((s) => s.text) });
-  });
-  return { used: picked.length };
 }

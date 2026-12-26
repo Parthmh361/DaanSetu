@@ -1,16 +1,19 @@
 // Starts the web app and the background jobs. Tests import app.js instead, so nothing starts by accident.
 import { app } from './app.js';
-import { backupNow, get, setting, tx } from './db.js';
+import { backupNow, get, setting, saveSetting, istDay, tx } from './db.js';
 import { canStorePan, openPan } from './secure.js';
 import { ensureAdmin } from './auth.js';
 import { razorpayOn, recheck } from './razorpay.js';
 import { connect, cloudOn, wa } from './whatsapp.js';
-import { thank, remindUnpaid, remindCentres, notifyAdmin } from './chat.js';
+import { thankAll, remindUnpaid, remindCentres, notifyAdmin } from './chat.js';
 import { closeInterrupted } from './outbox.js';
-import { sendNext } from './reports.js';
+import { sendNext, prepareAppeals, prepareQuarter } from './reports.js';
 import { scoreDonors } from './growth.js';
 import { allocate } from './ledger.js';
 import { readWebsite } from './website.js';
+import { findLeads } from './leads.js';
+import { runDues } from './dues.js';
+import { morning } from './staff.js';
 import { alerts, registerSmsWebhook, phoneSilentMinutes } from './alerts.js';
 
 const { ADMIN_PASSWORD, UPI_VPA, SMS_WEBHOOK_KEY, PAN_KEY, PORT = 3000, WHATSAPP } = process.env;
@@ -20,6 +23,7 @@ if (PAN_KEY && !canStorePan()) throw new Error('PAN_KEY must be 64 letters 0-9/a
 if (!PAN_KEY) console.warn('PAN_KEY is not set: the PAN fields stay hidden.');
 try { openPan(get('SELECT pan_enc AS pan FROM donor WHERE pan_enc IS NOT NULL UNION ALL SELECT donor_pan FROM intent WHERE donor_pan IS NOT NULL LIMIT 1')?.pan); } catch { throw new Error('PAN_KEY is not the key the stored PANs were saved with. Put the old key back in .env'); }
 ensureAdmin(ADMIN_PASSWORD);
+if (!setting('thankFrom')) saveSetting('thankFrom', istDay()); // donors of older payments had their receipt long ago
 closeInterrupted();
 
 // Runs again only after it has finished, so slow jobs never pile up.
@@ -27,9 +31,8 @@ function every(seconds, name, job) {
   const loop = async () => { try { await job(); } catch (e) { console.error(`${name} failed:`, e.message); } setTimeout(loop, seconds * 1000).unref(); };
   setTimeout(loop, Math.min(seconds, 5) * 1000).unref();
 }
-const thankAll = async (minutes) => { for (const id of await recheck(minutes)) await thank(id); };
-every(10, 'Payment check', () => thankAll(20));
-every(1800, 'Payment check', () => thankAll(2 * 24 * 60));
+every(10, 'Payment check', async () => thankAll(await recheck(20)));
+every(1800, 'Payment check', async () => thankAll(await recheck(2 * 24 * 60)));
 every(600, 'Reminders', remindUnpaid);
 every(6 * 3600, 'Centre reminders', () => setting('remindCentres') && remindCentres());
 every(3600, 'Money used', () => { tx(allocate); }); // donations that came in after their expense
@@ -38,8 +41,12 @@ every(3600, 'Website', async () => {
   const { problems } = await readWebsite();
   if (problems.length) console.warn('Website not read:', problems.join('; '));
 });
+every(3600, 'New funds', findLeads);
+every(3600, 'Dues', () => runDues());
+every(600, 'Morning message', () => morning());
+every(3600, 'Quarterly report', () => prepareQuarter()); // writes again only when new facts came in
 every(6 * 3600, 'Backup', () => { const f = backupNow(); if (f) console.log('Backup:', f); });
-every(3600, 'Donor scores', () => { if (Date.now() - new Date(setting('model')?.at ?? 0) > 12 * 3600e3) scoreDonors(); });
+every(3600, 'Donor scores', async () => { if (Date.now() - new Date(setting('model')?.at ?? 0) > 12 * 3600e3) { scoreDonors(); await prepareAppeals(); } });
 // A linked number that writes to many people quickly gets blocked by WhatsApp, so it goes slowly. The Cloud API is made for it.
 every(cloudOn() ? 0.2 : 8, 'Sending', async () => { while (['simulated', 'skipped'].includes(await sendNext())) await new Promise((r) => setTimeout(r, 20)); }); // no gap when nobody was written to
 

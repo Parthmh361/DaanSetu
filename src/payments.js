@@ -18,7 +18,8 @@ const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 export class UserError extends Error {}
 
 export const rupees = (p) => `${Math.floor(p / 100)}.${String(p % 100).padStart(2, '0')}`;
-export const inr = (p) => '₹' + (p / 100).toLocaleString('en-IN', { minimumFractionDigits: p % 100 ? 2 : 0 });
+const WHOLE = new Intl.NumberFormat('en-IN'), WITH_PAISE = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2 }); // made once: this is slow
+export const inr = (p) => '₹' + (p % 100 ? WITH_PAISE : WHOLE).format(p / 100);
 
 export function toPaise(s) {
   const t = String(s).replace(/[₹,\s]/g, '');
@@ -34,7 +35,7 @@ export function normalPhone(v) {
   const d = String(v ?? '').replace(/\D/g, '').replace(/^(?:0091|91|0)(?=[6-9]\d{9}$)/, '');
   return /^[6-9]\d{9}$/.test(d) ? '91' + d : /^[1-9]\d{10,14}$/.test(d) ? d : null;
 }
-export const normalEmail = (v) => { const e = clean(v, 254)?.toLowerCase(); return e && EMAIL_RE.test(e) ? e : null; };
+export const normalEmail = (v) => { const e = clean(v, 254)?.toLowerCase(); return e && EMAIL_RE.test(e) && e !== 'void@razorpay.com' ? e : null; }; // Razorpay writes that one when the payer left the field empty
 export function sealedPan(v) {
   const pan = clean(v, 10)?.toUpperCase();
   if (!pan) return null;
@@ -186,13 +187,6 @@ export function findIntent({ amount_paise, narration = '', utr }) {
 
 export const donorHistory = (donorId) => all(`SELECT g.*, i.token FROM donation g LEFT JOIN intent i ON i.id = g.intent_id
   WHERE g.donor_id ${MINE} AND g.status IN ('received','refunded') ORDER BY g.received_at DESC, g.id DESC LIMIT 5`, donorId, donorId);
-
-export function requests() {
-  expireOld();
-  return all(`SELECT i.id, i.ref_code, i.channel, i.rail, i.purpose, i.payable_paise, i.status, i.reported_utr, i.created_at, i.expires_at, i.failed_at,
-    i.donor_name AS name, i.donor_id, d.phone FROM intent i JOIN donor d ON d.id = i.donor_id
-    WHERE i.status != 'paid' AND i.created_at > datetime('now', '-30 days') ORDER BY i.id DESC LIMIT 300`);
-}
 
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
   'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];

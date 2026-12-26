@@ -1,64 +1,47 @@
-// Drafts, approval and sending of donor reports and requests, news from the website, and Word documents.
-import { h, api, app, table, btn, act, ask, link, card, note, badge, inr, count, plural, day, when, field, filters, say, plain, download } from './ui.js';
+// Everything the team hands out: reports to donors, papers for companies, and lists for the accounts.
+import { h, api, app, can, btn, answer, act, ask, link, card, note, badge, count, plural, day, when, field, say, download } from './ui.js';
+import { bubble, about } from './question.js';
 
-const STATUS = { draft: ['To approve', 'warn'], approved: ['Approved', 'ok'], rejected: ['Not used', ''] };
-const period = (c) => { const [y, q] = c.split('-Q'); return `${['January to March', 'April to June', 'July to September', 'October to December'][q - 1]} ${y}`; };
-// 37 centres would make a long list, so the ones without a report yet are chosen from a menu.
-function another({ centres, cycle }) {
-  const left = centres.filter((c) => c.records && !c.report), pick = field({ name: 'centreId', label: 'Write one for a centre', type: 'select', options: left.map((c) => [c.id, `${c.name}, ${plural(c.records, 'record')}`]) });
-  return left.length > 0 && h('form.filters', { onsubmit: (e) => e.preventDefault() }, pick, btn('Write a draft', () => open('/api/reports', { centreId: pick.querySelector('select').value, cycle })));
-}
-const quiet = (list) => list.length > 0 && h('details', h('summary', `${plural(list.length, 'centre')} without records in this period`), h('p', list.map((c) => c.name).join(', ')), note('Their donors get the report about all centres.'));
-const open = async (path, body) => { location.hash = `#report/${(await api(path, body)).id}`; };
+const STATUS = { draft: ['To approve', 'warn'], approved: ['Sent', 'ok'], rejected: ['Not used', ''] };
+const monthName = (m, more) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', ...more });
+const lastMonths = (n) => Array.from({ length: n }, (_, i) => { const d = new Date(`${app.me.today.slice(0, 7)}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); }).map((m) => [m, monthName(m)]);
+const get = (path, params) => download(`${path}?${new URLSearchParams(params)}`);
 
-// Sentences the software found on the NGO's own website. Staff tick the ones a report may use, so nobody types an event twice.
-function newsItem(w) {
-  const rows = w.sentences.map((s) => ({ box: field({ type: 'checkbox', label: s.text }), centre: h('select', { 'aria-label': `Centre for: ${s.text}` }, h('option', { value: '' }, 'All of our work'), app.me.centres.map((c) => h('option', { value: c.id, selected: c.id === s.centreId }, c.name))) }));
-  const names = [...new Set(w.sentences.flatMap((s) => s.names))], checked = names.length > 0 && field({ type: 'checkbox', label: `I checked: these words are not names of children: ${names.join(', ')}` }), on = (box) => box.querySelector('input').checked;
-  const send = async (use) => { const { used } = await api(`/api/news/${w.id}`, { use, centres: Object.fromEntries(use.map((i) => [i, rows[i].centre.value])), checked: !!checked && on(checked) }); say(used ? `${plural(used, 'sentence')} can now be used in reports.` : 'Put aside.'); await app.refresh(); };
-  return h('li', h('div.bar', h('h3', h('a', { href: w.url, target: '_blank', rel: 'noopener' }, w.title)), h('span.mute', day(w.published_on))), rows.map((r) => h('div.newsrow', r.box, r.centre)), checked,
-    h('div.acts.left', btn('Use the ticked sentences', async () => { const use = rows.flatMap((r, i) => (on(r.box) ? [i] : [])); if (!use.length) return say('Tick at least one sentence first.', true); await send(use); }, 'pri'), btn('Not useful', () => send([]))));
-}
-const news = ({ items, read }) => card('News from the website', note('Taken word for word from the pages UPAY publishes. Tick what a report may use; the link to the page goes with it.'),
-  items.length ? h('ul.feed', items.map(newsItem)) : h('p.empty', 'Nothing new to decide.'), read && note(`Last read ${when(read.at)}.${read.problems.length ? ` Not reached: ${read.problems.join('; ')}.` : ''}`));
-
+// ---------- One button for each paper ----------
 const proposal = () => ask({
-  title: 'Proposal for a company', text: 'The cost per child comes from the expense sheets of the last three finished months, not from a guess.', ok: 'Make the draft',
-  fields: [{ name: 'cause', label: 'Cause', type: 'select', options: app.me.causes.filter((c) => !/needed most/i.test(c)).map((c) => [c, c]) }, { name: 'centreId', label: 'Centre', type: 'select', options: [['', 'All centres that sent a sheet'], ...app.me.centres.map((c) => [c.id, c.name])] },
-    { name: 'children', label: 'For how many children?', type: 'number', min: 1, max: 10000, value: 50, required: true }, { name: 'months', label: 'For how many months?', type: 'number', min: 1, max: 36, value: 12, required: true }, { name: 'company', label: 'Company (optional)', maxLength: 80 }],
-  run: (v) => download(`/api/documents/proposal?${new URLSearchParams(v)}`),
+  title: 'Proposal for a company', text: 'The cost per child comes from the expense sheets of the last three finished months.', ok: 'Make the proposal',
+  fields: [{ name: 'company', label: 'Company', maxLength: 80 }, { name: 'cause', label: 'For what', type: 'select', options: app.me.causes.filter((c) => !/needed most/i.test(c)).map((c) => [c, c]) }, { name: 'centreId', label: 'Where', type: 'select', options: [['', 'All centres'], ...app.me.centres.map((c) => [c.id, c.name])] },
+    { name: 'children', label: 'For how many children?', type: 'number', min: 1, max: 10000, value: 50, required: true }, { name: 'months', label: 'For how many months?', type: 'number', min: 1, max: 36, value: 12, required: true }],
+  run: (v) => get('/api/documents/proposal', v),
 });
-const documents = (d) => card('Word documents', note('Made from the same records. Each one is a draft: read it, change it, then send it.'), h('ul.todo',
-  h('li', h('span', h('b', 'Donor Utilisation Report'), h('br'), `What came in, what was used and what is left, ${d.cycles.find((c) => c.id === d.cycle)?.name ?? period(d.cycle)}`), btn('Download', () => download(`/api/documents/use?cycle=${d.cycle}`), 'pri')),
-  h('li', h('span', h('b', 'Proposal'), h('br'), 'With the real cost per child and how the company will be kept informed'), btn('Make one', proposal)),
-  h('li', h('span', h('b', 'Statement of expenditure'), h('br'), 'For one company and its accountant. Open the company under Donors.'), link('#donors', 'Find the company', 'btn'))));
+async function company() {
+  const rows = await api('/api/donors?find=companies');
+  if (!rows.length) return say('No company is saved yet. Open a person under People and change “This is” to “A company”.', true);
+  await ask({ title: 'Report for a company', ok: 'Make the report', fields: [{ name: 'donor', label: 'Which company?', type: 'select', options: rows.map((d) => [d.id, d.name ?? about(d)]) }], run: (v) => get('/api/documents/statement', v) });
+}
+const cash = () => ask({ title: 'Cash book', text: 'The daily log, the deposits and the cash still with volunteers.', ok: 'Make the cash book', fields: [{ name: 'month', label: 'Month', type: 'select', options: lastMonths(12) }], run: (v) => get('/api/documents/cash', v) });
+const list = () => ask({ title: 'List of all donations', ok: 'Make the list', fields: [{ name: 'from', label: 'From', type: 'date', required: true, value: `${app.me.today.slice(0, 7)}-01` }, { name: 'to', label: 'To', type: 'date', required: true, value: app.me.today }], run: (v) => get('/api/export/donations.csv', v) });
+function tax() {
+  const [y, m] = app.me.today.split('-').map(Number), now = m >= 4 ? y : y - 1;
+  return ask({ title: 'List for the tax form', text: 'One line for each donor, with PAN and address. The last column says what is missing.', ok: 'Make the list', fields: [{ name: 'from', label: 'Financial year', type: 'select', value: m < 7 && m >= 4 ? now - 1 : now, options: [0, 1, 2, 3].map((n) => [now - n, `April ${now - n} to March ${now - n + 1}`]) }], run: (v) => get('/api/export/year.csv', v) });
+}
+const PAPERS = [
+  ['approve', 'Report for a company', 'What they gave, what it paid for and what happened there. Word', company], ['approve', 'Proposal', 'With the real cost per child from your own expense sheets. Word', proposal],
+  ['money', 'Cash book', 'Daily log and deposit record of one month. Word', cash], ['pan', 'Tax list', 'Names, PAN, address and amounts of one year. Excel', tax], ['money', 'All donations', 'Every donation between two days. Excel', list],
+];
 
+const quarter = (q) => h('li.bar', h('span', link(`#quarter/${q.cycle}`, q.name), h('small', q.open ? 'Written. It waits for your yes.' : q.sent ? `Went to ${plural(q.sent, 'donor')}` : q.over ? 'No report' : 'The app is collecting the facts. It writes the report when the quarter ends.')), q.open ? badge('Ready', 'warn') : q.sent ? badge('Sent', 'ok') : null);
 export const reports = {
   title: 'Reports',
-  load: async ({ params }) => { const [d, fresh] = await Promise.all([api(`/api/reports?${new URLSearchParams(params)}`), api('/api/news')]); return { ...d, news: fresh }; },
+  load: async () => (can('approve') ? api('/api/reports') : {}),
   view: (d) => [
-    h('section.card', h('div.bar', h('h2', 'Reports to donors'), filters('reports', { cycle: d.cycle }, [{ name: 'cycle', label: 'Period', type: 'select', options: d.cycles.map((c) => [c.id, c.name]) }])),
-      note('Written from the expense sheets, the website and field updates. Each donor gets at most one report per period: the one from the centre or cause they gave to. Approve “All centres together” last; it goes to everyone who has not had one yet.'),
-      table([
-        ['Centre', (c) => h('b', c.name)],
-        ['Records', (c) => (c.records === null ? '' : count(c.records)), 'r num'],
-        ['Report', (c) => (c.report ? [badge(...STATUS[c.report.status]), h('small', c.report.written_by === 'AI' ? 'Draft by AI' : 'Draft from the template')] : 'Not written')],
-        ['', (c) => h('div.acts', c.report ? link(`#report/${c.report.id}`, c.report.status === 'draft' ? 'Read and approve' : 'Open', `btn ${c.report.status === 'draft' ? 'pri' : ''}`) : btn('Write a draft', () => open('/api/reports', { centreId: c.id, cycle: d.cycle }), 'pri'))],
-      ], d.centres.filter((c) => c.report || c.id === null)), another(d), quiet(d.centres.filter((c) => c.records === 0 && !c.report))),
-    news(d.news), documents(d),
-    card('Requests for support', note('Only for donors who agreed to such messages, and at most once in 30 days. Loyal donors and open complaints are left out.'), table([
-      ['Who', (p) => [h('b', p.name), h('small', plural(p.donors, 'donor fits', 'donors fit'))]],
-      ['Their last donation was for', (p) => p.select],
-      ['', (p) => h('div.acts', p.donors > 0 && btn('Write a draft', () => open('/api/appeals', { purpose: p.id, cause: p.select.value })))],
-    ], Object.entries(d.purposes).map(([id, p]) => ({ id, ...p, select: h('select', { 'aria-label': `${p.name}: cause of the last donation` }, app.me.causes.map((c) => h('option', c))) })))),
-    card('Latest', table([
-      ['Report', (r) => [link(`#report/${r.id}`, r.kind === 'appeal' ? `${d.purposes[r.segment]?.name ?? 'Request'}: ${r.cause}` : r.centre ?? 'All centres together'), h('small', r.kind === 'appeal' ? 'Request for support' : period(r.cycle))]],
-      ['Status', (r) => badge(...STATUS[r.status])], ['Decided by', (r) => r.decided_by ?? ''], ['Messages', (r) => (r.messages ? `${count(r.messages)}${r.waiting ? `, ${count(r.waiting)} waiting` : ''}` : ''), 'num'], ['Written', (r) => when(r.created_at), 'nowrap'],
-    ], d.recent, 'No reports yet.')),
+    d.quarters && card('Quarterly report to donors', h('ul.rows', d.quarters.map(quarter))),
+    h('div.tiles', PAPERS.filter(([what]) => can(what)).map(([, title, more, make]) => answer(title, more, make, 'tile'))),
+    d.requests?.length > 0 && card('Requests sent to donors', h('ul.rows', d.requests.map((r) => h('li.bar', h('span', link(`#report/${r.id}`, r.name), h('small', [r.messages && `${count(r.messages)} donors${r.waiting ? `, ${count(r.waiting)} still waiting` : ''}`, r.decided_by && `decided by ${r.decided_by}`, when(r.created_at)].filter(Boolean).join(', '))), badge(...STATUS[r.status]))))),
   ],
 };
 
-const SENT = { queued: 'waiting', paused: 'paused', sending: 'going out', sent: 'sent', delivered: 'delivered', read: 'read', failed: 'could not be sent', skipped: 'left out', simulated: 'practice only', held: 'left out, to compare' };
+const SENT = { queued: 'waiting', paused: 'paused', sending: 'going out', sent: 'sent', delivered: 'delivered', read: 'read', failed: 'could not be sent', skipped: 'left out', simulated: 'practice only' };
 
 function draft(r) {
   const records = new Map(r.facts.records.map((x) => [x.id, x])), appeal = r.kind === 'appeal', rows = h('div.sentences');
@@ -91,7 +74,7 @@ function draft(r) {
             x.source_url ? h('p', h('a', { href: x.source_url, target: '_blank', rel: 'noopener' }, 'Read it on the website')) : x.raw_text && h('p.mute', x.id < 0 ? x.raw_text : `Sent: “${x.raw_text}”`)))),
           r.photos.length > 0 && h('div.photos', r.photos.map((src) => h('img', { src, alt: 'Approved photo' }))))),
     r.sample && sample(r),
-    h('section.card.decide', h('h2', 'Decide'), h('p', r.donors ? `This goes to ${plural(r.donors, 'donor')} who agreed to ${appeal ? 'requests' : 'news and have no report for this period yet'}. Cost: about ${inr(r.cost)}.` : 'No donor would get this now: nobody who fits has agreed to such messages, or they already have one.'),
+    h('section.card.decide', h('h2', 'Decide'), h('p', r.donors ? `This goes to ${plural(r.donors, 'donor')} who agreed to ${appeal ? 'requests' : 'news and have no report for this period yet'}.` : 'No donor would get this now: nobody who fits has agreed to such messages, or they already have one.'),
       problems > 0 && h('p.warnbox', `${plural(problems, 'problem')} must be fixed before this can be approved.`), checked,
       h('div.acts.left', btn('Approve and send', async () => {
         if (dirty) { await save(); say('Your changes were saved. Please read the text once more, then approve.'); return app.refresh(); }
@@ -101,7 +84,7 @@ function draft(r) {
       }, 'pri'), btn('Send back', () => act({ title: 'What is wrong with this draft?', ok: 'Send back', fields: [{ name: 'note', label: 'Reason', type: 'textarea', required: true, maxLength: 300 }], run: (v) => api(`/api/reports/${r.id}/decide`, { approve: false, note: v.note }) }, 'Sent back. You can write a new draft from the Reports page.')))),
   ];
 }
-const sample = (r) => card('What one donor receives', note('Name, amount, date and cause are filled in from our own records, never by AI.'), h('div.bubble', plain(r.sample.body).split('\n').map((line) => h('p', line || '\u00a0'))),
+const sample = (r) => card('What one donor receives', note('Name, amount, date and cause are filled in from our own records, never by AI.'), bubble(r.sample.body),
   r.kind === 'story' && h('div.acts.left', h('a.btn', { href: `/api/reports/${r.id}/pdf?donor=${r.sample.donor}`, target: '_blank', rel: 'noopener' }, 'Open the PDF')));
 
 export const report = {
@@ -109,10 +92,11 @@ export const report = {
   load: ({ arg }) => api(`/api/reports/${arg}`),
   heading: (r) => r.title,
   view(r) {
-    if (r.status === 'draft') return [h('p.crumb', link('#reports', 'All reports')), ...draft(r)];
+    const back = h('p.crumb', r.cycle ? link(`#quarter/${r.cycle}`, 'The whole quarter') : link('#reports', 'All reports'));
+    if (r.status === 'draft') return [back, ...draft(r)];
     const waiting = r.messages.queued ?? 0, paused = r.messages.paused ?? 0, story = r.kind === 'story';
     return [
-      h('p.crumb', link('#reports', 'All reports')),
+      back,
       h('section.card', h('div.bar', h('h2', r.status === 'approved' ? 'Sending' : 'Not used'), badge(...STATUS[r.status])), h('p', `${r.decided_by ? `Decided by ${r.decided_by} on ${day(r.decided_at)}. ` : ''}${r.note ?? ''}`),
         Object.keys(r.messages).length > 0 && h('ul.plain', Object.entries(r.messages).map(([k, n]) => h('li', `${count(n)} ${SENT[k]}`))),
         h('div.acts.left', waiting > 0 && btn('Pause sending', async () => { await api(`/api/reports/${r.id}/pause`, { on: true }); await app.refresh(); }), paused > 0 && btn('Continue sending', async () => { await api(`/api/reports/${r.id}/pause`, { on: false }); await app.refresh(); }, 'pri'),
