@@ -1,13 +1,18 @@
 # DaanSetu
 
-DaanSetu does the paperwork of an NGO's donation team. It reads the money and messages the NGO already gets, does the follow-up itself, and asks staff only what it cannot decide, one question at a time, on one page or on WhatsApp.
+DaanSetu runs an NGO's donor work by itself. One real event at a centre becomes a donor update, a public post and a company proposal, without anyone logging in. And it shows which messages brought donations.
 
-1. **Who paid, and receipts.** It reads the bank statement, bank SMS, Razorpay, payment screenshots and one sentence about cash. It asks "Who is it?" once for each payer and remembers the UPI ID.
-2. **Reports by themselves.** It reads the NGO's website, the centres' WhatsApp groups, a photo of the monthly paper report and the expense sheet. After each quarter it writes one report for each centre and one for all of them, also as Word and PowerPoint. Staff approve once.
-3. **New funds.** It lists companies to ask, each with a reason: donors who work there, past partners, CSR news, the government's CSR list. Every night it also looks for open calls for proposals, says who can apply and when they close, reminds staff before the last day and again before the next year's call. It makes the proposal with the real cost per child and asks a week later what they said.
+**The autopilot.** What it writes goes to the team's WhatsApp as a preview. A day after a phone received it, it goes out, unless somebody replies STOP. Only what a person must decide becomes a question, on one page or on WhatsApp. One switch in the settings turns the autopilot off.
+
+1. **Who paid, and receipts.** Razorpay payments come with phone and e-mail and are booked at once; every night the app also asks Razorpay for the full list, so nothing is lost and no file is exported. It also reads the bank statement, bank SMS, payment screenshots and one sentence about cash. It asks "Who is it?" once for each payer and remembers the UPI ID.
+2. **Reports by themselves.** It reads the NGO's website and its photos, its own Instagram posts, the centres' WhatsApp groups, a photo of the monthly paper report and the expense sheet. After each quarter it writes one report for each centre and one for all of them, also as Word and PowerPoint.
+3. **New funds.** It reads what companies say on their own CSR pages, if their rules for robots allow it, and writes a proposal that answers their words with the NGO's centres and latest events. It lists companies to ask, each with a reason: donors who work there, past partners, CSR news, the government's CSR list. Every night it also looks for open calls for proposals, says who can apply and when they close, reminds staff before the last day and again before the next year's call. The proposal has the real cost per child. A person sends it, and the app asks a week later what they said.
 4. **Dues.** Member fees, monthly donations and promises: two WhatsApp messages with a payment link, then a call card for staff.
 5. **Answers.** "December me kitna aaya?" gives a number and a table. On Monday the founder gets five lines.
-6. **What to do next.** It counts which groups of donors give again, or give for a cause, clearly more often than others, shows the numbers and asks "Invite them?". Donors may add their birthday: it brings a yearly greeting and an answer by age group.
+6. **What to do next.** It counts which groups of donors give again, or give for a cause, clearly more often than others, shows the numbers and invites them. Donors may add their birthday: it brings a yearly greeting and an answer by age group.
+
+7. **Does asking work?** One in ten suitable donors, picked by chance, is not asked. After 30 days the app compares both groups. A request that brings next to nothing is stopped. With few donors it says "not known yet".
+8. **New donors.** At most three Instagram posts a week from real news and the NGO's own photos, around giving days such as Daan Utsav and Diwali. It learns which themes reach people, asks new donors how they found the NGO, and says where a donation camp or a paid advert makes sense. It never spends money.
 
 It is one Node.js program with one database file. It works without any keys; each key you add switches on one more service.
 
@@ -32,7 +37,7 @@ You need Node.js 22.13 or newer.
    `seed` makes 30,000 donors in `demo.db` (about 40 seconds) and prints the staff sign-ins. The centres, causes and website news are UPAY's own; the people and the money are made up, and every page says so. Your real database is never touched.
 3. Open http://localhost:3000/admin. Sign in as `accounts`, `fund`, `sunita` or `imran` with the printed password, or as `admin`. Each role gets its own questions.
 4. As `accounts`, answer "Who is it?" and type *cash 500 Ramesh 98200 00000 education* in the box.
-5. As `fund`, read and send the July to September report, and make a proposal for a company.
+5. As `fund`, look at **Going out next**, stop one item, send another now, and make the proposal for ICICI Academy for Skills.
 6. The files in `samples/` can be dropped on the page Today: an offline form, a bank statement, a Razorpay list and an expense sheet. Take them in the order of their numbers.
 
 Seed again before each demo, because all dates start from today.
@@ -51,7 +56,8 @@ For a live WhatsApp chat, start with WhatsApp on. In PowerShell: `$env:WHATSAPP=
 |---|---|---|
 | Razorpay payment links | `RAZORPAY_*` | Donors pay a UPI QR straight into the NGO's account, confirmed by the bank's SMS or by Accounts |
 | WhatsApp Cloud API | `WHATSAPP_*` | An ordinary WhatsApp number, linked with the QR on the Settings page |
-| AI for report texts, unclear messages, photos of paper reports | `AI_KEY` | Fixed templates and rules; paper reports are typed |
+| AI for reports, posts, CSR pages, photos, unclear messages | `AI_KEY` | Fixed templates and rules; paper reports are typed; each photo from the website is a question |
+| Instagram, the NGO's own account | `IG_TOKEN`, see [docs/INSTAGRAM.md](docs/INSTAGRAM.md) | Nothing is read or posted there; a demo only plays it |
 | PAN fields | `PAN_KEY` | Hidden |
 | Email when WhatsApp fails | `BREVO_API_KEY`, `EMAIL_FROM` | A task for staff |
 | Automatic bank SMS | `SMS_*`, `BANK_*` | Accounts confirms UPI payments by hand or imports the statement |
@@ -79,6 +85,7 @@ Everything else needs no key. The website addresses are on the Settings page. Th
 | `report_correction` | Utility | Namaste {{1}}, please note this change. {{2}} Reply here if you have a question. |
 | `centre_reminder` | Utility | Namaste! We have no update from {{1}} for {{2}} days. Please type what happened, for example: aaj 42 bachche aaye, maths test hua |
 | `reminder` | Utility (Meta may move it to Marketing) | Namaste {{1}}, {{2}} |
+| `going_out` | Utility | Good morning {{1}}. Tomorrow at this time I send: {{2}}. Reply STOP to stop all of it, or STOP and the number to stop one. |
 | `questions` | Utility | Good morning {{1}}, {{2}} questions about donations wait for your answer. Reply to this message to see the first one. |
 | `week` | Utility | Good morning {{1}}. Last week: {{2}} |
 
@@ -94,7 +101,8 @@ A Meta test number can write only to phones registered with it. That is enough f
 
 - Names, phone numbers, emails, PAN and UPI IDs are removed before anything is sent. Payment screenshots are read on your own computer.
 - The photo of a paper report is the one exception: it goes to Groq as it is. That stays off until the admin allows it on the Settings page. Ask the centres to cover names first.
-- AI cannot pay, send or delete. Code checks every number it writes, and staff approve every text.
+- Photos from the NGO's own website and Instagram, which are public already, are also shown to it, to ask whether somebody can be recognised. Photos from WhatsApp groups never are.
+- AI cannot pay, send or delete. Code checks every number and name it writes. A text that fails the check stays a question for staff.
 - Another provider with the same kind of interface: set `AI_URL`, `AI_MODEL` and `AI_PHOTO_MODEL`.
 
 ### Bank SMS phone (for UPI without a gateway)
@@ -132,7 +140,9 @@ Each NGO gets its own copy with its own database file.
 | `src/staff.js` | The same for staff on WhatsApp, the message at nine and the Monday summary |
 | `src/imports.js`, `src/sheet.js`, `src/zip.js`, `src/screenshot.js` | Whose payment is it? Reading CSV, Excel and payment screenshots |
 | `src/payments.js`, `src/razorpay.js`, `src/alerts.js` | Payment requests and receipts; Razorpay; bank SMS |
-| `src/dues.js`, `src/leads.js`, `src/grants.js` | Member fees, monthly donations and promises; companies to ask; calls for proposals |
+| `src/autopilot.js`, `src/proof.js` | Preview, a day of waiting, STOP, sending; who is not asked, and the comparison |
+| `src/instagram.js`, `src/posts.js` | The NGO's own Instagram through Meta's API; posts, giving days, camps, adverts |
+| `src/dues.js`, `src/leads.js`, `src/grants.js`, `src/csr.js` | Member fees, monthly donations and promises; companies to ask; calls for proposals; companies' own CSR pages |
 | `src/ideas.js`, `src/birthdays.js` | Patterns in the NGO's own donations; birthday wishes |
 | `src/website.js`, `src/groups.js`, `src/activities.js` | Facts from the website, the WhatsApp groups and the centres' own updates and photos |
 | `src/reports.js`, `src/documents.js`, `src/docx.js`, `src/pptx.js`, `src/pdf.js` | Report texts, checks, approval, sending; the Word, PowerPoint and PDF files |
@@ -143,23 +153,26 @@ Each NGO gets its own copy with its own database file.
 | `src/growth.js`, `src/model.js` | Donor groups and next steps; the donor model |
 | `src/auth.js`, `src/secure.js`, `src/db.js` | Sign-in, roles, two-step codes; encryption; tables, upgrades, backups |
 | `public/donate.html`, `public/admin.html`, `public/ui/` | Donor page; staff pages |
-| `data/partners.json` | UPAY's past partners from its annual report 2020-21 |
+| `data/partners.json`, `data/companies.json`, `data/occasions.json` | UPAY's past partners from its annual report 2020-21; companies whose CSR page is read; giving days |
 | `scripts/` | `seed`, `demo`, `test-month`, `simulate-sms`, `register-phone`, `backtest`, `letter-test` |
 
 ## Tests
 
 - `npm test` takes a few seconds and needs no keys.
-- `npm run test-month` plays three months of 300 made-up payments and counts how many needed a person (about 10 seconds).
+- `npm run test-month` plays three months of 300 made-up payments and counts how many needed a person (about 10 seconds). Nine of ten come by Razorpay; `npm run test-month -- mixed` plays an NGO with much cash and direct UPI.
 - `npm run backtest` repeats the test of the donor model on public data. The script says where to download the file.
 - `npm run letter-test` repeats our test of “it has been used” on 4.6 million public donations. It takes a minute; the first time it downloads 750 MB to `data/donorschoose/`, which takes one to two hours. The last result is in `data/letter-test.json`.
 
 ## Known limits
 
-- **Not yet tried against the real services:** Razorpay, the WhatsApp Cloud API, Groq and Brevo were tested with stand-ins. Try each once with test keys before showing it.
+- **Not yet tried against the real services:** Razorpay, the WhatsApp Cloud API, Groq, Instagram and Brevo were tested with stand-ins. Try each once with test keys before showing it.
 - **"Oldest donation first" is a rule, not a trace.** All money lies in one account, so the app says what a donation *supported*. The NGO's treasurer must agree to the rule and to which budget head belongs to which cause (Settings).
 - **The list starts on 1 April** of the financial year of the first sheet. Money carried over from before is not in it.
 - **Expense sheets** were tested with our own files, built from the columns in UPAY's Financial Policy. A real sheet may need one more column name in `COLUMNS` in `src/ledger.js`.
-- **Websites** must run on WordPress. Instagram and Facebook are not read, because that needs the NGO's own login.
+- **Automatic sending has a price:** a mistake that passes the checks goes out if nobody reads the preview.
+- **The comparison needs people.** Requests to fewer than 50 donors are not compared, and a clear answer needs hundreds. In the demo one result is built in and marked in `scripts/last-days.js`.
+- **Companies' pages:** many large firms refuse programs (Infosys, TCS, NTPC, Cummins and Persistent did on 26 Dec 2026). The app then leaves them alone. A sentence chosen without AI can miss the point, so read the proposal.
+- **Websites** must run on WordPress. Facebook is not read, and other NGOs' Instagram numbers are not compared: both need a further login at Meta.
 - **Linked WhatsApp number:** unofficial, and WhatsApp may block the number. It sends slowly for that reason. Use the Cloud API for real donors.
 - **WhatsApp groups:** group messages arrive only while the linked number is connected. Older ones come in with WhatsApp's own export (group, **Export chat**, without media).
 - **Handwriting** on a paper report is easy to misread, so a person confirms the sentence before it counts.

@@ -8,6 +8,8 @@ const { transport, wa } = await import('../src/whatsapp.js');
 const { web } = await import('../src/website.js');
 const { findLeads, readFundNews, allLeads } = await import('../src/leads.js');
 const { cards, answer, forgetCards } = await import('../src/cards.js');
+const { companySite } = await import('../src/csr.js');
+companySite.get = async () => ({ status: 404 });
 const { drop } = await import('../src/box.js');
 const { xlsx } = await import('../scripts/xlsx.js');
 

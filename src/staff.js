@@ -11,10 +11,11 @@ import { say, saveCash, drop } from './box.js';
 import { searchPeople } from './people.js';
 import { proposal } from './documents.js';
 import { week } from './ask.js';
+import { stopByText } from './autopilot.js';
 
 const opt = (id, title, more) => ({ id, title, more }), lines = (...x) => x.flat().filter(Boolean).join('\n'), parts = (...x) => x.filter(Boolean).join('\n\n');
-// A photo of children is not sent round once more: it is looked at in the app. An id with "|" could not be told apart in an answer.
-const mine = (staff) => cards(staff).filter((c) => !c.photo && !c.id.includes('|'));
+// A photo from a centre is not sent round once more: it is looked at in the app. One that is public already comes with its address. An id with "|" could not be told apart in an answer.
+const mine = (staff) => cards(staff).filter((c) => (!c.photo || c.url) && !c.id.includes('|'));
 const page = (go) => (site() ? `Please open it here: ${site()}/admin#${go}` : 'Please open the app on the computer for this.');
 
 // ---------- Questions ----------
@@ -155,6 +156,7 @@ export async function noted(c, out) { c.state.cash = out.cash; return askCash(c)
 
 export async function staffSays(c) {
   const { m, staff, state: s } = c, tap = tapped(m, s.options);
+  if (can(staff, 'approve') && /^\W*(?:stop|roko|ruko)\b/i.test(m.text)) { delete s.typing; return reply(c, { text: stopByText(m.text, staff.login) }); } // before everything else: it must always work
   if (m.voice) return reply(c, { text: 'I cannot listen to voice notes yet. Please type it.' });
   if (await handled(c, tap)) return;
   if (m.photo) return readFile(c, { file: 'photo.jpg' }, await m.photo());

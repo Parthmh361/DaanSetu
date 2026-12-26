@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { all, get, run, audit, setting, istDay, DB_PATH } from './db.js';
 import { readUpdate, readCause } from './text.js';
-import { readFieldUpdate } from './ai.js';
+import { readFieldUpdate, readPhoto } from './ai.js';
 import { UserError } from './payments.js';
 
 export const MEDIA_DIR = process.env.MEDIA_DIR || join(dirname(DB_PATH), 'media');
@@ -48,14 +48,14 @@ export function confirmActivity(id, by) {
   return getActivity(id);
 }
 
-export function savePhoto(activityId, data) {
+export function savePhoto(activityId, data, from = null) {
   const jpg = data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff, png = data.subarray?.(0, 4).toString('latin1') === '\x89PNG';
   if (!Buffer.isBuffer(data) || (!jpg && !png)) throw new UserError('Please send the photo as a JPG or PNG picture.');
   if (data.length > 10e6) throw new UserError('This photo is larger than 10 MB. Please send a smaller one.');
   const file = `${randomUUID()}.${jpg ? 'jpg' : 'png'}`;
   mkdirSync(MEDIA_DIR, { recursive: true });
   writeFileSync(join(MEDIA_DIR, file), data);
-  return Number(run('INSERT INTO media(activity_id, file, mime) VALUES (?,?,?)', activityId, file, jpg ? 'image/jpeg' : 'image/png').lastInsertRowid);
+  return Number(run('INSERT INTO media(activity_id, file, mime, source_url) VALUES (?,?,?,?)', activityId, file, jpg ? 'image/jpeg' : 'image/png', from).lastInsertRowid);
 }
 // The bytes of a photo donors may see, or null: consent may have been withdrawn since a draft was written.
 export function photoFile(mediaId) {
@@ -68,4 +68,13 @@ export function setPhotoConsent(mediaId, consent, by) {
   if (consent === 'refused') rmSync(join(MEDIA_DIR, m.file), { force: true }); // no reason to keep a child's photo nobody may use
   run('UPDATE media SET consent = ?, approved = 0 WHERE id = ?', consent, mediaId);
   audit(by, 'photo.consent', `photo:${mediaId}`, { consent });
+}
+// A photo the NGO published itself. Only these are looked at by AI; photos from the centres' groups never leave this computer.
+export async function keepPublicPhoto(activityId, data, from) {
+  const id = savePhoto(activityId, data, from), seen = await readPhoto(data);
+  if (!seen?.clear) return id; // stays a question for staff
+  setPhotoConsent(id, 'no child shown', 'AI');
+  run('UPDATE media SET approved = 1 WHERE id = ?', id);
+  audit('AI', 'photo.approve', `photo:${id}`, { from });
+  return id;
 }

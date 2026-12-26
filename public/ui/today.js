@@ -1,6 +1,6 @@
 // The start page: one question at a time, what was done without staff, and one box for everything else.
 import { h, api, app, can, btn, answer, link, card, note, field, values, table, inr, plural, day, say } from './ui.js';
-import { question, findPerson } from './question.js';
+import { question, findPerson, bubble } from './question.js';
 
 const MONTHS = () => Array.from({ length: 12 }, (_, i) => { const d = new Date(`${app.me.today.slice(0, 7)}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - i); return [d.toISOString().slice(0, 7), d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })]; });
 const personLine = (p) => h('li', link(`#person/${p.id}`, p.name), p.more && h('small', p.more));
@@ -12,7 +12,7 @@ async function done(out) {
   await app.refresh();
 }
 const undo = async (ids, text) => { for (const id of ids) await api(`/api/undo/${id}`, {}); await done({ say: text }); };
-const said = () => last && Date.now() - last.at < 60e3 && h('p.done-note.bar', { role: 'status' }, last.say, last.undo && btn('Undo', () => undo(last.undo, 'Taken back. The question is here again.'), 'plainbtn'));
+const said = () => last && Date.now() - last.at < (last.mail ? 600e3 : 60e3) && h('p.done-note.bar', { role: 'status' }, last.say, last.mail && h('a.btn', { href: `mailto:${encodeURIComponent(last.mail.to)}?subject=${encodeURIComponent(last.mail.subject)}&body=${encodeURIComponent(last.mail.text)}` }, 'Open the e-mail'), last.undo && btn('Undo', () => undo(last.undo, 'Taken back. The question is here again.'), 'plainbtn'));
 
 // ---------- The box ----------
 function makeBox() {
@@ -90,9 +90,22 @@ addEventListener('paste', (e) => { if (here() && e.clipboardData.files.length) {
 
 const doneList = (list) => card('Done without you', note('Since yesterday morning'), list.length ? h('ul.rows', list.map((x) => h('li', x.list?.length ? h('details', h('summary', x.text), h('ul.rows', x.list.map((g) => h('li.bar', h('span', link(`#person/${g.donor}`, g.text), h('small', g.more)), g.undo && btn('Not right', () => undo(g.undo, 'Taken back. It is a question now.')))))) : x.text))) : h('p.empty', 'Nothing yet.'));
 
+// What leaves by itself, with a button that stops it.
+const when24 = (at) => new Date(at).toLocaleString('en-IN', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const STATE = (x, phones) => (x.status === 'gone' ? `Sent ${when24(x.at)}${x.left ? `. ${plural(x.left, 'message')} still waiting` : ''}` : x.status === 'stopped' ? 'Stopped' : x.at ? `Goes out ${when24(x.at)}` : x.told ? 'Waits until a phone has received the preview' : phones ? 'The preview goes to your phones next' : 'Waits: no phone for the preview');
+function nextUp(d) {
+  const { on, phones, list } = d.next, change = async (x, what, text) => { await api(`/api/outgoing/${x.id}/${what}`, {}); await done({ say: text }); };
+  if (!on) return card('Going out next', h('p', 'The autopilot is off, so the app asks before it sends anything.'), can('settings') && h('p', link('#settings', 'Turn it on in the settings')));
+  const row = (x) => h('li.bar', h('span', `${x.text[0].toUpperCase()}${x.text.slice(1)}`, h('small', STATE(x, phones)), (x.sample || x.photo) && h('details', h('summary', 'See it'), x.photo && h('img.shown', { src: x.photo, alt: 'The photo of the post', loading: 'lazy' }), x.sample && bubble(x.sample)), x.read && h('small', link(`#${x.read}`, 'Read it all'))),
+    h('div.acts', x.status !== 'gone' && btn(x.status === 'stopped' ? 'Send it after all' : 'Send now', () => change(x, 'send', 'Sent.'), 'plainbtn'), (x.status === 'waiting' || x.left > 0) && btn('Stop', () => change(x, 'stop', x.status === 'gone' ? 'Stopped. What was still waiting is not sent.' : 'Stopped. It does not go out.'))));
+  return card('Going out next', note('You need not do anything. A phone of your team gets a preview, and a day later it goes out.'), !phones && h('p.warnbox', 'Nobody can get the preview yet, so nothing goes out. Add a WhatsApp number to a fundraising person in the settings.'),
+    list.length ? h('ul.rows', list.slice(0, 3).map(row)) : h('p.empty', 'Nothing is planned.'), list.length > 3 && h('details', h('summary', `Show ${list.length - 3} more`), h('ul.rows', list.slice(3).map(row))));
+}
+const worked = (list) => card('What worked', list.length ? h('ul.rows', list.map((t) => h('li', t))) : h('p.empty', 'The first result comes 30 days after a request. One in ten suitable donors is not asked, so you see what asking really brings.'));
+
 export default {
   title: 'Today', live: true,
-  same: (d) => [d.cards.map((c) => [c.id, c.text]), d.done.map((x) => x.text), d.problems, d.today], // links to photos change all the time
+  same: (d) => [d.cards.map((c) => [c.id, c.text]), d.done.map((x) => x.text), d.problems, d.today, d.worked, d.next && [d.next.on, d.next.phones, d.next.list.map((x) => [x.id, x.text, x.sample, x.status, x.at, x.told, x.left])]], // links to photos change all the time
   load: () => api('/api/today'),
   view(d) {
     if (box?.who !== app.me.login) box = makeBox();
@@ -100,8 +113,8 @@ export default {
     return [
       ...d.problems.map((p) => h('p.warnbox', `${p.text} `, p.go && link(`#${p.go}`, 'Open settings'))),
       h('div', { className: office ? 'split' : 'narrow' },
-        h('div.view', said(), first ? question(first, { step: `${plural(d.cards.length, 'question')} for you`, done, chooseFile: box.choose }) : h('section.card.question', h('h2', { tabIndex: -1, 'data-focus': '' }, office ? 'No open questions.' : 'All done. Thank you!'), note(office ? 'The app goes on by itself. A new question appears here.' : 'Write here when something happens at the centre.')), box.node),
-        office && h('div.view', d.today && card('Today so far', h('p.sum', inr(d.today.paise)), note(`from ${plural(d.today.donations, 'donation')}, ${day(app.me.today)}`)), doneList(d.done))),
+        h('div.view', said(), d.next && nextUp(d), first ? question(first, { step: office && d.next?.on ? `${plural(d.cards.length, 'thing')} only a person can decide` : `${plural(d.cards.length, 'question')} for you`, done, chooseFile: box.choose }) : h('section.card.question', h('h2', { tabIndex: -1, 'data-focus': '' }, office ? 'No open questions.' : 'All done. Thank you!'), note(office ? 'The app goes on by itself. A new question appears here.' : 'Write here when something happens at the centre.')), box.node),
+        office && h('div.view', d.today && card('Today so far', h('p.sum', inr(d.today.paise)), note(`from ${plural(d.today.donations, 'donation')}, ${day(app.me.today)}`)), d.next && worked(d.worked), doneList(d.done))),
     ];
   },
 };

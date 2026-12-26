@@ -70,12 +70,13 @@ function place(d, r, today, rules, high) {
   if (r.recencyDays <= 365 && r.years >= rules.loyalYears) return ['Loyal', 'report', `Gave in ${r.years} of the last 5 years. Extra requests can reduce giving here`];
   if (d.monthly) return ['Monthly', 'report', 'Gives every month already'];
   if (r.recencyDays > rules.lapsedDays) return ['Lapsed', 'winback', `Last donation ${months} months ago. One message about their past cause`];
+  const since = d.report_at ? today - num(d.report_at) : null, ready = since !== null && since >= rules.askAfterReportDays && since <= 90;
+  if (r.count === 1 && ready) return ['First donation', 'second', `Gave once, ${months} months ago, and read a report ${since} days ago. One request, and only this one`]; // most first donors never give again, so waiting for a habit is waiting too long
   if (overdue) {
-    const since = d.report_at ? today - num(d.report_at) : null, ready = since !== null && since >= rules.askAfterReportDays && since <= 90;
     const why = `Usually gives every ${Math.round(r.usualGapDays)} days; last donation was ${r.recencyDays} days ago`;
     return ready ? ['At risk', 'ask', `${why}. A report went out ${since} days ago`] : ['At risk', 'report', `${why}. Send a report first, and ask about ${rules.askAfterReportDays} days later`];
   }
-  if (r.recentCount >= rules.repeatDonations) return ['Repeat', 'autopay', `Gave ${r.recentCount} times in 12 months. Offer monthly giving`];
+  if (r.count > 2 && r.recentCount >= rules.repeatDonations) return ['Repeat', 'autopay', `Gave ${r.recentCount} times in 12 months. Offer monthly giving`];
   return ['Active', 'report', 'Nothing to ask now. Keep them informed'];
 }
 
@@ -86,6 +87,7 @@ export function scoreDonors() {
   years.sort((a, b) => b - a);
   const high = years.length >= 20 ? Math.max(years[Math.floor((years.length * rules.highPercent) / 100)], 1) : Infinity; // a top 5% of three people means nothing
   const people = states();
+  const chances = learned.model ? [...known.values()].map((r) => predict(learned.model, vector(r)).chance) : [], unlikely = chances.reduce((a, b) => a + b, 0) / (chances.length || 1) / 4;
   tx(() => {
     run('DELETE FROM score');
     for (const d of people) {
@@ -93,7 +95,7 @@ export function scoreDonors() {
       if (!r) continue;
       let [segment, action, reason] = place(d, r, today, rules, high);
       const guess = learned.model && predict(learned.model, vector(r)), expected = guess && guess.chance * guess.amount;
-      if (guess && ['ask', 'winback', 'autopay'].includes(action) && expected <= cost) [action, reason] = ['none', `${reason}. But a message costs about as much as it is likely to bring`];
+      if (guess && ['ask', 'winback', 'autopay', 'second'].includes(action) && (expected <= cost || guess.chance < unlikely)) [action, reason] = ['none', `${reason}. But ${expected <= cost ? 'a message costs about as much as it is likely to bring' : 'they are very unlikely to give now, and each request they do not want costs goodwill'}`];
       run('INSERT INTO score(donor_id, segment, action, reason, probability, expected_paise, value_paise, model_version) VALUES (?,?,?,?,?,?,?,?)',
         d.id, segment, action, reason, guess ? guess.chance : null, guess ? Math.round(guess.amount * 100) : null, r.yearPaise, learned.model ? version : null);
     }

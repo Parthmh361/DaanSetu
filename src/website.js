@@ -2,7 +2,7 @@
 // Everything here is text from outside. It is stored and shown word for word, never followed or run.
 import { all, get, run, tx, audit, setting, saveSetting, istDay } from './db.js';
 import { numbers, possibleNames, checkSentence, redact, readCause } from './text.js';
-import { childNames } from './activities.js';
+import { childNames, keepPublicPhoto } from './activities.js';
 import { centreReader } from './ledger.js';
 import { pickSentences } from './ai.js';
 
@@ -67,6 +67,7 @@ export function feed(site, kind) {
 const fetched = (url) => fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'Mozilla/5.0 (compatible; site-reader/1.0)' } }).then((r) => { if (!r.ok) throw new Error(`answered ${r.status}`); return r; });
 export const web = { // tests replace this
   async page(url) { const text = await (await fetched(url)).text(); if (text.length > 3e6) throw new Error('is too long'); return text; },
+  async image(url) { const data = Buffer.from(await (await fetched(url)).arrayBuffer()); if (data.length > 10e6) throw new Error('is too big'); return data; },
   async read(url) {
     const items = await (await fetched(url)).json();
     if (!Array.isArray(items)) throw new Error('did not answer with a list');
@@ -86,7 +87,7 @@ function pickByNumbers(facts) {
   return mine;
 }
 // Nobody ticks anything: a sentence that states a fact and holds no possible name becomes a record with its web address. People approve the finished report.
-async function savePost(p) {
+export async function savePost(p) {
   const old = get('SELECT decided_by, sentences FROM web_item WHERE url = ?', p.link), title = tidy(p.title.replace(/<[^>]+>/g, '')) || 'Without a title', facts = factSentences(p.content), found = JSON.stringify(facts);
   if (old ? old.decided_by || old.sentences === found : !facts.length) return 0; // chosen by staff in an older version, unchanged, or nothing a report could use
   const names = [...namesIn(p.content), ...childNames(null, true)], safe = facts.filter((s) => redact(s, names) === s), picks = safe.length ? await pickSentences(title, safe) : [], mine = picks ? safe.filter((_, i) => picks.includes(i)) : pickByNumbers(safe), centre = centreReader();
@@ -98,6 +99,23 @@ async function savePost(p) {
     for (const s of fresh) run(`INSERT INTO activity(centre_id, date, type, cause, summary, raw_text, source_url, status, confirmed_at) VALUES (?,?,'news',?,?,?,?,'confirmed',datetime('now'))`, centre(s) ?? null, p.date, readCause(s, setting('causes')).cause, s, s, p.link);
     return fresh.length ? 1 : 0;
   });
+}
+// The pictures of the posts whose sentences we use. A web address inside a post is text from outside, so only the site itself and WordPress's own picture servers are asked.
+const PICTURES = 8, EACH = 2; // new ones in one night, and per post
+const pictureIn = (html, link) => [...String(html).matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/gi)].map((m) => { try { return new URL(decode(m[1]), link); } catch { return null; } })
+  .filter((u) => u?.protocol === 'https:' && !u.port && /\.(?:jpe?g|png)$/i.test(u.pathname) && (u.hostname === new URL(link).hostname || /\.(?:wp\.com|files\.wordpress\.com)$/.test(u.hostname))).map((u) => u.href);
+export async function savePictures(posts) {
+  let kept = 0;
+  for (const p of posts) {
+    const a = get("SELECT id FROM activity WHERE source_url = ? AND status = 'confirmed' ORDER BY id LIMIT 1", p.link);
+    if (a) for (const url of [...new Set(p.pictures ?? pictureIn(p.content, p.link))].slice(0, EACH)) {
+      if (kept >= PICTURES) return kept;
+      const from = p.pictures ? p.link : url;
+      if (get('SELECT 1 FROM media WHERE source_url = ?', from)) continue;
+      try { await keepPublicPhoto(a.id, await web.image(url), from); kept++; } catch (e) { console.warn('Picture not kept:', e.message); }
+    }
+  }
+  return kept;
 }
 const same = (s) => s.toLowerCase().replace(/[^\p{L}\d]/gu, '');
 function saveCentres(found, add) {
@@ -112,16 +130,18 @@ function saveCentres(found, add) {
 }
 // Reads every site once. One site that does not answer changes nothing and does not stop the others.
 export async function readWebsite({ add = false } = {}, by = 'system') {
-  const out = { at: new Date().toISOString(), posts: 0, centres: 0, added: 0, changed: 0, problems: [] };
+  const out = { at: new Date().toISOString(), posts: 0, centres: 0, added: 0, changed: 0, problems: [] }, posts = [];
   for (const site of setting('websites')) for (const kind of ['pages', 'posts']) {
     try {
       const url = feed(site, kind);
       if (!url) throw new Error('is not a public https address');
       const items = await web.read(url);
+      if (kind === 'posts') posts.push(...items);
       if (kind === 'posts') for (const p of items) out.posts += await savePost(p);
       else for (const [k, n] of Object.entries(tx(() => saveCentres(items.flatMap(readCentres), add)))) out[k] += n;
     } catch (e) { out.problems.push(`${site} (${kind}): ${e.name === 'TimeoutError' ? 'no answer in 30 seconds' : e.message}`); }
   }
+  out.photos = await savePictures(posts);
   saveSetting('websiteRead', out);
   if (out.posts || out.added || out.changed) audit(by, 'website.read', null, out);
   return out;

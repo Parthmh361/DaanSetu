@@ -9,17 +9,19 @@ import { web } from './website.js';
 import { whyNot } from './outbox.js';
 import { realCost } from './documents.js';
 import { opt, writeTo, addNote } from './cards.js';
+import { readCompanies, readCompany, siteOf, csrOf, keepCsr, reasonOf, matches, publicUrl } from './csr.js';
 import { knownCalls, readGrants, allGrants } from './grants.js';
 
 const ORG = process.env.ORG_NAME || 'UPAY', inDays = (n) => istDay(Date.now() + n * 864e5);
 const FREE = /^(?:(?:g|google|hot|rediff|proton|zoho|fast|i?c?loud)?mail|yahoo|ymail|rocketmail|outlook|live|msn|icloud|me|mac|aol|proton|pm|rediff|zoho|gmx|yandex|sify|in|indiatimes|example|nic)\.|\.(?:edu|ac\.\w+|edu\.\w+|gov|gov\.\w+|nic\.in|mil)$/i; // private mailboxes, colleges and offices of the state are no companies
 const key = (name) => { const k = name.toLowerCase().replace(/\.(?:co\.in|com|in|org|net|co|io)$/, '').replace(/\b(?:ltd|limited|pvt|private|india|foundation|trust|systems|software|technologies|group|the)\b|[^a-z0-9]/g, ''); return k || name.toLowerCase(); };
 // Every kind of reason has its own line and weight. A new line replaces the older one of the same kind.
-const KINDS = { donors: [4, /use an address of/], partner: [3, /^Supported /], csr: [2, /CSR list/], news: [1, / wrote on /] }, weigh = (lines) => lines.reduce((n, l) => n + (Object.values(KINDS).find(([, is]) => is.test(l))?.[0] ?? 0), 0);
+const KINDS = { donors: [4, /use an address of/], partner: [3, /^Supported /], csr: [2, /CSR list/], page: [2, /^Their CSR page names /], news: [1, / wrote on /] }, weigh = (lines) => lines.reduce((n, l) => n + (Object.values(KINDS).find(([, is]) => is.test(l))?.[0] ?? 0), 0);
 
+export const leadNamed = (name) => all("SELECT * FROM lead WHERE name NOT LIKE '“%'").find((l) => key(l.name) === key(name));
 function add(kind, name, why, more = {}) {
-  const known = all("SELECT * FROM lead WHERE name NOT LIKE '“%'").find((l) => key(l.name) === key(name));
-  if (!known) return run('INSERT INTO lead(name, kind, why, points, source_url, donor_id) VALUES (?,?,?,?,?,?)', name, kind, why, KINDS[kind][0], more.url ?? null, more.donor ?? null).changes;
+  const known = leadNamed(name);
+  if (!known) return run('INSERT INTO lead(name, kind, why, points, source_url, donor_id) VALUES (?,?,?,?,?,?)', name, kind === 'page' ? 'csr' : kind, why, KINDS[kind][0], more.url ?? null, more.donor ?? null).changes;
   const lines = [...known.why.split('\n').filter((l) => !KINDS[kind][1].test(l)), why];
   return run('UPDATE lead SET why = ?, points = ?, donor_id = coalesce(?, donor_id), source_url = coalesce(source_url, ?) WHERE id = ? AND why != ?', lines.join('\n'), weigh(lines), more.donor ?? null, more.url ?? null, known.id, lines.join('\n')).changes;
 }
@@ -47,6 +49,17 @@ export async function readFundNews() {
     run("INSERT INTO lead(name, kind, why, points, source_url) VALUES (?, 'news', ?, 1, ?)", `“${title.slice(0, 200)}”`, `${NEWS.name} wrote on ${niceDate(p.date)}: “${title.slice(0, 200)}”`, p.link);
   }
 }
+
+// ---------- The company's own CSR page ----------
+// A page that stopped naming our causes also loses its reason.
+function keepPage(id, c) {
+  keepCsr(id, c);
+  const l = get('SELECT name, why FROM lead WHERE id = ?', id), reason = reasonOf(c);
+  if (reason) return add('page', l.name, reason, { url: c.page });
+  const left = l.why.split('\n').filter((w) => !KINDS.page[1].test(w));
+  return left.length && run('UPDATE lead SET why = ?, points = ? WHERE id = ?', left.join('\n'), weigh(left), id).changes;
+}
+const newCompany = (name, c) => { add('page', name, reasonOf(c), { url: c.page }); keepCsr(leadNamed(name).id, c); };
 
 // ---------- The government's CSR list ----------
 // csr.gov.in may not be read by a program, so staff download the list once a year and drop it in. Columns are found by their names.
@@ -78,19 +91,23 @@ export async function findLeads() {
   saveSetting('fundNewsRead', new Date().toISOString());
   await readFundNews().catch((e) => console.warn('CSR news not read:', e.message));
   await readGrants();
+  await readCompanies(keepPage, newCompany);
 }
 
 // ---------- Questions for staff ----------
 const next = (l, status, days, by, text) => { run('UPDATE lead SET status = ?, next_on = ? WHERE id = ?', status, days ? inDays(days) : null, l.id); if (clean(text)) addNote({ leadId: l.id }, text, by); audit(by, 'lead.answer', `lead:${l.id}`, { status }); };
 const AGAIN = 'I ask again in a week.', CHILDREN = 30, MONTHS = 12;
-const causeWithCost = () => setting('causes').find((c) => realCost(c)), fileFor = (company, cause) => `/api/documents/proposal?${new URLSearchParams({ company, cause, children: CHILDREN, months: MONTHS })}`;
-export const proposalFor = (giver) => { const cause = causeWithCost(); return cause ? fileFor(giver, cause) : null; };
+// What the giver names comes first, if we know its real cost.
+const causeWithCost = (named = []) => [...named, ...setting('causes')].find((c) => realCost(c)), fileFor = (company, cause) => `/api/documents/proposal?${new URLSearchParams({ company, cause, children: CHILDREN, months: MONTHS })}`;
+export const proposalFor = (giver, text = '') => { const cause = causeWithCost(matches(text).causes); return cause ? fileFor(giver, cause) : null; };
 // An application was sent: from now on the giver is asked about like any company we wrote to.
 export function applied(giver, call, by) {
-  const why = `We applied for “${call}” on ${niceDate(istDay())}.`, known = all("SELECT * FROM lead WHERE name NOT LIKE '“%'").find((l) => key(l.name) === key(giver));
+  const why = `We applied for “${call}” on ${niceDate(istDay())}.`, known = leadNamed(giver);
   const id = known ? (run('UPDATE lead SET why = ? WHERE id = ?', `${known.why}\n${why}`, known.id), known.id) : Number(run("INSERT INTO lead(name, kind, why) VALUES (?, 'news', ?)", giver, why).lastInsertRowid);
   next({ id }, 'contacted', 30, by, why);
 }
+// The words of the e-mail. A person opens it, attaches the proposal and presses Send.
+const letter = (company, c, cause) => ({ to: c.mail, subject: `${cause}: a proposal from ${ORG}`, text: `Dear CSR team of ${company},\n\n${c.quote ? `on your website you write: “${c.quote}” Our work is close to this.\n\n` : ''}${ORG} teaches children at ${get('SELECT count(*) AS n FROM centre').n} centres. The attached proposal shows what one child's month really costs us, and what happened at our centres lately.\n\nMay we call you next week?\n\n${ORG}` });
 export function leadCard(id) {
   const l = get('SELECT * FROM lead WHERE id = ?', id), said = l && get('SELECT text, at FROM note WHERE lead_id = ? ORDER BY id DESC LIMIT 1', id);
   if (!l || l.status === 'won' || l.status === 'no') return null;
@@ -102,11 +119,19 @@ export function leadCard(id) {
     opt('quiet', 'Not yet', (_x, by) => { next(l, 'contacted', 7, by); return AGAIN; }),
     opt('won', 'Yes, they will give', ({ text }, by) => { next(l, 'won', 0, by, text); return 'Wonderful! When the money comes, I ask who it is from.'; }, { need: 'text', long: true, hint: 'How much, when, and for what?' }),
     opt('no', 'They said no', ({ text }, by) => { next(l, 'no', 0, by, text); return 'Noted.'; }, { need: 'text', hint: 'Why? It helps next time' })], said ? `Last note, ${niceDate(said.at)}: ${said.text}` : l.why.replaceAll('\n', ' '));
-  const friend = l.donor_id && get('SELECT id, name FROM donor WHERE id = (SELECT coalesce(merged_into, id) FROM donor WHERE id = ?)', l.donor_id), cause = causeWithCost();
+  const friend = l.donor_id && get('SELECT id, name FROM donor WHERE id = (SELECT coalesce(merged_into, id) FROM donor WHERE id = ?)', l.donor_id), csr = csrOf(id), cause = causeWithCost(csr?.causes);
   return card(`${l.name} could support ${ORG}. Shall we ask them?`, [
     // A person asks a person, in words staff have read. Only donors who agreed to requests, and not within 30 days of one.
     friend?.name && !whyNot(friend.id, 'appeal') && opt('friend', `Ask ${friend.name} to introduce us`, async ({ text }, by) => { await writeTo(friend.id, text, by); next(l, 'contacted', 7, by, 'Asked one of our donors there to introduce us'); return `Sent to ${friend.name}. ${AGAIN}`; }, { need: 'text', long: true, hint: `Your message to ${friend.name}`, value: `Namaste ${friend.name}, thank you for supporting ${ORG}. We would like to tell ${l.name} about our centres. Do you know who decides about CSR there, and could you introduce us?` }),
-    cause && opt('make', 'Make the proposal', (_x, by) => { next(l, 'contacted', 7, by, `Proposal made: ${cause}, ${CHILDREN} children, ${MONTHS} months`); return { say: `The proposal for ${l.name} is made: ${CHILDREN} children for a year. Please read it before you send it. I ask in a week what they said.`, file: fileFor(l.name, cause) }; }, { more: `Word file with your real cost per child, for ${CHILDREN} children and a year` }),
+    cause && opt('make', 'Make the proposal', (_x, by) => { next(l, 'contacted', 7, by, `Proposal made: ${cause}, ${CHILDREN} children, ${MONTHS} months`); return { say: `The proposal for ${l.name} is made: ${CHILDREN} children for a year. Please read it before you send it${csr?.mail ? ` to ${csr.mail}, the address on their page` : ''}. I ask in a week what they said.`, file: fileFor(l.name, cause), ...(csr?.mail && { mail: letter(l.name, csr, cause) }) }; }, { more: `Word file with your real cost per child, for ${CHILDREN} children and a year` }),
+    !siteOf(l) && opt('site', 'Read their CSR page', async ({ text }, by) => {
+      const u = publicUrl(clean(text, 200) ?? '');
+      if (!u) throw new UserError('Please write the address of their website, for example www.company.com');
+      const c = await readCompany(u.href);
+      if (!c.problem || c.refused) keepPage(id, c);
+      audit(by, 'lead.site', `lead:${id}`, { site: c.site, problem: c.problem });
+      return c.causes.length ? `${reasonOf(c)}${c.quote ? ` They write: “${c.quote}”` : ''} The proposal will answer this.` : c.problem ? `I could not read it: the website ${c.problem}.` : 'I read their page, but it names none of our causes.';
+    }, { need: 'text', hint: 'The address of their website' }),
     opt('wrote', 'We are in contact already', ({ text }, by) => { next(l, 'contacted', 7, by, text); return `Noted. ${AGAIN}`; }, { need: 'text', long: true, hint: 'What was the last thing they said?' }),
     opt('month', 'Ask me in a month', (_x, by) => { next(l, 'new', 30, by); return 'I ask again in a month.'; }), no].filter(Boolean));
 }

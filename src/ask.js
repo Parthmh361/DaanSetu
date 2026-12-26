@@ -4,7 +4,9 @@ import { all, get, setting, istDay } from './db.js';
 import { inr } from './payments.js';
 import { readCause, readDate, niceDate } from './text.js';
 import { readMonth, lastDay, spending, addUp, wishReader } from './ledger.js';
-import { cycleOf, cycleName, range } from './reports.js';
+import { cycleOf, cycleName, range, purposeName } from './reports.js';
+import { proof, proofText } from './proof.js';
+import { whatWorks, advert } from './posts.js';
 import { monthName, list } from './notice.js';
 import { searchPeople } from './people.js';
 
@@ -36,6 +38,7 @@ function readWhen(text) {
 }
 
 const WHAT = [
+  ['found', /\b(?:find us|found us|hear about us|heard about us|where do (?:new )?donors come from)\b/i], ['advert', /\badver\w*|\bads?\b/i], ['worked', /\b(?:what work(?:s|ed)|did .*work|does asking|result of (?:the )?requests?)\b/i],
   ['age', /\b(?:age(?: groups?)?|umar|umr|birthdays?|how old)\b/i], ['likely', /\b(?:likely|suggest\w*|patterns?|ideas?|advice|whom? (?:should|can|do) (?:we|i) ask|whom to ask)\b/i],
   ['week', /\b(?:how was|summary|kaisa raha)\b/i],
   ['stopped', /\b(?:stop\w*|lapsed|lost|not (?:given|donated|giving)|chhod\w*|band)\b/i], ['back', /\b(?:again|came back|come back|repeat\w*|return\w*|retention|dobara|wapas)\b/i], ['often', /\b(?:how often|frequen\w*|kitni baar|how many times)\b/i],
@@ -126,28 +129,43 @@ const ANSWER = {
     return found.length ? { say: `What our records show, from ${some(n, 'person', 'people')} who had a year to give again:`, table: { heads: ['Pattern', 'In this group', 'All others', 'People'], rows: found.map((i) => [ideaText(i).say, `${Math.round(i.share * 100)}%`, `${Math.round(i.otherShare * 100)}%`, num(i.n)]) } }
       : { say: 'I see no clear pattern yet. A group needs at least 100 people and a difference larger than chance.' };
   },
+  found() {
+    const rows = all('SELECT found_via AS via, count(*) AS n FROM donor WHERE found_via IS NOT NULL AND merged_into IS NULL GROUP BY 1 ORDER BY n DESC'), n = sum(rows.map((r) => ({ paise: r.n })));
+    return { say: n ? `${some(n, 'donor')} told us how they found us:` : 'No donor has told us yet. We ask each new donor once, after they agree to news.', table: n ? { heads: ['Found us through', 'Donors', 'Share'], rows: rows.map((r) => [r.via, num(r.n), `${Math.round((r.n / n) * 100)}%`]) } : null };
+  },
+  advert() {
+    const { rows, cause, best, day } = advert(), works = whatWorks().map((w) => w.text);
+    return { say: [rows.length ? `For a paid advert on Instagram or Facebook, choose these cities: ${list(rows.map((r) => r.name))}. Most of our donors live there.` : 'I do not know the cities of enough donors yet.', cause && `Tell about ${cause}: most donations came for it.`, best && `Your post that reached most people (${num(best.reach)}): “${best.caption.slice(0, 160)}”${best.permalink ? ` ${best.permalink}` : ''}`, ...works, day && `Next good day: ${day.name}, ${niceDate(day.day)}.`, 'I never spend money: a person sets up the advert.'].filter(Boolean).join('\n'),
+      table: rows.length ? { heads: ['City', 'Donors', 'Amount'], rows: rows.map((r) => [r.name, num(r.n), inr(r.paise)]) } : null };
+  },
+  worked() { const l = workedLines(); return { say: l.length ? l.join('\n\n') : 'There is no result yet. The first one comes 30 days after a request to at least 50 donors.' }; },
   week() { const [say, ...rest] = week(); return { say: [say, ...rest].join('\n') }; },
   nameless() { const r = get("SELECT count(*) AS n, coalesce(sum(amount_paise), 0) AS paise FROM raw_import WHERE status IN ('review','unidentified')"); return { say: r.n ? `${some(r.n, 'payment')} of ${inr(r.paise)} in all still ${r.n === 1 ? 'needs' : 'need'} a name.` : 'Every payment has a name.' }; },
 };
+// What requests brought, and which posts reached people.
+export const workedLines = () => [...proof().map((k) => proofText(k, purposeTitle(k.segment))), ...whatWorks().map((w) => w.text)];
 // Last week, Monday to Sunday, in five lines. The admin gets them on Monday morning.
 export function week(now = Date.now()) {
   const today = istDay(now), back = (n) => istDay(now - n * 864e5), monday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7, from = back(monday + 7), to = back(monday + 1), none = readQuestion('');
   const rows = rowsOf(none, from, to), before = sum(rowsOf(none, back(monday + 14), back(monday + 8))), known = new Set(all('SELECT DISTINCT donor_id AS id FROM received_donation WHERE date(received_at, \'+330 minutes\') < ?', from).map((x) => x.id));
   const again = givers(rows.filter((r) => known.has(r.donor_id))), inWeek = "date(%, '+330 minutes') BETWEEN ? AND ?", paid = get(`SELECT count(*) AS n, coalesce(sum(u.amount_paise), 0) AS paise FROM due u JOIN donation g ON g.id = u.donation_id WHERE u.status = 'paid' AND ${inWeek.replace('%', 'g.received_at')}`, from, to), open = get("SELECT count(*) AS n FROM due WHERE status = 'open' AND due_on < ?", today).n;
   const told = get(`SELECT count(DISTINCT donor_id) AS n FROM message WHERE category = 'update' AND status IN ('sent','delivered','read','simulated') AND ${inWeek.replace('%', 'sent_at')}`, from, to).n, meet = all("SELECT name FROM lead WHERE status = 'contacted' AND next_on <= ? ORDER BY next_on LIMIT 3", istDay(now + 6 * 864e5)).map((x) => x.name), fresh = get("SELECT count(*) AS n FROM lead WHERE status = 'new'").n;
+  const results = proof().filter((k) => k.rounds).map((k) => proofText(k, purposeTitle(k.segment)));
   return [
     `Money: ${inr(sum(rows))} from ${some(givers(rows), 'person', 'people')} (${inr(before)} the week before).`,
     `Gave again: ${num(again)} of ${num(givers(rows))}.`,
     `Dues: ${paid.n ? `${inr(paid.paise)} came in ${some(paid.n, 'payment')}` : 'none came in'}, ${num(open)} still open.`,
     `News: ${told ? `${some(told, 'donor')} read what their donation supported` : 'no report went out'}.`,
     `Companies: ${meet.length ? `speak to ${list(meet)} this week` : 'nobody to call this week'}${fresh ? `, ${num(fresh)} new to ask` : ''}.`,
+    ...results,
   ];
 }
+const purposeTitle = (segment) => { try { return purposeName(segment); } catch { return 'An earlier idea'; } };
 const YEAR = () => ({ from: ago(364), to: istDay(), name: 'in the last 12 months' }), MONTH = () => ({ from: `${istDay().slice(0, 7)}-01`, to: istDay(), name: 'this month' });
-export const EXAMPLES = ['How much came this month?', 'This year by campaign', 'How often do people give?', 'Who stopped giving?', 'Who has the cash?', 'How was last week?', 'Who is likely to give again?', 'Which age group gives for what?'];
+export const EXAMPLES = ['How much came this month?', 'This year by campaign', 'How often do people give?', 'Who stopped giving?', 'Who has the cash?', 'How was last week?', 'Who is likely to give again?', 'Which age group gives for what?', 'What worked?', 'How did donors find us?'];
 
 // What AI may choose from when the rules do not understand a question. It picks the kind and the days; the numbers still come from here.
-export const KINDS = { age: 'age groups and what they give for', likely: 'which groups of donors are likely to give again, whom to ask', total: 'how much money came in', by: 'money split by cause', often: 'how often people give', back: 'who gave again or came back', stopped: 'who stopped giving', new: 'who gave for the first time', top: 'who gave the most', dues: 'payments that are due', held: 'cash that is not in the bank yet', spent: 'what money was spent on', nameless: 'payments without a known donor', week: 'summary of last week' };
+export const KINDS = { found: 'how donors found us', advert: 'planning a paid advert', worked: 'whether requests and posts worked', age: 'age groups and what they give for', likely: 'which groups of donors are likely to give again, whom to ask', total: 'how much money came in', by: 'money split by cause', often: 'how often people give', back: 'who gave again or came back', stopped: 'who stopped giving', new: 'who gave for the first time', top: 'who gave the most', dues: 'payments that are due', held: 'cash that is not in the bank yet', spent: 'what money was spent on', nameless: 'payments without a known donor', week: 'summary of last week' };
 export function ask(text, picked) {
   const q = picked ? { what: picked.what, cause: picked.cause, time: picked.from && { from: picked.from, to: picked.to, name: `from ${niceDate(picked.from)} to ${niceDate(picked.to)}` }, rest: '' } : readQuestion(text), found = q.rest.length > 2 ? searchPeople({ q: q.rest, limit: 9 }) : [];
   if (found.length) return { say: found.length === 1 ? `${found[0].name ?? 'This person'}: ${found[0].total ? `${inr(found[0].total)} so far, last on ${niceDate(found[0].last_donation)}.` : 'no donation yet.'}` : `${found.length > 8 ? 'More than 8' : found.length} people fit “${q.rest}”:`, people: found.slice(0, 8).map((d) => ({ id: d.id, name: d.name ?? 'Donor without a name', more: [d.city, d.total && `${inr(d.total)} so far`, d.last_donation && `last on ${niceDate(d.last_donation)}`].filter(Boolean).join(', ') })), more: found.length > 8 ? { text: 'See all of them', go: `people?q=${encodeURIComponent(q.rest)}` } : undefined };

@@ -24,6 +24,7 @@ for (const s of [admin, fund, accounts]) run('INSERT INTO staff(id, login, name,
 const first = (staff, id) => { forgetCards(); return cards(staff).find((c) => c.id.startsWith(id)); }, tap = (staff, card, choice, b = {}) => answer(card.id, choice, b, staff);
 saveSetting('thankFrom', day(20));
 
+saveSetting('autopilot', false); // here staff answer every question; what goes out alone is in autopilot.test.js
 test('who paid: asked once, remembered, undone completely', async () => {
   const [pune, delhi] = [donor('Rakesh Sharma', '919820000001', 'Pune'), donor('Rakesh Sharma', '919820000002', 'Delhi')], bank = 'UPI/RAKESH SHARMA/rk.sharma@okhdfc/UPI';
   gave(pune, 2000, 30);

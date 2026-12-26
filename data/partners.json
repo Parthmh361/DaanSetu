@@ -2,5 +2,6 @@
   "org": "UPAY",
   "why": "Supported UPAY in 2020-21, according to its annual report",
   "source": "https://upayngo.org/wp-content/uploads/2020/03/UPAY-Annual-Report-2020-21.pdf",
-  "names": ["Persistent Systems", "NTPC", "MOIL", "Imperial Auto", "Excellon Software", "Vishwaraj Environment", "Orange City Water", "ICICI Academy for Skills", "NVVN", "NSPCL", "DRG", "Aethereus", "Rivigo", "Sabata India", "Boingg"]
+  "names": ["Persistent Systems", "NTPC", "MOIL", "Imperial Auto", "Excellon Software", "Vishwaraj Environment", "Orange City Water", "ICICI Academy for Skills", "NVVN", "NSPCL", "DRG", "Aethereus", "Rivigo", "Sabata India", "Boingg"],
+  "sites": { "MOIL": "www.moil.nic.in", "ICICI Academy for Skills": "www.icicifoundation.org", "Boingg": "www.boingg.com" }
 }

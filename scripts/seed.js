@@ -49,7 +49,7 @@ tx(() => {
     // How likely another donation is, and after how many days. Some who stop come back after a year or two.
     const [again, from, to] = { once: [0.24, 60, 420], sometimes: [0.7, 110, 420], yearly: [0.86, 320, 400], often: [0.97, 25, 45], big: [0.85, 120, 320] }[kind];
     for (let ago = since; ago >= 0;) {
-      const channel = weighted({ razorpay: 40, whatsapp: ago < 120 ? 30 : 0, web: 12, offline: 22, bank: 10, platform: 12 });
+      const channel = weighted({ razorpay: 72, whatsapp: ago < 120 ? 8 : 0, web: 6, offline: 6, bank: 5, platform: 3 });
       const camp = ago <= 75 && ago >= 40 && chance(0.4) ? 3 : cause === EDUCATION && ago <= 250 && ago >= 160 && chance(0.5) ? 1 : cause === HEALTH && ago <= 180 && ago >= 100 && chance(0.5) ? 2 : cause === HEALTH && ago <= 35 && chance(0.5) ? 4 : null;
       const said = channel === 'platform' && chance(0.03) ? 'Joy of Giving' : kind === 'big' && chance(0.03) ? 'Corpus fund' : cause; // some purposes only a person can place
       run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, centre_id, campaign_id, status, gateway_id, received_at, deposited_by, confirmed_by) VALUES (?,?,?,?,?,?,?,'received',?,?,?,'seed')",

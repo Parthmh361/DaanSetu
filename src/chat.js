@@ -173,6 +173,9 @@ async function startDonation(c, donation) {
   return reply(c, { text: `*${inr(donation.amount * 100)}* for *${donation.cause}*${donation.dedication ? `, ${donation.dedication}` : ''}.\n\nShall I send the payment link?`, options: [opt('yes', 'Yes, send it'), opt('change', 'Change'), opt('no', 'Not now')] });
 }
 
+// Where new donors come from: asked once, right after they agreed to hear from us.
+export const VIA = { social: 'Instagram or Facebook', friend: 'A friend or volunteer', web: 'Google or website', event: 'Event or camp' };
+const foundOptions = (c) => (c.donorId && !get('SELECT found_via FROM donor WHERE id = ?', c.donorId).found_via ? Object.entries(VIA).map(([k, v]) => opt(`via:${k}`, v)) : undefined);
 async function onTap(c, id) {
   const { state: s } = c, [what, ...rest] = id.split(':'), value = rest.join(':');
   if (what === 'amount') return startDonation(c, { ...s.donation, amount: Number(value) });
@@ -195,7 +198,11 @@ async function onTap(c, id) {
   if (what === 'agree') {
     delete s.ask;
     if (c.donorId) setConsent(c.donorId, { updates: value !== 'none', appeals: value === 'all' }, `WhatsApp message ${c.m.id}: "${c.m.text}"`);
-    return reply(c, { text: value === 'none' ? 'Understood. You will only get receipts.' : `Thank you! We will share news from the centres here${value === 'all' ? ', and ask for support at most once a month' : ''}. Send *STOP* at any time to end this.` });
+    return reply(c, { text: value === 'none' ? 'Understood. You will only get receipts.' : `Thank you! We will share news from the centres here${value === 'all' ? ', and ask for support at most once a month' : ''}. Send *STOP* at any time to end this.${value !== 'none' && foundOptions(c) ? '\n\nMay I ask one thing: how did you find us?' : ''}`, options: value === 'none' ? undefined : foundOptions(c) });
+  }
+  if (what === 'via') {
+    if (c.donorId && VIA[value]) run('UPDATE donor SET found_via = ? WHERE id = ?', VIA[value], c.donorId);
+    return reply(c, { text: 'Thank you, that helps us.' });
   }
   return menu(c);
 }
@@ -229,11 +236,12 @@ function listFacts(c) {
   return facts.length ? reply(c, { text: 'Which question is closest to yours?', options: [...facts.map((f) => opt(`fact:${f.id}`, f.question.slice(0, 24), f.question)), opt('person', 'Ask a team member')] }) : handOver(c, 'Question', NO_ANSWER);
 }
 
+const newsOptions = (memorial) => [...(memorial ? [] : [opt('agree:all', 'News and requests')]), opt('agree:updates', 'News only'), opt('agree:none', 'Receipts only')];
 function askConsent(c, hello = '', memorial = false) {
   c.state.ask = 'consent';
-  const news = [opt('agree:updates', 'News only'), opt('agree:none', 'Receipts only')];
+  const news = newsOptions(memorial);
   if (memorial) return reply(c, { text: 'If you wish, we can send you short reports from the centres here. We will not ask you for anything.', options: news });
-  return reply(c, { text: `${hello}May we write to you here? We share short reports from the centres, and may ask for support at most once a month.`, options: [opt('agree:all', 'News and requests'), ...news] });
+  return reply(c, { text: `${hello}May we write to you here? We share short reports from the centres, and may ask for support at most once a month.`, options: news });
 }
 
 const donation = (id) => get(`SELECT g.*, i.token, i.wants, i.donor_pan, coalesce(i.donor_name, d.name) AS name, coalesce(d.merged_into, d.id) AS root, r.phone, r.jid, r.wa_user_id, r.last_inbound_at, r.pan_enc FROM donation g
@@ -244,6 +252,10 @@ const ASK_CAUSE = 'What should your donation support?';
 // Money that came straight to the bank does not say what it is for. The donor is asked, not the staff, and at most twice a year.
 const causeMissing = (g) => !g.cause && keyOf(g) && (!cloudOn() || windowOpen(g.last_inbound_at))
   && !get(`SELECT 1 FROM message WHERE donor_id ${MINE} AND category = 'receipt' AND created_at > datetime('now', '-180 days') AND instr(body, ?)`, g.root, g.root, ASK_CAUSE);
+// Who pays on the NGO's own Razorpay page never writes to us first, so the receipt itself asks, once, whether we may write again.
+const ASK_NEWS = 'May we send you short news from the centres here?';
+const newsMissing = (g) => g.wants === null && keyOf(g) && !g.last_inbound_at && !cloudOn() && !chose(g.root)
+  && !get(`SELECT 1 FROM message WHERE donor_id ${MINE} AND category = 'receipt' AND instr(body, ?)`, g.root, g.root, ASK_NEWS);
 const receiptText = (g) => [
   `✅ We received your ${g.method === 'cash' ? 'cash ' : ''}donation of *${inr(g.amount_paise)}*${g.cause ? ` for *${g.cause}*` : ''}${g.dedication ? `, ${g.dedication}` : ''}.`,
   `${g.receipt_no ? `Acknowledgement no. ${g.receipt_no}, ` : ''}${niceDate(g.received_at)}`,
@@ -252,14 +264,15 @@ const receiptText = (g) => [
   site() && `See what your donation does: ${site()}/g/${donationToken(g.id)}`,
   // The tax certificate is a separate yearly document, so this message never claims to be one.
   site() && env.ORG_80G_NO && !g.donor_pan && !g.pan_enc && canStorePan() && `For a tax certificate, add your PAN here (please never send it in this chat): ${site()}/${g.token ? `p/${g.token}` : `g/${donationToken(g.id)}`}`,
-  causeMissing(g) && ASK_CAUSE,
+  causeMissing(g) ? ASK_CAUSE : newsMissing(g) && ASK_NEWS,
 ].filter(Boolean).join('\n\n');
 const saveReceipt = (g) => (get("SELECT 1 FROM message WHERE donation_id = ? AND category = 'receipt' AND status != 'failed'", g.id) ? null : queue({ donorId: g.root, category: 'receipt', body: receiptText(g), donationId: g.id })); // one per donation
 
 // After the receipt comes one question at most: what the donation is for, or else whether we may write again.
 async function deliver(messageId, c) {
   const { donation_id: id, body } = get('SELECT donation_id, body FROM message WHERE id = ?', messageId), g = donation(id), key = keyOf(g);
-  const own = c ?? { key, donorId: g.root, state: key ? load(key) : {} }, options = body.includes(ASK_CAUSE) ? setting('causes').map((x) => opt(`for:${id}:${x}`, x)) : undefined;
+  const own = c ?? { key, donorId: g.root, state: key ? load(key) : {} }, options = body.includes(ASK_CAUSE) ? setting('causes').map((x) => opt(`for:${id}:${x}`, x)) : body.includes(ASK_NEWS) ? newsOptions(isMemorial(g.dedication)) : undefined;
+  if (body.includes(ASK_NEWS)) own.state.ask = 'consent';
   if (options) own.state.options = options.map(({ id: tap, title }) => ({ id: tap, title }));
   await sendSaved(messageId, { options, template: { name: 'donation_ack', values: [g.name || 'friend', inr(g.amount_paise), g.cause || 'our work', niceDate(g.received_at), g.receipt_no || 'pending', ORG] } });
   if (g.wants) setConsent(g.root, Object.fromEntries(g.wants.split(',').map((w) => [w, true])), `Donate page, donation ${id}`);

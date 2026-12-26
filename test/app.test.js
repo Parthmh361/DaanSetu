@@ -10,7 +10,7 @@ Object.assign(process.env, {
   RAZORPAY_WEBHOOK_SECRET: 'rzp', WHATSAPP_APP_SECRET: 'meta', WHATSAPP_VERIFY_TOKEN: 'hello', SMS_WEBHOOK_KEY: 'sms', BANK_SMS_SENDERS: 'CENTBK', ALERT_WORKER_SECRET: 'worker',
 });
 const { app } = await import('../src/app.js');
-const { get, run, istDay } = await import('../src/db.js');
+const { get, run, istDay, saveSetting } = await import('../src/db.js');
 const { transport } = await import('../src/whatsapp.js');
 const { ensureAdmin, saveStaff } = await import('../src/auth.js');
 const { totp, openPan } = await import('../src/secure.js');
@@ -35,6 +35,8 @@ for (const [login, role, centreId] of [['fund', 'fundraising'], ['accounts', 'ac
 const as = { admin: (await signIn('admin', 'admin-password')).cookie };
 for (const who of ['fund', 'accounts', 'sunita', 'imran']) as[who] = (await signIn(who, 'long-password')).cookie;
 const api = async (who, path, body, more) => { const r = await call(path, { cookie: as[who], body, ...more }); assert.equal(r.status, 200, `${path}: ${JSON.stringify(r.data)}`); return r.data; };
+
+saveSetting('autopilot', false); // here staff decide everything themselves
 
 test('every staff route refuses a visitor who is not signed in', async () => {
   const open = ['/api/config', '/api/donate', '/api/donate/:token', '/api/donate/:token/pan', '/api/login', '/api/logout', '/api/razorpay/webhook', '/api/whatsapp/webhook', '/api/sms-webhook', '/api/bank-alert', '/api/donation/:token/tax', '/api/donation/:token/birthday'];

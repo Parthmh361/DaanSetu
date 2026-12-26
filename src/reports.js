@@ -1,6 +1,6 @@
 // Impact reports and appeals: the app writes one checked draft per centre and quarter, staff approve them once, then code makes them personal.
 import { ideas, findIdeas, ideaPurpose, ideaPeople, ideaText, segmentOf } from './ideas.js';
-import { all, get, run, tx, audit, istDay, donationsOf, rootOf, DEMO } from './db.js';
+import { all, get, run, tx, audit, istDay, donationsOf, rootOf, MINE, DEMO } from './db.js';
 import { numbers, checkSentence, possibleNames, niceDate } from './text.js';
 import { writeStory, writeAppeal } from './ai.js';
 import { photoFile, childNames } from './activities.js';
@@ -12,6 +12,7 @@ import { inr, clean, UserError } from './payments.js';
 import { spending, addUp, lastDay } from './ledger.js';
 import { usedMessage, list, theCentre } from './notice.js';
 import { knownNames } from './website.js';
+import { keepSome, useless } from './proof.js';
 
 const ORG = process.env.ORG_NAME || 'UPAY', NEEDED_MOST = /needed most/i;
 export const cycleOf = (day = istDay()) => `${day.slice(0, 4)}-Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
@@ -140,21 +141,22 @@ export function quarterParts(cycle) {
   return parts;
 }
 export const sendable = (r) => r.status === 'draft' && !r.problems.flat().length;
-export function sendQuarter(cycle, by) {
-  const parts = quarterParts(cycle).filter(sendable);
+export function sendQuarter(cycle, by, only = null) {
+  const parts = quarterParts(cycle).filter((r) => sendable(r) && (!only || only.includes(r.id)));
   if (!parts.length) throw new UserError('This report was sent already.');
-  return parts.reduce((n, r) => n + decideReport(r.id, { approve: true, namesChecked: true }, by).queued, 0);
+  return parts.reduce((n, r) => n + decideReport(r.id, { approve: true, namesChecked: true, to: r.to }, by).queued, 0); // who is waiting for the text of their own centre does not get the general one
 }
 // Where the facts of a quarter came from, in plain numbers.
 export function sources(cycle) {
   const n = (sql) => get(`SELECT count(*) AS n FROM activity WHERE status = 'confirmed' AND date BETWEEN ? AND ? AND ${sql}`, ...range(cycle)).n, sheets = get("SELECT count(*) AS n FROM expense WHERE status = 'counted' AND spent_on BETWEEN ? AND ?", ...range(cycle)).n;
-  return [[n('source_url IS NOT NULL'), 'sentence on our website', 'sentences on our website'], [n("source LIKE 'WhatsApp group%'"), 'message in the centres’ WhatsApp groups', 'messages in the centres’ WhatsApp groups'], [n('source IS NULL AND source_url IS NULL'), 'update from a coordinator', 'updates from coordinators'],
+  return [[n("source_url IS NOT NULL AND source_url NOT LIKE '%instagram.com/%'"), 'sentence on our website', 'sentences on our website'], [n("source_url LIKE '%instagram.com/%'"), 'sentence on our Instagram', 'sentences on our Instagram'], [n("source LIKE 'WhatsApp group%'"), 'message in the centres’ WhatsApp groups', 'messages in the centres’ WhatsApp groups'], [n('source IS NULL AND source_url IS NULL'), 'update from a coordinator', 'updates from coordinators'],
     [n(`type = '${MONTH}'`), 'monthly report on paper', 'monthly reports on paper'], [sheets, 'line in the expense sheets', 'lines in the expense sheets']].filter(([k]) => k).map(([k, single, more]) => `${k.toLocaleString('en-IN')} ${k === 1 ? single : more}`);
 }
 
 export const PURPOSE = {
   ask: { name: 'Gentle ask', situation: 'they usually give again by now, and they received a report from a centre recently', text: 'Some time has passed since you last gave for {cause}. If you are able to give again, it would help the work at our centres go on.' },
   winback: { name: 'Welcome back', situation: 'they gave in the past but not in the last year', text: 'You supported {cause} with us in the past, and we have not forgotten it. If you would like to give again, you are very welcome.' },
+  second: { name: 'Second donation', situation: 'they gave once, some months ago, and have read a report about the work since then', text: 'Some time ago you gave for {cause} for the first time, and you have read what happened since. If you would like to be part of it once more, you are very welcome.' },
   autopay: { name: 'Monthly giving', situation: 'they gave more than once this year; invite them to give a small amount every month, with a reminder here on the day, by replying "monthly"', text: 'You have given for {cause} more than once this year. If it suits you, you can also give a small amount every month, and we remind you here on the day. Reply *monthly* if you like that.' },
 };
 const purposeOf = (segment) => PURPOSE[segment] ?? (segment?.startsWith('[') ? ideaPurpose(segment) : undefined);
@@ -175,15 +177,16 @@ export async function draftAppeal(purpose, by, idea) {
 
 // Every night: a draft for each group of donors whose turn it is, unless they were asked about in the last 30 days. Staff only say yes or no.
 export async function prepareAppeals() {
+  run("UPDATE report SET status = 'rejected', note = 'Not sent within 30 days' WHERE kind = 'appeal' AND status = 'draft' AND created_at < datetime('now', '-30 days')"); // stopped or never answered: it must not block the next one
   for (const purpose of Object.keys(PURPOSE)) {
-    if (!get("SELECT 1 FROM report WHERE kind = 'appeal' AND segment = ? AND created_at > datetime('now', '-30 days')", purpose) && audience({ kind: 'appeal', segment: purpose }).length > 4) await draftAppeal(purpose, 'DaanSetu');
+    if (!useless(purpose) && !get("SELECT 1 FROM report WHERE kind = 'appeal' AND segment = ? AND created_at > datetime('now', '-30 days')", purpose) && audience({ kind: 'appeal', segment: purpose }).length > 4) await draftAppeal(purpose, 'DaanSetu');
   }
   // One idea from our own records at a time; the same one not again for three months.
   findIdeas();
   if (get("SELECT 1 FROM report WHERE kind = 'appeal' AND segment LIKE '[%' AND (status = 'draft' OR created_at > datetime('now', '-30 days'))")) return;
   for (const idea of ideas().found) {
     const segment = segmentOf(idea);
-    if (!get("SELECT 1 FROM report WHERE segment = ? AND created_at > datetime('now', '-90 days')", segment) && audience({ kind: 'appeal', segment }).length > 4) return draftAppeal(segment, 'DaanSetu', idea);
+    if (!useless(segment) && !get("SELECT 1 FROM report WHERE segment = ? AND created_at > datetime('now', '-90 days')", segment) && audience({ kind: 'appeal', segment }).length > 4) return draftAppeal(segment, 'DaanSetu', idea);
   }
 }
 
@@ -209,11 +212,12 @@ export function editReport(id, sentences, by) {
   audit(by, 'report.edit', `report:${r.id}`, { before: r.sentences.map((s) => s.text), after: next.map((s) => s.text) });
 }
 
+const ONCE = ['second', 'autopay'], askedFor = (id, segment) => !!get(`SELECT 1 FROM message m JOIN report r ON r.id = m.report_id WHERE m.donor_id ${MINE} AND r.segment = ? AND m.status NOT IN ('failed','skipped')`, id, id, segment);
 // Who gets it: agreed, gave in the last year, and has no report for this quarter yet. Who gave for one centre reads about that centre, everybody else about all of them.
 export function audience(r) {
   if (r.kind === 'appeal' && r.segment.startsWith('[')) return ideaPeople(r.segment).filter((id) => !whyNot(id, 'appeal'));
   if (r.kind === 'appeal') {
-    return all("SELECT s.donor_id FROM score s WHERE s.action = ? AND EXISTS (SELECT 1 FROM consent WHERE donor_id = s.donor_id AND purpose = 'appeals' AND withdrawn_at IS NULL)", r.segment).map((x) => x.donor_id).filter((id) => !whyNot(id, 'appeal'));
+    return all("SELECT s.donor_id FROM score s WHERE s.action = ? AND EXISTS (SELECT 1 FROM consent WHERE donor_id = s.donor_id AND purpose = 'appeals' AND withdrawn_at IS NULL)", r.segment).map((x) => x.donor_id).filter((id) => !(ONCE.includes(r.segment) && askedFor(id, r.segment)) && !whyNot(id, 'appeal'));
   }
   return all(`SELECT g.donor_id FROM received_donation g JOIN donor d ON d.id = g.donor_id WHERE g.received_at > ? AND d.opted_out_at IS NULL
       AND (? IS NULL OR g.centre_id = ?)
@@ -223,12 +227,14 @@ export function audience(r) {
 }
 
 const appealText = (r, donorId) => r.sentences.map((s) => s.text).join(' ').replaceAll('{cause}', lastCause(donorId));
+// Their own usual amount, as a help and never as a demand. Written by code, so AI never sees it.
+const usual = (donorId) => { const paid = donationsOf(donorId).map((g) => g.paise).sort((a, b) => a - b); return !paid.length ? '' : paid.length === 1 ? `\n\nLast time you gave ${inr(paid[0])}. Any amount helps.` : `\n\nYou usually give about ${inr(paid[Math.floor((paid.length - 1) / 2)])}. Any amount helps.`; };
 const lastCause = (donorId) => { const c = donationsOf(donorId).at(-1)?.cause; return c && !NEEDED_MOST.test(c) ? c : 'our centres'; };
 export const donateLink = () => (process.env.PUBLIC_URL?.startsWith('https://') ? process.env.PUBLIC_URL : wa.number ? `https://wa.me/${wa.number}?text=Donate` : null);
 // The donor's own lines are written here by code, never by AI: name, amount, date, cause and centre.
 export function personal(r, donorId) {
   const d = get('SELECT * FROM donor WHERE id = ?', donorId), hello = `Namaste${d.name && !(d.anonymous && d.name === 'Anonymous') ? ` ${d.name}` : ''},`;
-  if (r.kind === 'appeal') return { body: `${hello}\n\n${appealText(r, donorId)}${donateLink() && r.segment !== 'autopay' ? `\n\nTo give: ${donateLink()}` : ''}\n\n_Send STOP and we will not ask again._`, name: d.name };
+  if (r.kind === 'appeal') return { body: `${hello}\n\n${appealText(r, donorId)}${r.segment === 'autopay' ? '' : usual(donorId)}${donateLink() && r.segment !== 'autopay' ? `\n\nTo give: ${donateLink()}` : ''}\n\n_Send STOP and we will not ask again._`, name: d.name };
   const donations = donationsOf(donorId, istDay(Date.now() - 365 * 864e5));
   const here = donations.filter((g) => g.centre_id !== null && g.centre_id === r.centre_id), mine = here.length ? here : donations, last = mine.at(-1), total = mine.reduce((n, g) => n + g.paise, 0);
   const causes = [...new Set(mine.map((g) => g.cause).filter((c) => c && !NEEDED_MOST.test(c)))], centre = r.centre ? (/cent(re|er)\b/i.test(r.centre) ? r.centre : `${r.centre} centre`) : null;
@@ -254,7 +260,7 @@ export async function personalPdf(r, donorId) {
   };
 }
 
-export function decideReport(id, { approve, note, namesChecked }, by) {
+export function decideReport(id, { approve, note, namesChecked, to }, by) {
   const r = getReport(id);
   if (r.status !== 'draft') throw new UserError('This was already decided.');
   if (approve) {
@@ -263,9 +269,9 @@ export function decideReport(id, { approve, note, namesChecked }, by) {
   } else if (!clean(note)) throw new UserError('Please say what is wrong, so the next draft can be better.');
   return tx(() => {
     run("UPDATE report SET status = ?, decided_by = ?, decided_at = datetime('now'), note = ? WHERE id = ?", approve ? 'approved' : 'rejected', by, clean(note, 300), r.id);
-    const ids = approve ? audience(r) : [];
+    const all = approve ? to ?? audience(r) : [], ids = r.kind === 'appeal' ? keepSome(r.id, all) : all; // reports go to everybody; only requests are tested
     for (const donorId of ids) queue({ donorId, category: r.kind === 'appeal' ? 'appeal' : 'update', body: personal(r, donorId).body, reportId: r.id, cycle: r.cycle });
-    audit(by, approve ? 'report.approve' : 'report.reject', `report:${r.id}`, { queued: ids.length, note });
+    audit(by, approve ? 'report.approve' : 'report.reject', `report:${r.id}`, { queued: ids.length, note, ...(all.length > ids.length && { notAsked: all.length - ids.length }) });
     return { queued: ids.length };
   });
 }

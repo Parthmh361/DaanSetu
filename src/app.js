@@ -15,9 +15,9 @@ import { thank, thankAll, tellFailed, tellRefund, notifyAdmin } from './chat.js'
 import { emailOn } from './outbox.js';
 import { addDonor, setConsent, stopOutreach, resumeOutreach, mergeDonors, undoMerge, correctDonation, receiveCash, yearList } from './donors.js';
 import { FIND, searchPeople, theDonor, onePerson, savePerson, erasePerson } from './people.js';
-import { cards, answer, doneAlone, takeBack, forgetCards, soon, writeTo, addNote } from './cards.js';
+import { cards, everyCard, answer, doneAlone, takeBack, forgetCards, soon, writeTo, addNote } from './cards.js';
 import { say, saveCash, drop } from './box.js';
-import { EXAMPLES } from './ask.js';
+import { EXAMPLES, workedLines } from './ask.js';
 import { childNames, MEDIA_DIR } from './activities.js';
 import { LABELS, HEADS, headCauses, donationToken } from './ledger.js';
 import { usedAudience, usedMessage, monthFacts, approvedMonths, correctExpense, usedBy } from './notice.js';
@@ -28,6 +28,8 @@ import { liveGroups, saveGroups } from './groups.js';
 import { utilisationReport, quarterSlides, statement, proposal, cashLog, donorCopy } from './documents.js';
 import { esc, donationPage, fundsPage, donationLine, saveTax, saveOwnBirthday } from './pages.js';
 import { purposeName, cycleOf, lastCycle, cycleName, draftReport, getReport, editReport, decideReport, pauseReport, correctReport, audience, personal, personalPdf, prepareQuarter, quarterParts, sources } from './reports.js';
+import { instagramState } from './instagram.js';
+import { goingOut, stopOne, sendNow, goesAlone } from './autopilot.js';
 import { login, logout, need, can, abilities, saveStaff } from './auth.js';
 import { alerts, parseBankAlert, looksLikeCredit, verifySmsSignature, isBankSender, phoneSilentMinutes } from './alerts.js';
 import { ai } from './ai.js';
@@ -216,7 +218,7 @@ const json = express.json({ limit: '200kb' });
 const on = (method, path, what, fn, parse = json) => app[method](path, need(what), parse, async (req, res) => {
   req.body ??= {};
   const out = await fn(req, res);
-  if (method === 'post') forgetCards(!/^\/api\/(?:cards|say|cash|undo)\b/.test(path));
+  if (method === 'post') forgetCards(!/^\/api\/(?:cards|say|cash|undo|outgoing)\b/.test(path));
   if (!res.headersSent) res.json(out ?? { ok: true });
 });
 const who = (req) => req.staff.login, id = (req) => Number(req.params.id);
@@ -244,10 +246,12 @@ function troubles(staff) {
   ].filter(Boolean);
 }
 on('get', '/api/today', null, ({ staff }) => ({
-  cards: cards(staff), done: doneAlone(staff), problems: troubles(staff),
+  cards: cards(staff), done: doneAlone(staff), problems: troubles(staff), next: can(staff, 'approve') ? goingOut() : null, worked: can(staff, 'approve') ? workedLines() : [],
   today: can(staff, 'donors') ? get("SELECT count(*) AS donations, coalesce(sum(paise), 0) AS paise FROM received_donation WHERE received_at >= ? AND date(received_at, '+330 minutes') = ?", istDay(Date.now() - 864e5), istDay()) : null, // the first condition only lets the index help
 }));
 on('post', '/api/cards/:id', null, (req) => answer(req.params.id, String(req.body.choice ?? ''), req.body, req.staff));
+on('post', '/api/outgoing/:id/stop', 'approve', (req) => stopOne(id(req), who(req)));
+on('post', '/api/outgoing/:id/send', 'approve', (req) => sendNow(id(req), who(req)));
 on('post', '/api/undo/:id', 'money', (req) => takeBack(id(req), who(req)));
 on('post', '/api/say', null, (req) => say(req.body.text, req.staff));
 on('post', '/api/cash', null, (req) => saveCash(req.body, req.staff));
@@ -335,7 +339,7 @@ on('get', '/api/money/:month', 'donors', (req) => {
   if (!MONTH.test(month)) throw new UserError('Please choose the month.');
   const { tell, regular, silent } = usedAudience(month), approved = approvedMonths().find((m) => m.month === month), facts = monthFacts(month);
   return {
-    month, facts, tell: tell.length, regular, silent, sample: tell[0] ? usedMessage(tell[0].donationId, tell[0].donorId).body : null, labels: LABELS, card: cards(req.staff).find((c) => c.id === `used:${month}`) ?? null,
+    month, facts, tell: tell.length, regular, silent, sample: tell[0] ? usedMessage(tell[0].donationId, tell[0].donorId).body : null, labels: LABELS, ...cardFor(req.staff, `used:${month}`),
     approved: approved ? { by: approved.decided_by, at: approved.decided_at, changed: approved.facts.paise !== facts.paise } : null,
     lines: all(`SELECT e.*, c.name AS centre FROM expense e LEFT JOIN centre c ON c.id = e.centre_id WHERE substr(e.spent_on, 1, 7) = ? ORDER BY e.status, e.amount_paise DESC, e.id LIMIT 50 OFFSET ?`, month, Math.max(0, Number(req.query.offset) || 0)),
   };
@@ -345,17 +349,19 @@ on('post', '/api/expenses/:id', 'money', (req) => correctExpense(id(req), req.bo
 
 // Reports
 const TOLD = '(SELECT count(*) FROM message WHERE report_id = r.id) AS messages';
-on('get', '/api/reports', 'approve', () => ({
+on('get', '/api/reports', 'approve', ({ staff }) => ({
   quarters: [...new Set([0, 92, 184, 276].map((d) => cycleOf(istDay(Date.now() - d * 864e5))))].map((cycle) => {
     const texts = all(`SELECT r.status, ${TOLD} FROM report r WHERE r.id IN (SELECT max(id) FROM report WHERE kind = 'story' AND cycle = ? GROUP BY centre_id)`, cycle);
-    return { cycle, name: cycleName(cycle), over: cycle < cycleOf(), open: texts.filter((r) => r.status === 'draft').length, sent: texts.reduce((n, r) => n + r.messages, 0) };
+    return { cycle, name: cycleName(cycle), over: cycle < cycleOf(), open: texts.filter((r) => r.status === 'draft').length, sent: texts.reduce((n, r) => n + r.messages, 0), alone: cardFor(staff, `quarter:${cycle}`).alone };
   }),
   requests: all(`SELECT r.id, r.segment, r.status, r.decided_by, r.created_at, ${TOLD}, (SELECT count(*) FROM message WHERE report_id = r.id AND status IN ('queued','paused')) AS waiting FROM report r WHERE r.kind = 'appeal' AND r.status != 'draft' ORDER BY r.id DESC LIMIT 20`).map(({ segment, ...r }) => ({ ...r, name: purposeName(segment) })),
 }));
 // One quarter: every text that goes to donors, where each sentence comes from, and what one approval sends
-const cameFrom = (f) => ({ url: f.source_url, text: f.source_url ? `our website, ${niceDate(f.date)}` : f.id < 0 ? f.raw_text.replace(/^Added/, 'added') : `${f.source ?? 'the coordinator'}, ${niceDate(f.date)}` });
+// The question of one page, or alone: true when the autopilot takes care of it.
+const cardFor = (staff, name) => { const c = everyCard(staff).find((x) => x.id === name) ?? null, alone = !!c && goesAlone(c); return { card: alone ? null : c, alone }; };
+const cameFrom = (f) => ({ url: f.source_url, text: f.source_url ? `our ${/instagram\.com\//.test(f.source_url) ? 'Instagram' : 'website'}, ${niceDate(f.date)}` : f.id < 0 ? f.raw_text.replace(/^Added/, 'added') : `${f.source ?? 'the coordinator'}, ${niceDate(f.date)}` });
 on('get', '/api/quarter/:cycle', 'approve', ({ params: { cycle }, staff }) => ({
-  cycle, name: cycleName(cycle), over: cycle < cycleOf(), read: sources(cycle), card: cards(staff).find((c) => c.id === `quarter:${cycle}`) ?? null,
+  cycle, name: cycleName(cycle), over: cycle < cycleOf(), read: sources(cycle), ...cardFor(staff, `quarter:${cycle}`),
   parts: quarterParts(cycle).map((r) => ({ id: r.id, centre: r.centre, status: r.status, by: r.decided_by, ai: r.written_by === 'AI', donors: r.status === 'draft' ? r.to.length : Object.values(r.messages).reduce((a, b) => a + b, 0),
     sentences: r.sentences.map((s, i) => ({ ...s, problems: r.problems[i], from: r.facts.records.filter((f) => s.sources.includes(f.id)).map(cameFrom) })) })),
 }));
@@ -370,7 +376,7 @@ on('get', '/api/reports/:id', 'approve', (req) => {
   };
 });
 on('post', '/api/reports/:id/edit', 'approve', (req) => editReport(id(req), req.body.sentences, who(req)));
-on('post', '/api/reports/:id/decide', 'approve', (req) => decideReport(id(req), req.body, who(req)));
+on('post', '/api/reports/:id/decide', 'approve', (req) => decideReport(id(req), { approve: req.body.approve, note: req.body.note, namesChecked: req.body.namesChecked }, who(req)));
 on('post', '/api/reports/:id/pause', 'approve', (req) => ({ changed: pauseReport(id(req), !!req.body.on, who(req)) }));
 on('post', '/api/reports/:id/correct', 'approve', (req) => ({ told: correctReport(id(req), req.body.text, who(req)) }));
 on('get', '/api/reports/:id/pdf', 'approve', async (req, res) => {
@@ -391,7 +397,7 @@ on('get', '/api/settings', 'settings', async () => ({
     whatsapp: { mode: cloudOn() ? 'Cloud API' : 'Linked number', status: wa.status, number: wa.number, qr: wa.qr ? await QRCode.toDataURL(wa.qr, { width: 300, margin: 2 }) : null },
     razorpay: razorpayOn() ? (razorpayTest() ? 'Test mode' : 'Live') : null, ai: ai.on ? ai.used : null, email: emailOn(), sms: env.SMS_WEBHOOK_KEY ? { ...alerts.sms, silent: Math.round(phoneSilentMinutes()) } : null, publicUrl: env.PUBLIC_URL || null,
   },
-  groups: Object.values(setting('groups')).map((g) => g.name), paperToAI: setting('paperToAI'),
+  groups: Object.values(setting('groups')).map((g) => g.name), paperToAI: setting('paperToAI'), autopilot: setting('autopilot'), instagram: instagramState(),
   causes: setting('causes'), largeDonation: setting('largeDonation'), memberFee: setting('memberFee'), panReady: canStorePan(), remindCentres: setting('remindCentres'),
   prices: setting('prices'), websites: setting('websites'), websiteRead: setting('websiteRead'), heads: Object.entries(headCauses()).map(([code, cause]) => ({ code, name: HEADS[code][0], cause })),
   staff: all('SELECT s.id, s.login, s.name, s.role, s.phone, s.centre_id, s.active, s.totp_secret IS NOT NULL AS two_step, c.name AS centre FROM staff s LEFT JOIN centre c ON c.id = s.centre_id ORDER BY s.active DESC, s.name'),
@@ -399,7 +405,7 @@ on('get', '/api/settings', 'settings', async () => ({
   facts: all('SELECT * FROM fact ORDER BY id'), children: all("SELECT k.*, c.name AS centre, EXISTS (SELECT 1 FROM consent WHERE child_code = k.code AND purpose = 'child name and photo' AND withdrawn_at IS NULL) AS consent FROM child k JOIN centre c ON c.id = k.centre_id ORDER BY k.code"),
   audit: all('SELECT * FROM audit_log ORDER BY id DESC LIMIT 100'),
 }));
-const EDITABLE = ['causes', 'prices', 'largeDonation', 'websites', 'heads', 'remindCentres', 'paperToAI', 'memberFee'];
+const EDITABLE = ['causes', 'prices', 'largeDonation', 'websites', 'heads', 'remindCentres', 'paperToAI', 'autopilot', 'memberFee'];
 on('post', '/api/settings', 'settings', (req) => { // each card of the page sends only its own part
   const given = EDITABLE.filter((k) => req.body[k] !== undefined), b = { ...Object.fromEntries(EDITABLE.map((k) => [k, setting(k)])), ...req.body };
   const causes = [...new Set(b.causes.map((c) => clean(c, 24)).filter(Boolean))];
@@ -411,7 +417,7 @@ on('post', '/api/settings', 'settings', (req) => { // each card of the page send
   if (given.includes('heads') && Object.values(heads).some((c) => c !== null && !causes.includes(c))) throw new UserError('Every budget head needs one of the causes above, or none.');
   if (![b.memberFee?.general, b.memberFee?.life].every((n) => Number.isInteger(Number(n)) && n >= 0 && n < 1e6)) throw new UserError('Please enter the member fees in whole rupees. 0 means that nobody is asked.');
   if (!(b.largeDonation >= 1000)) throw new UserError('A large donation starts at 1,000 rupees or more.');
-  const next = { causes, prices, largeDonation: Number(b.largeDonation), websites, heads, remindCentres: !!b.remindCentres, paperToAI: !!b.paperToAI, memberFee: { general: Number(b.memberFee.general), life: Number(b.memberFee.life) } };
+  const next = { causes, prices, largeDonation: Number(b.largeDonation), websites, heads, remindCentres: !!b.remindCentres, paperToAI: !!b.paperToAI, autopilot: !!b.autopilot, memberFee: { general: Number(b.memberFee.general), life: Number(b.memberFee.life) } };
   for (const k of given) saveSetting(k, next[k]);
   audit(who(req), 'settings.change', null, Object.fromEntries(given.map((k) => [k, next[k]])));
 });

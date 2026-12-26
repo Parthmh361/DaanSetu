@@ -1,11 +1,13 @@
 // Starts the web app and the background jobs. Tests import app.js instead, so nothing starts by accident.
 import { app } from './app.js';
-import { backupNow, get, setting, saveSetting, istDay, tx } from './db.js';
+import { backupNow, get, setting, saveSetting, istDay, tx, DEMO } from './db.js';
 import { canStorePan, openPan } from './secure.js';
 import { ensureAdmin } from './auth.js';
-import { razorpayOn, recheck } from './razorpay.js';
+import { razorpayOn, recheck, readPayments } from './razorpay.js';
 import { connect, cloudOn, wa } from './whatsapp.js';
-import { thankAll, remindUnpaid, remindCentres, notifyAdmin } from './chat.js';
+import { thankAll, tellRefund, remindUnpaid, remindCentres, notifyAdmin } from './chat.js';
+import { readInstagram } from './instagram.js';
+import { preparePosts } from './posts.js';
 import { closeInterrupted } from './outbox.js';
 import { sendNext, prepareAppeals, prepareQuarter } from './reports.js';
 import { scoreDonors } from './growth.js';
@@ -15,6 +17,7 @@ import { findLeads } from './leads.js';
 import { birthdaysAlone } from './birthdays.js';
 import { runDues } from './dues.js';
 import { morning } from './staff.js';
+import { autopilot } from './autopilot.js';
 import { alerts, registerSmsWebhook, phoneSilentMinutes } from './alerts.js';
 
 const { ADMIN_PASSWORD, UPI_VPA, SMS_WEBHOOK_KEY, PAN_KEY, PORT = 3000, WHATSAPP } = process.env;
@@ -42,10 +45,20 @@ every(3600, 'Website', async () => {
   const { problems } = await readWebsite();
   if (problems.length) console.warn('Website not read:', problems.join('; '));
 });
+every(3600, 'All payments', async () => {
+  if (DEMO) return; // real donors never get into made-up data
+  if (Date.now() / 1000 - (setting('razorpayRead') ?? 0) < 24 * 3600) return;
+  const { paid, refunded } = await readPayments();
+  await thankAll(paid);
+  for (const id of refunded) await tellRefund(id);
+});
+every(3600, 'Instagram', async () => { if (Date.now() - (setting('instagramRead')?.at ?? 0) > 12 * 3600e3) await readInstagram(); });
+every(3600, 'Posts', preparePosts);
 every(3600, 'New funds', findLeads);
 every(3600, 'Dues', () => runDues());
 every(3600, 'Birthdays', birthdaysAlone);
 every(600, 'Morning message', () => morning());
+every(1800, 'Autopilot', () => autopilot()); // it counts every donor afresh: 3 seconds with 30,000
 every(3600, 'Quarterly report', () => prepareQuarter()); // writes again only when new facts came in
 every(6 * 3600, 'Backup', () => { const f = backupNow(); if (f) console.log('Backup:', f); });
 every(3600, 'Donor scores', async () => { if (Date.now() - new Date(setting('model')?.at ?? 0) > 12 * 3600e3) { scoreDonors(); await prepareAppeals(); } });

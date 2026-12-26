@@ -10,7 +10,8 @@ const { say, saveCash } = await import('../src/box.js');
 const { random } = await import('./random.js');
 
 // The assumptions
-const EACH_MONTH = 300, WAY = [['razorpay', 0.35], ['upi', 0.38], ['name', 0.08], ['nameless', 0.04], ['cash', 0.15]]; // name: a transfer that shows only a name; nameless: it shows nothing
+const OLD_MIX = process.argv[2] === 'mixed'; // npm run test-month -- mixed: an NGO that gets most of its money straight into the bank and in cash
+const EACH_MONTH = 300, WAY = OLD_MIX ? [['razorpay', 0.35], ['upi', 0.38], ['name', 0.08], ['nameless', 0.04], ['cash', 0.15]] : [['razorpay', 0.9], ['upi', 0.04], ['name', 0.02], ['nameless', 0.01], ['cash', 0.03]]; // name: a transfer that shows only a name; nameless: it shows nothing
 const KNOWN = 0.6, REGULAR = 0.55, OTHER_NAME = 0.15; // already in the donor list; gives every month; the bank writes the name in another way
 const VOLUNTEERS = ['Anita Rao', 'Rakesh Kumar', 'Sana Shaikh'], AMOUNTS = [251, 500, 501, 750, 1000, 1100, 1500, 2000, 2500, 5000];
 const FIRST = 'Aarav Aditi Ajay Akash Amit Ananya Anil Anjali Arjun Asha Bhavna Chetan Deepa Dinesh Divya Farhan Gauri Harish Imran Isha Karan Kavita Kiran Lata Mahesh Manish Meena Mohan Neha Nikhil Nisha Pooja Prakash Priya Rahul Rajesh Rakesh Ravi Rekha Rohit Sachin Sanjay Seema Suresh Swati Usha Vijay Vikram'.split(' '), LAST = 'Agarwal Bansal Chauhan Das Desai Deshmukh Dutta Ghosh Gupta Iyer Jain Joshi Kapoor Khan Kulkarni Kumar Mehta Mishra Nair Pande Patel Patil Pawar Rao Reddy Shah Sharma Shinde Singh Sinha Thakur Tiwari Verma Yadav'.split(' ');

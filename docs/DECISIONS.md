@@ -6,10 +6,11 @@
 
 | Open point | Decision | Why |
 |---|---|---|
-| What makes us different? | **Other donor tools are places where staff must put data. Ours takes the data from where it already is, and asks once.** | The team has one accounts person and five payment sources. A tool that must be fed is one more job. We found no tool that combines remembering payers, collecting dues and writing reports from WhatsApp groups (vendors' websites, December 2026). |
-| How do staff use it? | **One question at a time,** with two or three buttons, on the page Today or on WhatsApp. Three pages in all: Today, People, Reports. | Our first version had ten pages. It worked, but nobody would have used it. |
-| Where do the facts in reports come from? | **Four sources, read by the app:** UPAY's website, the centres' WhatsApp groups, a photo of the monthly paper report, the expense sheets. | UPAY writes these already ([Program Policy](https://upayngo.org/wp-content/uploads/2026/09/Program-Policy_12th-June-26_Signed.pdf), p. 25 and 27). The website alone is not enough: its last post is from 30 September 2026. |
-| How are new funds found? | **A list of companies, each with a reason and a next date.** Donors who work there, past partners, CSR news, the government's CSR list. | A name without a reason is not a lead. The app never writes to a company; a person does. |
+| What makes us different? | **One real event at a centre becomes a donor update, a public post and a company proposal, without anyone logging in. And the app proves which messages brought donations.** | Razorpay already tells UPAY who paid, so "we remember the payer" is no advantage. Work that does itself, and an honest answer to "did it help?", are. We found no donor tool that leaves out a random tenth and reports the difference; we cannot promise that no other team has it. |
+| Who approves messages to donors? | **Nobody has to.** The team gets a preview on WhatsApp; a day after a phone received it, it goes out unless somebody replies STOP. | The user's decision of 26 Dec 2026. It replaces the older rule "staff approve every AI text". Texts with a number that is not in the records or a possible child's name are held back and become a question. |
+| How do staff use it? | **One question at a time,** with two or three buttons, on the page Today or on WhatsApp. Three pages in all: Today, People, Reports. **Today** opens with what goes out next and what worked. | Our first version had ten pages. It worked, but nobody would have used it. |
+| Where do the facts in reports come from? | **Five sources, read by the app:** UPAY's website with its photos, its own Instagram through Meta's API, the centres' WhatsApp groups, a photo of the monthly paper report, the expense sheets. | UPAY writes these already ([Program Policy](https://upayngo.org/wp-content/uploads/2026/09/Program-Policy_12th-June-26_Signed.pdf), p. 25 and 27). The website alone is not enough: its last post is from 30 September 2026. |
+| How are new funds found? | **A list of companies, each with a reason and a next date.** Donors who work there, past partners, CSR news, the government's CSR list. | A name without a reason is not a lead. The app reads the company's own CSR page and answers its words. It never writes to a company; a person presses Send, because the first mail to a stranger carries UPAY's name. |
 | Which AI? | **Groq with its free key.** Rules and fixed texts do the work without it. | No cost, and its contract forbids training on our data. |
 | Voice notes | **No.** | Less cost, fewer mistakes. |
 | Tech stack | Node.js, one program, one SQLite file | One thing to run and one file to back up. Fast with 30,000 donors (section 6). |
@@ -41,13 +42,32 @@
 - Only sentences that state a fact are kept. Names, phone numbers, health and money details are dropped. The rest of a group chat is not stored.
 - Numbers, names, dates and money are filled in by code. AI only joins the facts into sentences, and code compares every number with the records.
 - A child's known name, a number that is not in the records, or a claim such as "all the children" blocks a report.
-- One yes sends all centres together. Nobody gets two reports for one quarter.
+- One preview covers all centres together. Nobody gets two reports for one quarter.
 - Handwriting is easy to misread, so a person confirms what was read from a paper report.
 
 **New funds** (`src/leads.js`)
 - One new company at a time, at most two answers a day. Every "yes" gets a date, and the app asks again on that day.
 - The proposal uses what one child's month really cost in the last three months.
 - We read only sites whose rules allow it. The CSR Journal does; India CSR forbids copying; csr.gov.in blocks automatic reading, so its list is dropped in by hand once a year.
+
+**Companies' own CSR pages** (`src/csr.js`)
+- Larger companies must [publish their CSR policy and projects](https://ca2013.com/rule/rule-9-companies-corporate-social-responsibility-policy-rules-2014/) on their website, if they have one. The app reads robots.txt first, follows each redirect by hand, and reads at most three pages of a site every 90 days.
+- A site that refuses, or that checks whether visitors are people, is left alone. On 26 Dec 2026 ICICI Foundation, Tata Chemicals, Zensar and JSW could be read and name a cause of ours. Infosys, TCS, NTPC, NSPCL, Cummins and Persistent refuse. Being an NGO changes nothing about this.
+- Only causes and places that stand on the page count. AI can only shorten that list and choose the sentence; it cannot add. Only office addresses are kept, never one person's.
+
+**Autopilot** (`src/autopilot.js`)
+- The day of waiting starts when WhatsApp says that a phone *received* the preview. Changed words start it again. Previews come between 9 and 18 o'clock, not on Sundays.
+- If the program stops while sending, a person is asked. Nothing is ever sent twice.
+- Complete centre updates are saved without a preview, because nothing leaves the house. A missed donation under ₹1,000 is let go after two reminders; from there on a person is asked to call.
+
+**Does asking work?** (`src/proof.js`)
+- From 50 people on, one in ten is not asked. Both groups are compared after 30 days, all rounds of a year together, by who gave at all.
+- "Works" needs 100 people in each group and three standard errors, because the app looks every night. A test with no real effect must stay quiet.
+
+**Instagram** (`src/instagram.js`, `src/posts.js`)
+- Only the account's own login and Meta's API. Scraping is forbidden there. Comparing with other NGOs needs a second login at Meta and is left out.
+- At most three posts a week, from confirmed news and cleared photos of our own, never AI pictures. News that is on Instagram already is not posted again.
+- We found no public list of donation camps that may be read. The app suggests a place and a day from UPAY's own donors instead.
 
 **Calls for proposals** (`src/grants.js`)
 - Read every night: [NGOBOX](https://ngobox.org/grant_announcement_listing.php) (no robots file and no terms found on 26 Dec 2026, so ask them before the real start) and the [NGO portal of the Ministry of Tribal Affairs](https://ngo.tribal.gov.in/). On 26 Dec the list gave one call that fits: the Small Action Fund of the Embassy of Switzerland, until 1 Feb 2027. It was posted twice and is kept once.
@@ -109,13 +129,13 @@
 
 **Before:** run `npm run seed` on the same day (all dates start from today), then `npm run demo-data`. One screen with the page Today, one phone with WhatsApp. For the judge's own phone use `npm run demo-data:public`.
 
-1. **Problem (30 s).** "One accounts person, five payment sources. One cash donation is written four times: log, deposit record, slip, receipt." (Financial Policy, p. 38 to 41)
-2. **Who paid (60 s).** As `accounts`: "₹2,000 came. Who is it?" One tap. The receipt goes out, and this UPI ID is never asked about again. Open **Done without you**: 20 payments found their donor alone.
-3. **Cash (30 s).** Type *cash 500 Ramesh 98200 00000 education*. Four papers from one sentence.
-4. **Report (75 s).** As `fund`: "The report for July to September is ready." Read it first. The two lines from UPAY's real website are in it, each with its source. Open the Word file. Go back and send it with one tap.
-5. **New funds (45 s).** "Three donors work at one company. Ask them to introduce us?" Then **Make the proposal**: a Word file with the real cost per child. Next question: a real call, open until 1 February 2027.
-6. **Answers (30 s).** The jury asks: "Who stopped giving?", "How much came this month?", "Who is likely to give again?" In the demo the pattern for Nagpur is built in; say so.
-7. **Close (30 s).** Test months: 113 of 300 payments needed a person in month 1, 48 in month 3, none was booked to the wrong person. Cost, and the pilot.
+1. **Problem (30 s).** "UPAY's work is on its website and Instagram. Donors, companies and new people hardly hear of it, because somebody would have to write, send and check all of it."
+2. **Going out next (75 s).** As `fund`: the report, a request, a post with its photo. Open one. "The team saw this on WhatsApp. If nobody says stop, it leaves tomorrow." Stop one, send another now.
+3. **What worked (45 s).** "One in ten was not asked. This request brought more than luck; this one we do not know yet." Say that the result is built into the demo.
+4. **A company (60 s).** ICICI Foundation: their own sentence, read from their page on 26 Dec 2026. **Make the proposal**: a Word file that answers it, with our centres, events and the real cost of a child's month.
+5. **New donors (30 s).** Type *How did donors find us?* and *plan an advert*. The camp suggestion comes as a question.
+6. **Only a person can decide (30 s).** A complaint, and a bank transfer with only a name. One tap.
+7. **Close (30 s).** Test months: with Razorpay, 36 of 300 payments needed a person in month 1, 8 in month 3, none was booked to the wrong person. Cost, and the pilot.
 
 **Say it openly:** people and money in the demo are made up; the centres, the causes and the website news are real. The test months are our own simulation.
 
@@ -225,7 +245,9 @@ Payments cost [2% + GST on Razorpay](https://razorpay.com/pricing), and 0.2% mor
 
 **Answers for judges**
 - *Is this only a chat bot?* No. Most work happens without any chat: matching, receipts, reminders, reports. The chat is the shortest way to ask staff.
-- *What if AI is wrong?* It never decides about money or people. Code checks its numbers, and a person approves every text.
+- *What if AI is wrong?* It never decides about money or people. Code checks its numbers and names. What fails becomes a question; the rest is shown to the team a day before it leaves.
+- *Where is AI used?* It reads posts, photos, paper reports, CSR pages and unclear messages, and writes reports, requests and posts. Matching payments, consent, the prediction who gives again and the comparison are plain code and statistics.
+- *Is it really automatic?* With money by Razorpay, yes: in our test months 8 of 300 payments needed a person in month 3. Complaints, large donors, companies and children's photos stay with people on purpose.
 - *What if WhatsApp blocks the number?* A linked number is not the official way, so we use only a spare one. The official Cloud API is built in; only the reading of groups needs a linked number.
 - *Is it legal to read the groups?* The admin chooses each group, and the members are told. Only facts about activities are kept, without names. UPAY should put this in its privacy notice.
 - *How do you know my ₹500 bought these books?* We do not, and we do not say so. The oldest donation in a fund is used first, and we say what it supported.
@@ -251,4 +273,4 @@ Its terms ask for a note with the results, and we must not name the charity in t
 
 ## 9. Not built
 
-Automatic monthly debits (AutoPay), a stock register for goods, reimbursements, voice notes, reading Instagram or Facebook, a link or QR code for each campaign, a mobile app, and filing of tax forms. Accounts downloads the year-end list with PANs and fills the form from it.
+Automatic monthly debits (AutoPay), a stock register for goods, reimbursements, voice notes, a link or QR code for each campaign, a mobile app, automatic mails to companies, paid adverts, posts on Facebook, X or LinkedIn, and filing of tax forms. Accounts downloads the year-end list with PANs and fills the form from it.

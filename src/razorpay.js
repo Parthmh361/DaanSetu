@@ -1,5 +1,5 @@
 // Razorpay payment links: create one, trust only signed webhooks, and ask Razorpay directly when a webhook is late.
-import { all, get, run, tx, addTask } from './db.js';
+import { all, get, run, tx, addTask, setting, saveSetting } from './db.js';
 import { hmac, safeEq } from './secure.js';
 import { createIntent, settle, recordRefund, inr, UserError } from './payments.js';
 import { recordPayment } from './imports.js';
@@ -93,4 +93,24 @@ export async function recheck(minutes) {
     try { const id = await checkPayment(i); if (id) found.push(id); } catch (e) { console.error('Payment check failed:', e.message); break; }
   }
   return found;
+}
+
+// Every night: all payments since the last look, straight from Razorpay, so a lost webhook loses no donation and nobody exports a file. The first time it reads the last five years.
+// A payment has one ID, whichever way it comes, so nothing is counted twice; donors of older payments get no receipt again.
+export const razorpay = { api }; // tests put a stand-in here
+export async function readPayments(now = Date.now()) {
+  if (!razorpayOn()) return { paid: [], refunded: [] };
+  const to = Math.floor(now / 1000), last = setting('razorpayRead'), from = last ? last - 7 * 86400 : to - 5 * 365 * 86400, paid = [], refunded = [];
+  for (let skip = 0; ; skip += 100) { // refunds found on the very first reading are old news and nobody is told
+    const { items } = await razorpay.api(`/payments?from=${from}&to=${to}&count=100&skip=${skip}`);
+    for (const p of items) {
+      if (p.status !== 'captured' && p.status !== 'refunded') continue;
+      const link = linkOf(p), ours = get('SELECT 1 FROM intent WHERE link_id = ?', link), known = get('SELECT 1 FROM donation WHERE gateway_id = ?', p.id);
+      if (!known) paid.push(...(ours ? [linkPaid(link, p)].filter(Boolean) : recordPayment(p, 'razorpay')));
+      if (p.amount_refunded > 0) { const g = tx(() => recordRefund(p.id, p.amount_refunded, 'razorpay')); if (g && last) refunded.push(g); }
+    }
+    if (items.length < 100) break;
+  }
+  saveSetting('razorpayRead', to); // only after the last page: if it breaks off, the next night begins at the same place
+  return { paid, refunded };
 }

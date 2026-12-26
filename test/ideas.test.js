@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 Object.assign(process.env, { DB_PATH: ':memory:', UPI_VPA: 'ngo@bank', ORG_NAME: 'UPAY' });
-const { all, get, run, tx, istDay, setting } = await import('../src/db.js');
+const { all, get, run, tx, istDay, setting, saveSetting } = await import('../src/db.js');
 const { differs, findIdeas, ideas, ageGroup, segmentOf } = await import('../src/ideas.js');
 const { scoreDonors } = await import('../src/growth.js');
 const { prepareAppeals } = await import('../src/reports.js');
@@ -25,6 +25,7 @@ const donor = (cause, days, { agreed = true, birthday = null, city = 'Pune', rup
 };
 const card = (start) => { forgetCards(); return cards(fund).find((c) => c.id.startsWith(start) && (start !== 'ask:' || /within a year more/.test(c.text))); }, sent = (id) => all("SELECT category, body FROM message WHERE donor_id = ? AND direction = 'out'", id);
 
+saveSetting('autopilot', false); // here staff answer every question; what goes out alone is in autopilot.test.js
 test('a difference counts only if both groups are large and chance does not explain it', () => {
   assert.equal(differs(50, 99, 300, 1000), false, 'too few people');
   assert.equal(differs(36, 120, 250, 1000), false, 'could be chance');

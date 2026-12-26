@@ -35,7 +35,8 @@ export function sendBirthdays(by = 'DaanSetu') {
 export const birthdaysAlone = () => (setting('birthdaysAlone') && new Date(Date.now() + 330 * 60000).getUTCHours() >= 9 ? sendBirthdays() : 0);
 export function birthdayCards() {
   const list = setting('birthdaysAlone') ? [] : today();
-  return list.length ? [{ id: `birthday:${istDay()}`, text: `${list.length === 1 ? `${list[0].name ?? 'One donor'} has` : `${list.length.toLocaleString('en-IN')} donors have`} a birthday today. Send our wishes?`, sample: greeting(list[0]), options: [
+  // Under the autopilot the words are previewed once; from then on the wishes go out every morning.
+  return list.length ? [{ id: `birthday:${istDay()}`, auto: { key: 'birthday', run: 'always', news: 'birthday wishes, every morning from now on and always with these words', words: greeting({ as: 'appeal' }) }, text: `${list.length === 1 ? `${list[0].name ?? 'One donor'} has` : `${list.length.toLocaleString('en-IN')} donors have`} a birthday today. Send our wishes?`, sample: greeting(list[0]), options: [
     opt('send', 'Send', (_x, by) => { const n = sendBirthdays(by); return `On its way to ${n.toLocaleString('en-IN')} ${n === 1 ? 'donor' : 'donors'}.`; }),
     opt('always', 'Send, and do it by yourself from now on', (_x, by) => { saveSetting('birthdaysAlone', true); audit(by, 'birthday.alone'); sendBirthdays(by); return 'On its way. From now on I send birthday wishes by myself, always with these words.'; }),
     opt('no', 'Not today', (_x, by) => { for (const d of list) audit(by, 'birthday.sent', `donor:${d.id}`, { skipped: true }); return 'Nothing goes out today.'; })] }] : [];

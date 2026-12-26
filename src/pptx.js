@@ -11,7 +11,7 @@ const [INK, WHITE, MUTE, TINT, NAVY, BAR] = ['dk1', 'lt1', 'dk2', 'lt2', 'accent
 const fill = (c) => `<a:solidFill><a:schemeClr val="${NAMES[c] ?? c}"/></a:solidFill>`, at = (l, t, w, h) => `<a:xfrm><a:off x="${emu(l)}" y="${emu(t)}"/><a:ext cx="${emu(w)}" cy="${emu(h)}"/></a:xfrm>`;
 
 // Width and height of a JPG or PNG, to cut it to its frame without stretching it.
-function sizeOf(b) {
+export function sizeOf(b) {
   if (b[0] === 0x89) return [b.readUInt32BE(16), b.readUInt32BE(20)];
   for (let i = 2; i + 9 < b.length && b[i] === 0xff; i += 2 + b.readUInt16BE(i + 2)) if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(b[i + 1])) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
   return null;

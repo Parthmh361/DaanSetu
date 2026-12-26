@@ -8,14 +8,21 @@ const saved = async (work) => { await work; app.me = await api('/api/me'); };
 const folded = (title, ...kids) => h('section.card', h('details', h('summary', title), h('div.view', kids)));
 
 const row = (name, state, ...more) => h('li.bar', h('span', h('b', name), more.length > 0 && h('small', more)), state);
-const connections = (s) => card('Connections', h('ul.rows',
+const connections = (s, insta) => card('Connections', h('ul.rows',
   row('WhatsApp', badge(...(WA[s.whatsapp.status] ?? WA.error)), s.whatsapp.number ? `+${s.whatsapp.number}` : s.whatsapp.mode),
   s.whatsapp.qr && h('li', h('p', 'Take the phone with the spare number. Open WhatsApp, Linked devices, Link a device, and scan this:'), h('img.code', { src: s.whatsapp.qr, alt: 'WhatsApp link code' })),
   s.sms && row('Phone that reads the bank’s SMS', s.sms.silent === null ? badge('No signal yet', 'warn') : badge(s.sms.silent > 15 ? 'Silent' : 'Online', s.sms.silent > 15 ? 'bad' : 'ok'), s.sms.lastPing && `Last signal ${when(s.sms.lastPing)}`),
   row('Razorpay', badge(s.razorpay ?? 'Off', s.razorpay === 'Live' ? 'ok' : 'warn'), !s.razorpay && 'Donors pay by UPI QR code'),
   row('AI', badge(s.ai ? 'On' : 'Off', s.ai ? 'ok' : 'warn'), s.ai ? `${count(s.ai.calls)} requests since the last start` : 'Fixed texts are used. Put a free Groq key as AI_KEY in the .env file.'),
+  row('Instagram', badge(insta?.problem ? 'Problem' : insta ? 'On' : 'Off', insta?.problem ? 'bad' : insta ? 'ok' : 'warn'), insta ? insta.problem ?? `${insta.name ? `@${insta.name}, ` : ''}${plural(insta.posts, 'post')}${insta.at ? `, last read ${when(insta.at)}` : ''}` : 'Put the login of your own account as IG_TOKEN in the .env file.'),
   row('Email', badge(s.email ? 'On' : 'Off', s.email ? 'ok' : 'warn'), 'For donors without WhatsApp'),
   row('Donate page', s.publicUrl ? h('a', { href: s.publicUrl, target: '_blank', rel: 'noopener' }, 'Open') : badge('Not public yet', 'warn'), h('a', { href: '/admin/poster', target: '_blank', rel: 'noopener' }, 'Poster with a QR code'))));
+
+// One switch for everything that leaves without being asked about.
+function autopilot(d) {
+  const form = h('form.view', { onsubmit: (e) => e.preventDefault() }, field({ name: 'autopilot', type: 'checkbox', label: 'Send reports, messages, requests and posts by itself, a day after your team got the preview', value: d.autopilot, help: 'Off: the app asks you before each one.' }), h('div.acts.left', btn('Save', async () => { const v = values(form); await api('/api/settings', v); say(v.autopilot ? 'The autopilot is on.' : 'The autopilot is off. The app asks from now on.'); }, 'pri')));
+  return card('Autopilot', form);
+}
 
 function basics(d) {
   const form = h('form.view', { onsubmit: (e) => e.preventDefault() }, h('div.grid2',
@@ -66,7 +73,8 @@ export default {
   title: 'Settings',
   load: () => api('/api/settings'),
   view: (d) => [
-    connections(d.status),
+    connections(d.status, d.instagram),
+    autopilot(d),
     folded('Who may sign in', table([['Name', (s) => [h('b', s.name), h('small', s.login)]], ['Role', (s) => [ROLE[s.role], h('small', s.centre)]], ['WhatsApp', (s) => phone(s.phone), 'nowrap'], ['Two-step code', (s) => (s.two_step ? badge('On', 'ok') : badge('Off', 'warn'))], ['Status', (s) => (s.active ? 'May sign in' : badge('Blocked', 'bad'))], ['', (s) => s.login !== 'admin' && h('div.acts', btn('Change', () => staff(s)))]], d.staff), h('div.acts.left', btn('Add a person', () => staff())), note('The admin password is changed in the .env file.')),
     folded('Centres', table([['Name', (c) => [h('b', c.name), c.source_url && h('small', h('a', { href: c.source_url, target: '_blank', rel: 'noopener' }, 'On the website'))]], ['City', (c) => c.city], ['Code', (c) => c.code ?? h('span.mute', 'Not known'), 'num'], ['Children', (c) => (c.children ? count(c.children) : ''), 'r num'], ['Yearly target', (c) => (c.target_paise ? inr(c.target_paise) : 'Not set'), 'r num'], ['', (c) => h('div.acts', btn('Change', () => editCentre(c)))]], d.centres, 'No centres yet. Add the first one: field updates need a centre.'), h('div.acts.left', btn('Add a centre', () => editCentre()))),
     basics(d), website(d), heads(d),

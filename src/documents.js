@@ -6,6 +6,8 @@ import { spending, addUp, start, fundFlow, lastDay, donationState } from './ledg
 import { approvedMonths, donorsBehind, monthName, list, theCentre } from './notice.js';
 import { cycleOf, cycleName, lastCycle, range, writeUp, quarterTexts, sources } from './reports.js';
 import { photoFile } from './activities.js';
+import { csrOf, centresIn } from './csr.js';
+import { leadNamed } from './leads.js';
 import { docx } from './docx.js';
 import { pptx } from './pptx.js';
 
@@ -145,6 +147,18 @@ export function realCost(cause, centreId = null) {
   const childMonths = sum([...new Map(rows.map((r) => [`${r.month}|${r.centre}`, r])).values()], 'children');
   return { months: [...new Set(rows.map((r) => r.month))].sort(), centres: new Set(rows.map((r) => r.centre)).size, items: addUp(rows, 'label').map((i) => ({ name: i.name, paise: i.paise / childMonths })) };
 }
+// What ties this giver to us: their own words, our centres where they work, and what happened there lately, each with its source.
+function closeTo(company, cause, centre) {
+  const lead = company && leadNamed(company), c = lead ? csrOf(lead.id) : null, near = c ? centresIn(c.places) : [], ids = centre ? [centre.id] : near.map((n) => n.id);
+  const events = all(`SELECT a.summary, a.date, a.source_url, c.name AS centre, (SELECT id FROM media WHERE activity_id = a.id AND approved = 1 ORDER BY id LIMIT 1) AS photo FROM activity a LEFT JOIN centre c ON c.id = a.centre_id
+    WHERE a.status = 'confirmed' AND a.concern IS NULL AND a.summary IS NOT NULL AND a.type != 'monthly report' AND a.date > ? AND (a.cause = ? OR a.centre_id IN (SELECT value FROM json_each(?)))
+    ORDER BY a.centre_id IN (SELECT value FROM json_each(?)) DESC, a.source_url IS NULL, a.date DESC LIMIT 4`, istDay(Date.now() - 180 * 864e5), cause, JSON.stringify(ids), JSON.stringify(ids)), pic = events.find((e) => e.photo && photoFile(e.photo));
+  return [
+    ...(c?.quote ? [['h1', 'Why we write to you'], ['p', ['On your website you write: ', { text: `“${c.quote}”`, bold: true }, ' (', { text: c.site, link: c.page }, `, read on ${niceDate(c.read)})`]]] : []),
+    ...(near.length ? [['p', `You name ${list(c.places)}. We have ${near.length === 1 ? 'a centre' : `${near.length} centres`} there: ${list(near.slice(0, 6).map((n) => `${n.name}${n.children ? ` (${n.children} children)` : ''}`))}.`]] : []),
+    ...(events.length ? [['h1', 'What happened lately'], ...events.map((e) => ['li', [{ text: `${niceDate(e.date)}${e.centre ? `, ${e.centre}` : ''}: `, bold: true }, e.summary, ...(e.source_url ? [' ', { text: 'Source', link: e.source_url }] : [])]]), ...(pic ? [['photo', { data: photoFile(pic.photo), alt: pic.summary }]] : [])] : []),
+  ];
+}
 export async function proposal({ cause, centreId, children, months, company }) {
   const n = Number(children), m = Number(months), centre = centreId ? get('SELECT * FROM centre WHERE id = ?', Number(centreId)) : null, forWhom = clean(company, 80);
   if (!setting('causes').includes(cause) || (centreId && !centre)) throw new UserError('Please choose the cause and the centre.');
@@ -160,6 +174,7 @@ export async function proposal({ cause, centreId, children, months, company }) {
     title: `${cause} for ${n.toLocaleString('en-IN')} children`, subtitle: `A proposal from ${ORG}${forWhom ? ` to ${forWhom}` : ''}, ${niceDate(istDay())}`,
     blocks: [
       ['note', 'Draft. Please read it, add what only you know about this company, and check every number.'],
+      ...closeTo(forWhom, cause, centre),
       ['h1', 'What we ask for'], ['p', [{ text: inr(total), bold: true }, ` for ${n.toLocaleString('en-IN')} children at ${where}, for ${m} ${m === 1 ? 'month' : 'months'}. That is ${inr(Math.round(total / n / m / 100) * 100)} per child and month.`]],
       ['h1', 'The work today'], ...(known.n ? [['p', `${ORG} teaches ${known.children.toLocaleString('en-IN')} children at ${known.n} centres${known.day ? ` (as listed on our website on ${niceDate(known.day)})` : ''}.${centre?.children ? ` ${centre.children} of them come to ${where}.` : ''}`]] : []),
       ...(story ? [['p', story.sentences.map((s) => s.text).join(' ')], ['note', `From our records for ${cycleName(period)}.${story.writtenBy === 'AI' ? ' AI wrote these sentences; every number in them was checked against the records.' : ''}`]] : []),

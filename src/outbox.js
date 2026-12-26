@@ -2,6 +2,7 @@
 import { get, run, addTask, setting, istDay, donationsOf, MINE, rootOf } from './db.js';
 import { transport, incoming } from './whatsapp.js';
 import { isMemorial } from './text.js';
+import { previewSeen } from './autopilot.js';
 
 const env = process.env;
 export const agreed = (donorId, purpose) => !!get('SELECT 1 FROM consent WHERE donor_id = ? AND purpose = ? AND withdrawn_at IS NULL', donorId, purpose);
@@ -21,6 +22,7 @@ export function whyNot(donorId, category, messageId = 0) {
   if (category !== 'appeal') return null;
   if (get(`SELECT 1 FROM message WHERE donor_id ${MINE} AND category = 'appeal' AND id != ? AND status NOT IN ('failed','skipped','paused') AND (sent_at IS NULL OR sent_at > datetime('now', ?))`, donorId, donorId, messageId, `-${gap} days`))
     return `Already asked in the last ${gap} days`;
+  if (get(`SELECT 1 FROM unasked WHERE donor_id ${MINE} AND at > datetime('now', ?)`, donorId, donorId, `-${gap} days`)) return 'Not asked on purpose, to see what asking brings';
   if (donationsOf(donorId, istDay(Date.now() - 90 * 864e5)).some((g) => isMemorial(g.dedication)))
     return 'Gave in memory of someone in the last 90 days';
   return null;
@@ -66,7 +68,8 @@ async function sendEmail(to, subject, text, file) {
 const RANK = ['sending', 'sent', 'delivered', 'read'];
 incoming.status = ({ id, status, error }) => {
   const m = get('SELECT * FROM message WHERE wa_id = ?', id);
-  if (!m || m.status === 'failed') return;
+  if (!m) return RANK.indexOf(status) > 1 && previewSeen(id);
+  if (m.status === 'failed') return;
   if (status === 'failed') fallback(m, get('SELECT * FROM donor WHERE id = ?', m.donor_id), error ?? 'WhatsApp could not deliver it');
   else if (RANK.indexOf(status) > RANK.indexOf(m.status)) run('UPDATE message SET status = ? WHERE id = ?', status, m.id);
 };

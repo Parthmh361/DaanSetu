@@ -52,6 +52,7 @@ function closePaid() {
   }
 }
 const WAIT = { member: [14, 7], monthly: [3, 3], promise: [3, 3] }; // days from the first message to the second, and from there to a call
+const CALL_FROM = 100000; // paise: a person calls about a missed donation of this size or more
 const FIRST = { member: (x, d) => `your yearly member fee of ${x} is due by ${niceDate(d.due_on)}`, monthly: (x) => `today is the day of your monthly donation of ${x}`, promise: (x) => `you told us that you would like to give ${x} around today` };
 const SECOND = { ...FIRST, monthly: (x, d) => `your monthly donation of ${x} was due on ${niceDate(d.due_on)}`, promise: (x, d) => `you wanted to give ${x} on ${niceDate(d.due_on)}` };
 const words = (d, name) => `Namaste${name ? ` ${name}` : ''},\n\n${d.told ? 'a small reminder: ' : ''}${(d.told ? SECOND : FIRST)[d.kind](`*${inr(d.amount_paise)}*${d.cause && d.kind !== 'member' ? ` for ${d.cause}` : ''}`, d)}.\n\nReply *PAY* and I send you the payment link.${d.told ? ' If you have paid already, thank you: please send me the reference number or a screenshot.' : ''}\n\n_Send STOP to end all reminders._`;
@@ -60,6 +61,8 @@ export function runDues(today = istDay()) {
   return tx(() => {
     collect(today);
     closePaid();
+    // Two reminders are enough for a small amount: with the autopilot nobody is asked to call about it. The next month begins afresh.
+    if (setting('autopilot')) for (const d of all("SELECT id, kind, told_at FROM due WHERE status = 'open' AND told = 2 AND kind != 'member' AND amount_paise < ?", CALL_FROM)) if (today >= plus(d.told_at, WAIT[d.kind][1])) run("UPDATE due SET status = 'stopped' WHERE id = ?", d.id);
     let sent = 0;
     for (const d of all("SELECT u.*, r.id AS root, r.name FROM due u JOIN donor x ON x.id = u.donor_id JOIN donor r ON r.id = coalesce(x.merged_into, x.id) WHERE u.status = 'open' AND u.told < 2")) {
       if (today < (d.told ? plus(d.told_at, WAIT[d.kind][0]) : d.kind === 'member' ? `${d.due_on.slice(0, 4)}-03-01` : d.due_on)) continue;

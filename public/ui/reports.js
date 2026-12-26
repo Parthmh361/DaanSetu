@@ -30,7 +30,7 @@ const PAPERS = [
   ['money', 'Cash book', 'Daily log and deposit record of one month. Word', cash], ['pan', 'Tax list', 'Names, PAN, address and amounts of one year. Excel', tax], ['money', 'All donations', 'Every donation between two days. Excel', list],
 ];
 
-const quarter = (q) => h('li.bar', h('span', link(`#quarter/${q.cycle}`, q.name), h('small', q.open ? 'Written. It waits for your yes.' : q.sent ? `Went to ${plural(q.sent, 'donor')}` : q.over ? 'No report' : 'The app is collecting the facts. It writes the report when the quarter ends.')), q.open ? badge('Ready', 'warn') : q.sent ? badge('Sent', 'ok') : null);
+const quarter = (q) => h('li.bar', h('span', link(`#quarter/${q.cycle}`, q.name), h('small', q.open ? (q.alone ? 'Written. It goes out by itself, a day after the preview.' : 'Written. It waits for your yes.') : q.sent ? `Went to ${plural(q.sent, 'donor')}` : q.over ? 'No report' : 'The app is collecting the facts. It writes the report when the quarter ends.')), q.open ? badge('Ready', 'warn') : q.sent ? badge('Sent', 'ok') : null);
 export const reports = {
   title: 'Reports',
   load: async () => (can('approve') ? api('/api/reports') : {}),

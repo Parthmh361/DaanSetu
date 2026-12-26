@@ -1,6 +1,8 @@
 # Guide for staff
 
-The app reads the bank, WhatsApp and the website by itself. It asks you only what it cannot decide.
+The app reads Razorpay, WhatsApp, the website and Instagram by itself, writes to donors and posts. It asks you only what it cannot decide.
+
+**The preview:** when something is going to leave, you get it on WhatsApp the day before, with a number. If it is fine, do nothing. *STOP 3* stops number 3, *STOP ALL* stops everything. The page **Today** shows the same list with a **Stop** button. STOP also takes back messages that are still waiting to be sent.
 
 **On WhatsApp:** when you have open questions, the first one comes at nine o'clock. Reply with the number of your answer, and the next question follows.
 **On the computer:** open `<your address>/admin` and sign in. The page **Today** shows the same questions. Answer in one place, and it is gone in the other.
@@ -33,9 +35,10 @@ Typed something wrong? **Undo** takes back your last answer about a payment. **B
 
 1. **Complaints** come first. Write back or call, then choose what you did.
 2. **Payments that are due** come to you only after two messages went unanswered. Call, then choose what they said. *2000 on 5 January* is enough: the app sends the payment link on that day.
-3. **The quarterly report** is written by the app. Choose **Read it first**, change a sentence if you like, then **Send** once for all centres.
-4. **New companies** come one at a time, with the reason. **Make the proposal** gives you a Word file. Read it before you send it. A week later the app asks what they said.
-5. A person's page shows their donations, messages and notes. **Note what they said** after each call.
+3. **The quarterly report** is written and sent by the app. To change a sentence, open it from **Going out next**. Changed words bring a new preview and another day of waiting.
+4. **What worked** shows what each request really brought, next to people who were not asked. "Not known yet" means that the difference may be luck.
+5. **New companies** come one at a time, with the reason. **Read their CSR page** lets the app look at their website. **Make the proposal** gives you a Word file and, if their page has an address, an e-mail that is ready. Read both before you send them. A week later the app asks what they said.
+6. A person's page shows their donations, messages and notes. **Note what they said** after each call.
 
 Reports for companies, proposals and slides are under **Reports**.
 
@@ -48,7 +51,8 @@ To tell donors something special, write to the app's number: *aaj 42 bachche aay
 ## Admin
 
 - **Settings, Who may sign in:** add people, with the WhatsApp number on which they want the questions. A donor's chat does not work from a staff number.
-- **Settings, Connections:** link the spare number with the QR code.
+- **Settings, Autopilot:** switch it off, and the app asks before each message. Nothing goes out by itself until somebody in Fundraising has a WhatsApp number in **Who may sign in**.
+- **Settings, Connections:** link the spare number with the QR code. Instagram: see [INSTAGRAM.md](INSTAGRAM.md).
 - **Settings, Where the reports get their facts:** choose which WhatsApp groups are read. Tell the members of a group first.
 - Two-step sign-in: click your name in the menu and choose **Set it up**. Please do this for every office account.
 - On Monday you get last week in five lines on WhatsApp.
@@ -61,7 +65,7 @@ To tell donors something special, write to the app's number: *aaj 42 bachche aay
 ## What the app never does
 
 - It never counts money before the bank, Razorpay or a person with the slip has confirmed it. A screenshot is not proof.
-- It never sends a report or a request that nobody has approved, and never a second message after STOP, except receipts.
+- It never sends a report or a request before a phone of your team has had the preview for a day, unless somebody pressed **Send now**. After a donor's STOP it sends nothing but receipts.
 - It never says that a donation bought a certain thing. It says what the donation *supported*.
 - It never shows a child's name, and no photo without recorded consent.
 - It never writes to a company.

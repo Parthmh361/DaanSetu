@@ -73,7 +73,7 @@ export function grantCard(id) {
   if (g.status === 'applying') return card(`Did we apply for “${g.name}”? It ${closes}.`, [
     opt('sent', 'Yes, it is sent', (_x, by) => { applied(g.giver, g.name, by); set(g, 'waiting', plus(g.deadline, NEXT_YEAR), by); return `Well done! I ask in a month what they said, and before the next call around ${niceDate(plus(g.deadline, NEXT_YEAR))}.`; }),
     opt('notyet', 'Not yet', (_x, by) => { const on = inTime(g, 7); set(g, 'applying', on, by); return `I ask again on ${niceDate(on)}.`; }), { ...no, label: 'We do not apply' }]);
-  const made = proposalFor(g.giver);
+  const made = proposalFor(g.giver, `${g.name} ${g.who ?? ''}`);
   return card(`“${g.name}” ${closes}. Shall I prepare the proposal?`, [
     made ? opt('make', 'Prepare the proposal', (_x, by) => { const on = inTime(g, 7); set(g, 'applying', on, by); return { say: `The proposal is made. If they have their own form, copy the text from it. I ask on ${niceDate(on)} whether it is sent.`, file: made }; }, { more: 'Word file with your real cost per child' })
       : opt('make', 'Yes, we apply', (_x, by) => { const on = inTime(g, 7); set(g, 'applying', on, by); return `I ask on ${niceDate(on)} whether it is sent.`; }),

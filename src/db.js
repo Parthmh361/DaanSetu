@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { sealPan } from './secure.js';
 
 export const DB_PATH = process.env.DB_PATH || 'daansetu.db';
-const VERSION = 5;
+const VERSION = 6;
 
 function open() {
   const d = new DatabaseSync(DB_PATH);
@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS donor (
   jid TEXT,
   wa_user_id TEXT,              -- WhatsApp may send this instead of a phone number
   anonymous INTEGER NOT NULL DEFAULT 0,
+  found_via TEXT,               -- their answer to "How did you find us?"
   opted_out_at TEXT,
   last_inbound_at TEXT,         -- free-form WhatsApp replies are allowed for 24 hours after this
   merged_into INTEGER REFERENCES donor(id),
@@ -241,6 +242,7 @@ CREATE TABLE IF NOT EXISTS lead (
   status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','contacted','won','no')),
   next_on TEXT,
   donor_id INTEGER REFERENCES donor(id),
+  csr TEXT,                     -- JSON: what the company's own CSR page says, see csr.js
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 -- Calls for proposals. 'waiting': closed, comes back before the next year's call; 'unfit': read once and not shown.
@@ -312,6 +314,7 @@ CREATE TABLE IF NOT EXISTS media (
   mime TEXT NOT NULL,
   consent TEXT NOT NULL DEFAULT 'unknown' CHECK (consent IN ('unknown','no child shown','recorded','refused')),
   approved INTEGER NOT NULL DEFAULT 0,
+  source_url TEXT,              -- where the NGO had published it already; NULL for photos a centre sent
   CHECK (approved = 0 OR consent IN ('no child shown','recorded'))
 );
 CREATE TABLE IF NOT EXISTS child (
@@ -358,6 +361,45 @@ CREATE TABLE IF NOT EXISTS message (
   wa_id TEXT UNIQUE,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   sent_at TEXT
+);
+
+-- What goes out by itself: shown to staff first, sent a day after a phone received the preview unless somebody says STOP. See autopilot.js.
+CREATE TABLE IF NOT EXISTS outgoing (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, -- the number staff type after STOP, so it is never used twice
+  key TEXT UNIQUE NOT NULL,     -- the question it answers, see cards.js
+  digest TEXT NOT NULL,         -- of the words; other words need a new preview
+  text TEXT NOT NULL,
+  sample TEXT,
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','stopped','running','gone','held')),
+  told TEXT NOT NULL DEFAULT '[]', -- WhatsApp ids of the previews
+  told_at TEXT,
+  seen_at TEXT,                 -- when the first staff phone received it
+  gone_at TEXT,
+  first_message INTEGER,        -- the messages it made, so a late STOP can still catch those that wait
+  last_message INTEGER,
+  detail TEXT
+);
+-- Donors picked by chance who were not asked, so that we can see what asking brings.
+CREATE TABLE IF NOT EXISTS unasked (
+  report_id INTEGER NOT NULL REFERENCES report(id),
+  donor_id INTEGER NOT NULL REFERENCES donor(id),
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (report_id, donor_id)
+) WITHOUT ROWID;
+-- Posts on the NGO's Instagram: written here ('draft' until it is out), or read from there.
+CREATE TABLE IF NOT EXISTS post (
+  id INTEGER PRIMARY KEY,
+  ig_id TEXT UNIQUE,
+  caption TEXT NOT NULL,
+  source_url TEXT UNIQUE,       -- the news it tells, for a post written here
+  media_id INTEGER REFERENCES media(id),
+  theme TEXT,
+  kind TEXT,                    -- IMAGE, VIDEO or CAROUSEL_ALBUM
+  permalink TEXT,
+  status TEXT NOT NULL CHECK (status IN ('draft','posting','posted','no')),
+  posted_at TEXT,
+  likes INTEGER, comments INTEGER, saved INTEGER, reach INTEGER,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS consent (
@@ -453,6 +495,7 @@ CREATE INDEX IF NOT EXISTS raw_payer ON raw_import(payer) WHERE payer IS NOT NUL
 CREATE INDEX IF NOT EXISTS raw_donation ON raw_import(donation_id) WHERE donation_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS activity_centre ON activity(centre_id, date);
 CREATE INDEX IF NOT EXISTS media_activity ON media(activity_id);
+CREATE UNIQUE INDEX IF NOT EXISTS media_source ON media(source_url) WHERE source_url IS NOT NULL;
 CREATE INDEX IF NOT EXISTS message_donor ON message(donor_id, id);
 CREATE INDEX IF NOT EXISTS message_queue ON message(id) WHERE status = 'queued';
 CREATE INDEX IF NOT EXISTS message_report ON message(report_id, status);
@@ -466,6 +509,7 @@ CREATE INDEX IF NOT EXISTS subscription_donor ON subscription(donor_id);
 CREATE INDEX IF NOT EXISTS due_open ON due(due_on) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS due_donor ON due(donor_id);
 CREATE INDEX IF NOT EXISTS note_donor ON note(donor_id);
+CREATE INDEX IF NOT EXISTS unasked_donor ON unasked(donor_id, at);
 CREATE INDEX IF NOT EXISTS payer_donor ON payer(donor_id);
 
 CREATE TRIGGER IF NOT EXISTS donation_amount_fixed BEFORE UPDATE OF amount_paise ON donation
@@ -496,6 +540,8 @@ try {
   if (was === 3 || was === 4) db.exec('ALTER TABLE donor ADD COLUMN birthday TEXT');
   if (was === 3) db.exec(`ALTER TABLE donor ADD COLUMN address TEXT; ALTER TABLE donor ADD COLUMN member TEXT CHECK (member IN ('general','life'));
     ALTER TABLE raw_import ADD COLUMN ask TEXT; ALTER TABLE raw_import ADD COLUMN payer TEXT; ALTER TABLE raw_import ADD COLUMN likely TEXT; ALTER TABLE activity ADD COLUMN source TEXT; ALTER TABLE message RENAME TO old_message`);
+  if (was > 2 && was < 6) db.exec('ALTER TABLE donor ADD COLUMN found_via TEXT; ALTER TABLE media ADD COLUMN source_url TEXT'); // the index below keeps it unique
+  if (was === 4 || was === 5) db.exec('ALTER TABLE lead ADD COLUMN csr TEXT');
   db.exec(TABLES);
   if (was === 3) db.exec(`INSERT INTO message(id, donor_id, direction, category, body, report_id, donation_id, cycle, status, detail, wa_id, created_at, sent_at)
       SELECT id, donor_id, direction, category, body, report_id, donation_id, cycle, CASE status WHEN 'held' THEN 'skipped' ELSE status END, detail, wa_id, created_at, sent_at FROM old_message;
@@ -573,6 +619,7 @@ const DEFAULTS = {
   thankFrom: null,              // the app's first day at the NGO: older payments in an imported file are recorded, but nobody gets a receipt for them again
   memberFee: { general: 1500, life: 2000 }, // rupees a year, from UPAY's financial policy, page 40; asked for from 1 March
   groups: {},                   // WhatsApp group -> { name, centre }: only these are read, and nothing is ever written in them
+  autopilot: true,              // reports, requests and posts go out a day after staff saw them, unless somebody says STOP
   paperToAI: false,             // photos of the paper monthly report may go to the AI service; the admin decides
 };
 export const setting = (key) => {

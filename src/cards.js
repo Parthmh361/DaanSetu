@@ -10,11 +10,13 @@ import { sameName, niceDate } from './text.js';
 import { signLink, canStorePan } from './secure.js';
 import { setFields, withCause, missing, confirmActivity, setPhotoConsent } from './activities.js';
 import { saveWish, wishReader, start, donationToken } from './ledger.js';
-import { months, monthName, dayName, usedAudience, usedMessage, tellUsed } from './notice.js';
+import { months, monthName, dayName, usedAudience, usedMessage, tellUsed, monthFacts } from './notice.js';
 import { MONTH, getReport, personal, audience, decideReport, lastCycle, cycleName, quarterParts, sendable, sendQuarter } from './reports.js';
 import { leadCards, leadCard } from './leads.js';
 import { grantCards, grantCard } from './grants.js';
 import { birthdayCards } from './birthdays.js';
+import { goesAlone } from './autopilot.js';
+import { postCards, campCards } from './posts.js';
 import { dueCards, callCards } from './dues.js';
 
 export const soon = (job) => Promise.resolve(job).catch((e) => console.error('Message not sent:', e)); // the answer on the screen does not wait for WhatsApp
@@ -142,21 +144,23 @@ const twins = () => all(`SELECT a.id AS a, a.name AS a_name, b.id AS b, b.name A
 
 // ---------- Messages to many people: one approval ----------
 const quarters = () => {
-  const cycle = lastCycle(), parts = quarterParts(cycle).filter(sendable), n = parts.reduce((k, r) => k + r.to.length, 0), first = parts.find((r) => r.to.length), read = opt('read', 'Read it first', () => ({ go: `quarter/${cycle}` }), { stay: true });
+  const cycle = lastCycle(), ready = quarterParts(cycle).filter(sendable), alone = setting('autopilot') ? ready.filter((r) => !r.names.length) : [], parts = alone.length ? alone : ready, // a text with a possible name waits for a person
+    n = parts.reduce((k, r) => k + r.to.length, 0), first = parts.find((r) => r.to.length), read = opt('read', 'Read it first', () => ({ go: `quarter/${cycle}` }), { stay: true });
   if (!parts.length) return [];
-  return [n ? { id: `quarter:${cycle}`, text: `The report for ${cycleName(cycle)} is ready. Send it to ${plural(n, 'donor')}?`, more: 'Who gave for one centre reads about that centre, everybody else about all centres.', sample: personal(first, first.to[0]).body, options: [opt('send', 'Send', (_x, by) => `On its way to ${plural(sendQuarter(cycle, by), 'donor')}, a few at a time.`), read] }
+  return [n ? { id: `quarter:${cycle}`, text: `The report for ${cycleName(cycle)} is ready. Send it to ${plural(n, 'donor')}?`, more: 'Who gave for one centre reads about that centre, everybody else about all centres.', sample: personal(first, first.to[0]).body, auto: alone.length > 0 && { news: `the report for ${cycleName(cycle)} to ${plural(n, 'donor')}`, words: parts.map((r) => [r.centre_id, r.sentences.map((s) => s.text)]) },
+    options: [opt('send', 'Send', (_x, by) => `On its way to ${plural(sendQuarter(cycle, by, parts.map((r) => r.id)), 'donor')}, a few at a time.`), read] }
     : { id: `quarter:${cycle}`, text: `The report for ${cycleName(cycle)} is ready.`, more: 'No donor has agreed to news yet, so nobody would get it. You can still use it as a Word file or slides.', options: [read, opt('ok', 'Thank you', () => { putOff(`quarter:${cycle}`, Infinity); return 'It stays under Reports.'; })] }];
 };
-const GROUP = { ask: 'usually give again by now', winback: 'gave before, but not in the last year', autopay: 'gave more than once this year' };
+const GROUP = { ask: 'usually give again by now', winback: 'gave before, but not in the last year', autopay: 'gave three times or more', second: 'gave once and read a report since' };
 const appeals = () => all("SELECT id, segment FROM report WHERE kind = 'appeal' AND status = 'draft' ORDER BY id DESC LIMIT 6").map(({ id, segment }) => {
   const r = getReport(id), to = audience(r);
-  return to.length > 0 && !r.problems.flat().length && { id: `ask:${id}`, text: r.facts.say ? `${r.facts.say} ${plural(to.length, 'donor')} ${segment.startsWith('["again') ? 'gave only once so far' : 'did not give for it yet'}. Invite them?` : `${plural(to.length, 'donor')} ${GROUP[segment]}. Send them this message?`, more: r.facts.proof, sample: personal(r, to[0]).body, options: [
+  return to.length > 0 && !r.problems.flat().length && { id: `ask:${id}`, text: r.facts.say ? `${r.facts.say} ${plural(to.length, 'donor')} ${segment.startsWith('["again') ? 'gave only once so far' : 'did not give for it yet'}. Invite them?` : `${plural(to.length, 'donor')} ${GROUP[segment]}. Send them this message?`, more: r.facts.proof, sample: personal(r, to[0]).body, auto: !r.names.length && { news: `a request to ${plural(to.length, 'donor')} who ${r.facts.say ? `fit this: ${r.facts.say}` : GROUP[segment]}`, words: r.sentences }, options: [
     opt('send', 'Send', (_x, by) => `On its way to ${plural(decideReport(id, { approve: true, namesChecked: true }, by).queued, 'donor')}, a few at a time.`), opt('change', 'Change the words', () => ({ go: `report/${id}` }), { stay: true }),
     opt('no', 'Not now', (_x, by) => { decideReport(id, { approve: false, note: 'Not now' }, by); return r.facts.say ? 'Not sent.' : 'Not sent. I ask again next month.'; })] };
 }).filter(Boolean);
 const usedMonths = () => months().filter((m) => !m.approved || m.changed).slice(0, 3).map(({ month, paise, centres }) => {
   const { tell } = usedAudience(month);
-  return { id: `used:${month}`, text: tell.length ? `The expenses of ${monthName(month)} are in. Tell ${plural(tell.length, 'donor')} what their donation supported?` : `The expenses of ${monthName(month)} are in: ${inr(Math.round(paise / 100) * 100)} in ${plural(centres, 'centre')}. Publish the list?`, sample: tell[0] && usedMessage(tell[0].donationId, tell[0].donorId).body, options: [
+  return { id: `used:${month}`, text: tell.length ? `The expenses of ${monthName(month)} are in. Tell ${plural(tell.length, 'donor')} what their donation supported?` : `The expenses of ${monthName(month)} are in: ${inr(Math.round(paise / 100) * 100)} in ${plural(centres, 'centre')}. Publish the list?`, sample: tell[0] && usedMessage(tell[0].donationId, tell[0].donorId).body, auto: { news: tell.length ? `news to ${plural(tell.length, 'donor')} about what their donation supported in ${monthName(month)}` : `the expenses of ${monthName(month)}, on our public page`, words: monthFacts(month).causes }, options: [
     opt('yes', tell.length ? 'Send' : 'Publish', (_x, by) => { const { told } = tellUsed(month, by); return told ? `On its way to ${plural(told, 'donor')}.` : 'Published.'; }), opt('read', 'Read the list first', () => ({ go: `month/${month}` }), { stay: true })] };
 });
 // The yearly donation form needs a PAN. Donors are asked from December on, before the year ends, and at most once in two months.
@@ -168,7 +172,7 @@ function withoutPan() {
   const list = all(`SELECT r.id, max(g.id) AS donation, sum(g.amount_paise - g.refunded_paise) AS paise FROM donation g JOIN donor d ON d.id = g.donor_id JOIN donor r ON r.id = coalesce(d.merged_into, d.id) WHERE g.status = 'received' AND g.channel != 'platform' AND g.received_at >= ? AND r.anonymous = 0 AND r.pan_enc IS NULL AND r.opted_out_at IS NULL AND coalesce(r.phone, r.jid, r.wa_user_id) IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM intent i WHERE i.donor_id IN (d.id, r.id) AND i.donor_pan IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM message m WHERE m.donor_id IN (d.id, r.id) AND m.category = 'due' AND m.created_at > datetime('now', '-60 days') AND instr(m.body, ?)) GROUP BY r.id`, from, ASK_PAN);
   const body = (x) => { const name = get('SELECT name FROM donor WHERE id = ?', x.id).name; return `Namaste${name ? ` ${name}` : ''},\n\nThank you for your donations this year, ${inr(x.paise)} in all. For your tax certificate ${ASK_PAN}. Please add them here, never in this chat: ${site}/g/${donationToken(x.donation)}\n\nIf you do not need the certificate, you need not do anything.`; };
-  return list.length ? [{ id: 'pan', text: `${plural(list.length, 'donor')} gave this year without a PAN, so they get no tax certificate. Ask them?`, sample: body(list[0]), options: [opt('yes', 'Ask them all', () => { for (const x of list) queue({ donorId: x.id, category: 'due', body: body(x) }); return `On its way to ${plural(list.length, 'donor')}.`; }), opt('no', 'Not now', () => { putOff('pan', 30); return 'I ask again in a month.'; })] }] : [];
+  return list.length ? [{ id: 'pan', text: `${plural(list.length, 'donor')} gave this year without a PAN, so they get no tax certificate. Ask them?`, sample: body(list[0]), auto: { key: `pan:${istDay().slice(0, 7)}`, news: `a question about PAN and address to ${plural(list.length, 'donor')}`, words: ASK_PAN }, options: [opt('yes', 'Ask them all', () => { for (const x of list) queue({ donorId: x.id, category: 'due', body: body(x) }); return `On its way to ${plural(list.length, 'donor')}.`; }), opt('no', 'Not now', () => { putOff('pan', 30); return 'I ask again in a month.'; })] }] : [];
 }
 
 // ---------- News from the centres ----------
@@ -183,15 +187,15 @@ const updates = (staff) => drafts(staff, 0).map((a) => {
   if (gap === 'child_count') return card('How many children came?', [opt('n', 'Save', ({ text }) => { const n = Number(text); if (!Number.isInteger(n) || n < 1 || n > 4999) throw new UserError('Please enter one number.'); return set({ child_count: n }); }, { need: 'number', hint: 'Number of children' })]);
   if (gap === 'date') return card('Which day was this?', [opt('0', 'Today', () => set({ date: istDay() })), opt('1', 'Yesterday', () => set({ date: istDay(Date.now() - 864e5) })), opt('day', 'Another day', ({ text }) => { if (!/^\d{4}-\d\d-\d\d$/.test(text ?? '') || text > istDay()) throw new UserError('Please choose a day that has passed.'); return set({ date: text }); }, { need: 'date', hint: 'Which day?' })]);
   if (gap === 'type') return card('What did the children do?', [...DONE_TODAY.map((t) => opt(t, t, () => set(withCause(t.toLowerCase())))), opt('other', 'Something else', ({ text }) => { if (!clean(text)) throw new UserError('Please type what they did.'); return set(withCause(clean(text, 60).toLowerCase())); }, { need: 'text', hint: 'What did they do?' })]);
-  return card(`${a.centre}, ${dayName(a.date)}: ${a.type}, ${plural(a.child_count, 'child').replace('childs', 'children')}. Save it?`, [opt('save', 'Yes, save', (_x, by) => { confirmActivity(a.id, by); return 'Saved. Thank you!'; }), opt('count', 'Change the number', () => set({ child_count: null })), opt('what', 'Change the activity', () => set({ type: null }))]);
+  return { auto: { quiet: true }, ...card(`${a.centre}, ${dayName(a.date)}: ${a.type}, ${plural(a.child_count, 'child').replace('childs', 'children')}. Save it?`, [opt('save', 'Yes, save', (_x, by) => { confirmActivity(a.id, by); return 'Saved. Thank you!'; }), opt('count', 'Change the number', () => set({ child_count: null })), opt('what', 'Change the activity', () => set({ type: null }))]) };
 });
 const concerns = () => all("SELECT a.*, c.name AS centre FROM activity a LEFT JOIN centre c ON c.id = a.centre_id WHERE a.status = 'confirmed' AND a.concern IS NOT NULL AND NOT EXISTS (SELECT 1 FROM later WHERE card = 'concern:' || a.id) ORDER BY a.id DESC LIMIT 10")
   .map((a) => ({ id: `concern:${a.id}`, text: `${a.centre ?? ORG}, ${dayName(a.date)}: may donors read about this?`, more: `${a.concern}. ${a.raw_text.slice(0, 300)}`, options: [
     opt('no', 'No, keep it inside', () => { putOff(`concern:${a.id}`, Infinity); return 'It stays out of every report.'; }),
     opt('yes', 'Yes', ({ text }, by) => { if (!clean(text)) throw new UserError('Please say why.'); run('UPDATE activity SET concern = NULL WHERE id = ?', a.id); audit(by, 'activity.clear', `activity:${a.id}`, { before: a.concern, reason: text }); return 'It can be used in reports.'; }, { need: 'text', hint: 'Why is it all right?' })] }));
-const photos = () => all("SELECT m.id, a.date, a.type, a.summary, c.name AS centre FROM media m JOIN activity a ON a.id = m.activity_id LEFT JOIN centre c ON c.id = a.centre_id WHERE m.approved = 0 AND m.consent != 'refused' AND a.status != 'void' ORDER BY m.id DESC LIMIT 12").map((m) => {
+const photos = () => all("SELECT m.id, m.source_url, a.date, a.type, a.summary, c.name AS centre FROM media m JOIN activity a ON a.id = m.activity_id LEFT JOIN centre c ON c.id = a.centre_id WHERE m.approved = 0 AND m.consent != 'refused' AND a.status != 'void' ORDER BY m.id DESC LIMIT 12").map((m) => {
   const allow = (consent) => (_x, by) => { setPhotoConsent(m.id, consent, by); run('UPDATE media SET approved = 1 WHERE id = ?', m.id); audit(by, 'photo.approve', `photo:${m.id}`); return 'It can be used in reports.'; };
-  return { id: `photo:${m.id}`, text: `May donors see this photo from ${m.centre ?? ORG}?`, more: [m.date && dayName(m.date), m.summary ?? m.type].filter(Boolean).join(': '), photo: signLink(`/media/${m.id}`), options: [
+  return { id: `photo:${m.id}`, text: m.source_url ? 'This photo is on our own page. Somebody on it may be recognised. May we use it again?' : `May donors see this photo from ${m.centre ?? ORG}?`, url: m.source_url, more: [m.date && dayName(m.date), m.summary ?? m.type].filter(Boolean).join(': '), photo: signLink(`/media/${m.id}`), options: [
     opt('clear', 'Yes, no child can be recognised', allow('no child shown')), opt('consent', 'Yes, we have written consent', allow('recorded')), opt('no', 'No, delete it', (_x, by) => { setPhotoConsent(m.id, 'refused', by); return 'Deleted.'; })] };
 });
 
@@ -200,12 +204,17 @@ const photos = () => all("SELECT m.id, a.date, a.type, a.summary, c.name AS cent
 let counted = new Map();
 const slowly = (name, from) => () => { const known = counted.get(name); if (known && Date.now() - known.at < 300e3) return known.list; const list = from(); counted.set(name, { at: Date.now(), list }); return list; };
 const SOURCES = [
-  ['donors', (s) => tasks(s, true)], ['money', payments], ['money', unread], ['money', heldCash], ['donors', (s) => tasks(s, false)], ['donors', dueCards], ['updates', updates], ['updates', papers], ['approve', papers], ['approve', slowly('quarters', quarters)], ['approve', slowly('months', usedMonths)], ['approve', slowly('appeals', appeals)], ['approve', birthdayCards], ['approve', grantCards], ['approve', leadCards],
+  ['donors', (s) => tasks(s, true)], ['money', payments], ['money', unread], ['money', heldCash], ['donors', (s) => tasks(s, false)], ['donors', dueCards], ['updates', updates], ['updates', papers], ['approve', papers], ['approve', slowly('quarters', quarters)], ['approve', slowly('months', usedMonths)], ['approve', slowly('appeals', appeals)], ['approve', birthdayCards], ['approve', postCards], ['approve', grantCards], ['approve', leadCards], ['approve', campCards],
   ['child', concerns], ['child', photos], ['money', wishes], ['approve', withoutPan], ['donors', callCards], ['donors', twins],
 ];
 let kept = new Map(); // the page asks every few seconds; nothing here changes that fast by itself
 export const forgetCards = (counts = true) => { kept = new Map(); if (counts) counted = new Map(); };
-export function cards(staff) {
+// auto: { quiet } is answered without a preview: nothing leaves the house.
+// auto: { news, words } marks a card the autopilot may answer by itself with its first option. Such a card is a question only while the autopilot is off, or when it could not do it.
+export const cards = (staff) => everyCard(staff).filter((c) => !goesAlone(c));
+export const autoCards = () => everyCard({ role: 'admin', centre_id: null }).filter((c) => c.auto && !c.auto.quiet);
+export const quietCards = () => everyCard({ role: 'admin', centre_id: null }).filter((c) => c.auto?.quiet);
+export function everyCard(staff) {
   const key = `${staff.role}|${staff.centre_id}`, known = kept.get(key);
   if (known && Date.now() - known.at < 15000) return known.list;
   const off = new Set(all('SELECT card FROM later WHERE until > ?', istDay()).map((x) => x.card)), asked = SOURCES.flatMap(([what, from]) => (can(staff, what) ? from(staff) : [])).filter((c) => !off.has(c.id)), list = [...new Map(asked.map((c) => [c.id, c])).values()]; // the admin is office and centre in one
@@ -213,7 +222,7 @@ export function cards(staff) {
   return list;
 }
 export async function answer(id, choice, b, staff) {
-  const card = cards(staff).find((c) => c.id === id) ?? (can(staff, 'approve') && { lead: leadCard, grant: grantCard }[id.split(':')[0]]?.(Number(id.split(':')[1]))); // companies and calls can also be answered from their list
+  const card = everyCard(staff).find((c) => c.id === id) ?? (can(staff, 'approve') && { lead: leadCard, grant: grantCard }[id.split(':')[0]]?.(Number(id.split(':')[1]))); // companies and calls can also be answered from their list
   if (!card) throw new UserError('Somebody has answered this already.');
   try {
     if (choice === 'later') { putOff(id, 1); return { say: 'I ask again tomorrow.' }; }

@@ -25,6 +25,8 @@ const gave = (id, rupees, ago, cause = 'Child Education') => Number(run("INSERT 
 const flush = async () => { while (await sendNext()); }, due = (id) => ({ ...get('SELECT kind, status, told, donation_id AS paid FROM due WHERE donor_id = ? ORDER BY id DESC', id) }), mine = () => { forgetCards(); return cards(fund).filter((c) => /^(due|call):/.test(c.id)); };
 const writes = (id, text, more) => incoming.message({ id: `in-${++n}`, phone: phone(id), waUserId: null, jid: null, name: 'X', text, choice: null, voice: false, photo: null, ...more });
 
+saveSetting('autopilot', false); // here staff decide everything themselves
+
 test('a monthly donor: message on the day, one reminder, then a call; never a third message', async () => {
   const asha = donor('Asha Rao');
   gave(asha, 500, 31);
