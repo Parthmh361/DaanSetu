@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b3d38">
+<meta name="theme-color" content="#14294a">
 <title>Donate</title>
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
@@ -70,7 +70,7 @@
       <label class="check"><input type="checkbox" id="appeals"><span>You may ask me for support again, at most once a month.</span></label>
     </fieldset>
     <p class="help">We use your details to issue your receipt and send it to you. Nothing else is sent unless you tick a box, and you can stop it at any time with STOP.</p>
-    <button class="btn pri num" id="go" type="submit">Continue</button>
+    <button class="btn give num" id="go" type="submit">Continue</button>
     <div class="err" id="form-err" role="alert"></div>
   </form>
 
@@ -79,7 +79,7 @@
     <div class="payhead"><h2 id="p-title">Pay exactly</h2><b class="num" id="p-amount">₹0.00</b></div>
     <div id="p-link" hidden>
       <p class="mute">You pay on the secure page of Razorpay by UPI, card or net banking, and then come back here.</p>
-      <a class="btn pri" id="p-go" href="#">Pay now</a>
+      <a class="btn give" id="p-go" href="#">Pay now</a>
     </div>
     <div id="p-upi" hidden>
       <p class="mute" id="p-why"></p>
@@ -120,7 +120,7 @@
       <button class="btn" type="submit">Save PAN</button>
       <div class="err" id="pan-err" role="alert"></div>
     </form>
-    <p class="status" id="pan-ok" role="status" hidden>Your PAN is saved. Thank you.</p>
+    <p class="done-note" id="pan-ok" role="status" hidden>Your PAN is saved. Thank you.</p>
   </section>
 
   <!-- 4. Expired, refunded, cancelled or not found -->
@@ -128,7 +128,7 @@
     <h2 id="g-title">This payment link has expired</h2>
     <p id="g-text">If you already paid, keep this link. We will match your payment and the receipt will appear on this page.</p>
     <a class="btn" id="g-link" href="#" hidden>View receipt</a>
-    <a class="btn pri" id="g-new" href="/">Make a new donation</a>
+    <a class="btn give" id="g-new" href="/">Make a new donation</a>
   </section>
 
   <p class="alt" id="wa-foot" hidden>You can also <a id="wa-link" href="#">donate in WhatsApp</a>.</p>

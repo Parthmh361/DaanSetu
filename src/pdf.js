@@ -1,36 +1,36 @@
 // The donor's report as a one-page PDF. All text comes in ready; this file only lays it out.
 import PDFDocument from 'pdfkit';
 import { fileURLToPath } from 'node:url';
+import { color } from './colors.js';
 
-const font = (name) => fileURLToPath(new URL(`../assets/Mukta-${name}.ttf`, import.meta.url));
-const GREEN = '#0b3d38', TEAL = '#13766a', MINT = '#dcefea', INK = '#22312f', GREY = '#5c6b68';
+const font = (name) => fileURLToPath(new URL(`../assets/Anek-${name}.ttf`, import.meta.url));
 
 export function reportPdf({ org, title, period, greeting, giftLine, story, glance, photos: files, note, footer }) {
   const doc = new PDFDocument({ size: 'A4', margin: 50, info: { Title: title, Author: org } }), chunks = [];
   const photos = files.flatMap((f) => { try { return [doc.openImage(f)]; } catch { return []; } }); // a damaged photo is left out, the report still goes
   doc.on('data', (c) => chunks.push(c));
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
-  doc.registerFont('r', font('Regular')).registerFont('b', font('Bold'));
+  doc.registerFont('r', font('Regular')).registerFont('b', font('SemiBold'));
   const W = doc.page.width, w = W - 100;
 
-  doc.rect(0, 0, W, 128).fill(GREEN);
-  doc.fillColor('#f4a53f').font('b').fontSize(12).text(org, 50, 30, { width: w });
+  doc.rect(0, 0, W, 128).fill(color.navy);
+  doc.fillColor(color.orange).font('b').fontSize(12).text(org, 50, 30, { width: w });
   doc.fillColor('white').fontSize(22).text(title, 50, 48, { width: w, lineGap: -4 });
-  doc.font('r').fontSize(11).fillColor(MINT).text(period, 50, 102, { width: w });
+  doc.font('r').fontSize(11).fillColor(color['on-navy']).text(period, 50, 102, { width: w });
 
-  doc.fillColor(INK).font('b').fontSize(13).text(greeting, 50, 148, { width: w });
+  doc.fillColor(color.ink).font('b').fontSize(13).text(greeting, 50, 148, { width: w });
   doc.font('r').fontSize(12).text(giftLine, { width: w }).moveDown(0.6);
-  for (const s of story) doc.fontSize(12).fillColor(INK).text(s, { width: w }).moveDown(0.35);
+  for (const s of story) doc.fontSize(12).fillColor(color.ink).text(s, { width: w }).moveDown(0.35);
 
   const rows = Object.entries(glance);
   if (rows.length) {
     doc.moveDown(0.5);
     let y = doc.y;
-    doc.roundedRect(50, y, w, rows.length * 24 + 40, 8).fill(MINT);
-    doc.fillColor(TEAL).font('b').fontSize(12).text('What the centre recorded', 66, y + 10);
+    doc.roundedRect(50, y, w, rows.length * 24 + 40, 8).fill(color.tint);
+    doc.fillColor(color.navy).font('b').fontSize(12).text('What the centre recorded', 66, y + 10);
     y += 34;
     for (const [k, v] of rows) {
-      doc.fillColor(INK).font('r').fontSize(11).text(k, 66, y, { width: w / 2 });
+      doc.fillColor(color.ink).font('r').fontSize(11).text(k, 66, y, { width: w / 2 });
       doc.font('b').text(v, 66 + w / 2, y, { width: w / 2 - 32, align: 'right' });
       y += 24;
     }
@@ -42,7 +42,7 @@ export function reportPdf({ org, title, period, greeting, giftLine, story, glanc
     photos.forEach((p, i) => doc.save().roundedRect(50 + i * (each + 12), top, each, h, 6).clip().image(p, 50 + i * (each + 12), top, { cover: [each, h], align: 'center', valign: 'center' }).restore());
   }
   doc.page.margins.bottom = 0; // the footer sits inside the margin
-  doc.font('r').fontSize(9).fillColor(GREY).text(note, 50, doc.page.height - 84, { width: w }).text(footer, { width: w });
+  doc.font('r').fontSize(9).fillColor(color.mute).text(note, 50, doc.page.height - 84, { width: w }).text(footer, { width: w });
   doc.end();
   return done;
 }

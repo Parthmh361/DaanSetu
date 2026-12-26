@@ -29,7 +29,7 @@ export function giftPage(token) {
   const where = (p) => (!p.centre ? `The work of ${esc(ORG)}` : `${p.source_url ? `<a href="${esc(p.source_url)}" rel="noopener">${esc(p.centre)}</a>` : esc(p.centre)}${p.children ? `<br><small class="mute">${p.children.toLocaleString('en-IN')} children learn here</small>` : ''}`);
   return shell(`Your gift to ${ORG}`, `<div class="top"><div><h1>Your gift to ${esc(ORG)}</h1><p class="mute">Given on ${esc(dayName(s.day))} ${esc(purpose(s))}</p></div><span class="badge ${kind}">${word}</span></div>
 <p class="lead">${esc(told(s))}</p>
-${places.size ? `<table><thead><tr><th scope="col">When</th><th scope="col">Where</th><th scope="col">What for</th></tr></thead><tbody>${[...places.values()].map((p) => `<tr><td>${esc(monthName(p.month))}</td><td>${where(p)}</td><td>${esc(list(p.labels))}</td></tr>`).join('')}</tbody></table>` : ''}
+${[...Map.groupBy(places.values(), (p) => p.month)].map(([month, rows]) => `<h2>${esc(monthName(month))}</h2><table><thead><tr><th scope="col">Where</th><th scope="col">What for</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${where(p)}</td><td>${esc(list(p.labels))}</td></tr>`).join('')}</tbody></table>`).join('')}
 ${s.others > 0 ? `<p>${s.others === 1 ? 'One other donor' : `${s.others.toLocaleString('en-IN')} other donors`} helped to pay for the same things.</p>` : ''}
 ${RULE}<p><a href="/funds">See what all gifts were used for</a>, or <a href="/">make another gift</a>.</p>`);
 }
@@ -38,7 +38,7 @@ export function fundsPage() {
   const months = approvedMonths(), row = (name, paise, more) => `<tr><th scope="row">${esc(name)}${more ? `<br><small class="mute">${esc(more)}</small>` : ''}</th><td class="num">${inr(Math.round(paise / 100) * 100)}</td></tr>`;
   return shell(`What gifts to ${ORG} were used for`, `<div class="top"><div><h1>What gifts were used for</h1><p class="mute">${esc(ORG)}, month by month since ${esc(dayName(start()))}</p></div></div>
 ${months.length ? '' : '<p class="lead">The first list is being prepared. Please come back soon.</p>'}
-${months.map(({ month, facts: f }, i) => `<details${i ? '' : ' open'}><summary>${esc(monthName(month))}: ${inr(Math.round(f.paise / 100) * 100)}</summary>
+${months.map(({ month, facts: f }, i) => `<details${i ? '' : ' open'}><summary><h2>${esc(monthName(month))}: ${inr(Math.round(f.paise / 100) * 100)}</h2></summary>
 <p>${f.donors ? `Gifts from ${f.donors.toLocaleString('en-IN')} ${f.donors === 1 ? 'donor' : 'donors'} were used in this month.` : 'This was paid from money received earlier.'}</p>
 <table>${f.causes.map((c) => row(c.name, c.paise, list(c.labels.map((l) => l.name)))).join('')}</table>
 <h3>By centre</h3><table>${f.centres.map((c) => row(c.name, c.paise)).join('')}</table></details>`).join('')}

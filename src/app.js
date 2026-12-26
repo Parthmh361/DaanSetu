@@ -56,6 +56,7 @@ app.use((_req, res, next) => {
 // ---------- Public: no login ----------
 app.get(['/', '/p/:token'], (_req, res) => res.sendFile(page('donate.html')));
 app.get(['/style.css', '/icon.svg'], (req, res) => res.sendFile(page(req.path.slice(1))));
+app.use('/fonts', express.static(page('fonts'), { maxAge: '30d' }));
 
 app.get('/api/config', (_req, res) => res.json({
   org: ORG, demo: DEMO, vpa: razorpayOn() ? null : env.UPI_VPA, test: razorpayOn() && razorpayTest(), pan: canStorePan(),

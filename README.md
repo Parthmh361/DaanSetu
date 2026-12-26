@@ -13,6 +13,7 @@ DaanSetu helps an NGO keep its donors. Every donor tool stops at "Thank you". Th
 It is one Node.js program with one database file. It works without any keys; each key you add switches on one more service.
 
 - Decisions, evidence, numbers and the demo script: [docs/DECISIONS.md](docs/DECISIONS.md)
+- Colours, letters and layout rules: [DESIGN.md](DESIGN.md)
 - Guide for NGO staff: [docs/STAFF-GUIDE.md](docs/STAFF-GUIDE.md)
 
 ## Try it with made-up data

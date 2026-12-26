@@ -1,17 +1,18 @@
 // Writes Word documents, so staff can still change every word before one leaves the house.
 import { zip } from './zip.js';
+import { color } from './colors.js';
 
 const x = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', PACK = 'http://schemas.openxmlformats.org/package/2006', REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const NS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${REL}"`, TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
-const WIDTH = 9638, GREEN = '0B3D38', TEAL = '13766A', MINT = 'E7F3F0', LINE = 'C9D8D4', GREY = '5C6B68'; // width of the text on A4 in twentieths of a point
+const WIDTH = 9638, [NAVY, BLUE, TINT, LINE, GREY] = ['navy', 'blue', 'tint', 'line', 'mute'].map((name) => color[name].slice(1).toUpperCase()); // width of the text on A4 in twentieths of a point
 
 const style = (id, name, { base = 'Normal', p = '', r = '' } = {}) => `<w:style w:type="paragraph" ${id === 'Normal' ? 'w:default="1" ' : ''}w:styleId="${id}"><w:name w:val="${name}"/>${id === 'Normal' ? '' : `<w:basedOn w:val="${base}"/>`}<w:qFormat/><w:pPr>${p}</w:pPr><w:rPr>${r}</w:rPr></w:style>`;
 const font = (size, color, bold) => `${bold ? '<w:b/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}<w:sz w:val="${size * 2}"/>`;
 const STYLES = `${XML}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="22"/><w:lang w:val="en-IN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="269" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
-${style('Normal', 'Normal')}${style('Title', 'Title', { p: '<w:spacing w:after="40" w:line="240" w:lineRule="auto"/>', r: font(24, GREEN, true) })}${style('Subtitle', 'Subtitle', { p: '<w:spacing w:after="200"/>', r: font(13, TEAL) })}
-${style('Heading1', 'heading 1', { p: '<w:keepNext/><w:spacing w:before="320" w:after="100"/><w:outlineLvl w:val="0"/>', r: font(15, GREEN, true) })}${style('Heading2', 'heading 2', { p: '<w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/>', r: font(12, TEAL, true) })}
-${style('Note', 'Note', { p: `<w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="${TEAL}"/></w:pBdr><w:spacing w:after="160"/><w:ind w:left="180"/>`, r: font(10, GREY) })}${style('ListBullet', 'List Bullet', { p: '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:spacing w:after="60"/>' })}
+${style('Normal', 'Normal')}${style('Title', 'Title', { p: '<w:spacing w:after="40" w:line="240" w:lineRule="auto"/>', r: font(24, NAVY, true) })}${style('Subtitle', 'Subtitle', { p: '<w:spacing w:after="200"/>', r: font(13, BLUE) })}
+${style('Heading1', 'heading 1', { p: '<w:keepNext/><w:spacing w:before="320" w:after="100"/><w:outlineLvl w:val="0"/>', r: font(15, NAVY, true) })}${style('Heading2', 'heading 2', { p: '<w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/>', r: font(12, BLUE, true) })}
+${style('Note', 'Note', { p: `<w:pBdr>${['top', 'left', 'bottom', 'right'].map((side) => `<w:${side} w:val="single" w:sz="4" w:space="6" w:color="${TINT}"/>`).join('')}</w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="${TINT}"/><w:spacing w:before="120" w:after="240"/><w:ind w:left="140" w:right="140"/>`, r: font(10, GREY) })}${style('ListBullet', 'List Bullet', { p: '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:spacing w:after="60"/>' })}
 ${style('Cell', 'Cell', { p: '<w:spacing w:before="40" w:after="40" w:line="240" w:lineRule="auto"/>', r: font(10) })}${style('Footer', 'footer', { p: `<w:tabs><w:tab w:val="right" w:pos="${WIDTH}"/></w:tabs><w:spacing w:after="0"/>`, r: font(9, GREY) })}</w:styles>`;
 const NUMBERING = `${XML}<w:numbering ${NS}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="360" w:hanging="240"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
 
@@ -21,11 +22,11 @@ export function docx({ title, subtitle, org, blocks }) {
   const links = [];
   const run = (t, bold, extra = '') => `<w:r>${bold || extra ? `<w:rPr>${bold ? '<w:b/>' : ''}${extra}</w:rPr>` : ''}<w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
   const text = (v, bold) => [v].flat().map((t) => (typeof t === 'object' ? t : { text: t })) // a plain string has methods called link and bold
-    .map((t) => (t.link ? `<w:hyperlink r:id="link${links.push(t.link)}">${run(t.text, bold, `<w:color w:val="${TEAL}"/><w:u w:val="single"/>`)}</w:hyperlink>` : run(t.text, bold || t.bold))).join('');
+    .map((t) => (t.link ? `<w:hyperlink r:id="link${links.push(t.link)}">${run(t.text, bold, `<w:color w:val="${BLUE}"/><w:u w:val="single"/>`)}</w:hyperlink>` : run(t.text, bold || t.bold))).join('');
   const p = (name, v, { bold, right, keep } = {}) => `<w:p><w:pPr><w:pStyle w:val="${name}"/>${keep ? '<w:keepNext/>' : ''}${right ? '<w:jc w:val="right"/>' : ''}</w:pPr>${text(v, bold)}</w:p>`;
   function table({ head, rows, foot, widths = head.map(() => 1), numbers = [] }) {
     const sum = widths.reduce((a, b) => a + b, 0), w = widths.map((n) => Math.round((n / sum) * WIDTH));
-    const row = (cells, kind, keep) => `<w:tr><w:trPr><w:cantSplit/>${kind === 'head' ? '<w:tblHeader/>' : ''}</w:trPr>${cells.map((c, i) => `<w:tc><w:tcPr><w:tcW w:w="${w[i]}" w:type="dxa"/>${kind ? `<w:shd w:val="clear" w:color="auto" w:fill="${MINT}"/>` : ''}</w:tcPr>${p('Cell', c, { bold: !!kind, right: numbers.includes(i), keep })}</w:tc>`).join('')}</w:tr>`;
+    const row = (cells, kind, keep) => `<w:tr><w:trPr><w:cantSplit/>${kind === 'head' ? '<w:tblHeader/>' : ''}</w:trPr>${cells.map((c, i) => `<w:tc><w:tcPr><w:tcW w:w="${w[i]}" w:type="dxa"/>${kind ? `<w:shd w:val="clear" w:color="auto" w:fill="${TINT}"/>` : ''}</w:tcPr>${p('Cell', c, { bold: !!kind, right: numbers.includes(i), keep })}</w:tc>`).join('')}</w:tr>`;
     const all = [...rows.map((r) => [r, '']), ...(foot ? [[foot, 'foot']] : [])];
     return `<w:tbl><w:tblPr><w:tblW w:w="${WIDTH}" w:type="dxa"/><w:tblBorders>${['top', 'bottom', 'insideH'].map((b) => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="${LINE}"/>`).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${w.map((n) => `<w:gridCol w:w="${n}"/>`).join('')}</w:tblGrid>
 ${row(head, 'head', true)}${all.map(([r, kind], i) => row(r, kind, i === 0 || i === all.length - 2)).join('')}</w:tbl><w:p><w:pPr><w:spacing w:after="60" w:line="120" w:lineRule="exact"/></w:pPr></w:p>`; // the first and last rows never stand alone on a page

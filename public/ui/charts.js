@@ -12,6 +12,7 @@ function show(mark, value, label, more) {
 }
 const hide = () => { tip.hidden = true; };
 addEventListener('scroll', hide, { passive: true });
+addEventListener('hashchange', hide); // a bar that leaves with its page never says that the pointer left it
 const hover = (mark, ...what) => { Object.assign(mark, { onpointerenter: () => show(mark, ...what), onfocus: () => show(mark, ...what), onpointerleave: hide, onblur: hide }); return mark; };
 
 // The next round number above the largest value, close enough that the chart fills its space.
