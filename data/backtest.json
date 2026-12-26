@@ -1,0 +1,140 @@
+{
+ "people": 95412,
+ "gave": 4843,
+ "splits": 20,
+ "held": 28624,
+ "letter": 0.68,
+ "message": 0.012,
+ "netAll": 3328,
+ "netModel": 4254,
+ "gain": 28,
+ "gainRange": [
+  13,
+  59
+ ],
+ "better": 20,
+ "contacted": 60,
+ "auc": 0.604,
+ "cheapAll": 22449,
+ "cheapModel": 22449,
+ "curve": [
+  {
+   "share": 10,
+   "money": 19,
+   "net": 2397
+  },
+  {
+   "share": 20,
+   "money": 30.9,
+   "net": 3158
+  },
+  {
+   "share": 30,
+   "money": 41.2,
+   "net": 3565
+  },
+  {
+   "share": 40,
+   "money": 51.5,
+   "net": 3957
+  },
+  {
+   "share": 50,
+   "money": 61,
+   "net": 4184
+  },
+  {
+   "share": 60,
+   "money": 69.9,
+   "net": 4264
+  },
+  {
+   "share": 70,
+   "money": 78.1,
+   "net": 4180
+  },
+  {
+   "share": 80,
+   "money": 86.3,
+   "net": 4089
+  },
+  {
+   "share": 90,
+   "money": 93.1,
+   "net": 3706
+  },
+  {
+   "share": 100,
+   "money": 100,
+   "net": 3328
+  }
+ ],
+ "calibration": [
+  {
+   "predicted": 2.81,
+   "actual": 3.25
+  },
+  {
+   "predicted": 3.25,
+   "actual": 3.29
+  },
+  {
+   "predicted": 3.62,
+   "actual": 3.56
+  },
+  {
+   "predicted": 3.97,
+   "actual": 4.15
+  },
+  {
+   "predicted": 4.33,
+   "actual": 4.16
+  },
+  {
+   "predicted": 4.79,
+   "actual": 4.57
+  },
+  {
+   "predicted": 5.39,
+   "actual": 5.57
+  },
+  {
+   "predicted": 6.16,
+   "actual": 5.89
+  },
+  {
+   "predicted": 7.2,
+   "actual": 7.18
+  },
+  {
+   "predicted": 9.15,
+   "actual": 9.4
+  }
+ ],
+ "weights": [
+  {
+   "name": "Months since last gift",
+   "weight": -0.102
+  },
+  {
+   "name": "Number of gifts",
+   "weight": 0.04
+  },
+  {
+   "name": "Gifts in the last year",
+   "weight": 0.231
+  },
+  {
+   "name": "Usual amount",
+   "weight": -0.12
+  },
+  {
+   "name": "Months since first gift",
+   "weight": 0.042
+  },
+  {
+   "name": "How overdue (against their usual gap)",
+   "weight": -0.037
+  }
+ ]
+}

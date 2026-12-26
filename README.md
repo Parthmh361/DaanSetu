@@ -1,89 +1,161 @@
-# DaanSetu Pay
+# DaanSetu
 
-DaanSetu Pay takes donations with **₹0 running cost**. There is no payment gateway and no paid WhatsApp API, and the donor never has to sign up.
+DaanSetu helps an NGO keep its donors. Every donor tool stops at "Thank you". This one also says "Your gift has been used", and checks whether that brings the donor back.
 
-The donor scans a poster QR, pays by UPI **straight into the NGO's own bank account**, and the page turns to **"Payment received ✓"** with a printable receipt. The backend handles everything else.
+1. A donor gives on WhatsApp, on the web page, or in cash. Every gift lands on one record per donor, also from Razorpay, bank and offline files.
+2. Once a month, Accounts brings in the expense sheet the centres already send. The software works out which gifts paid for it: in each fund the oldest gift is used first.
+3. Fundraising reads one page and approves it once. Donors whose gift is now used up are told, and every gift has a page of its own.
+4. One in five of these donors, picked by chance, hears it about three months later. So the software can measure whether the message brings people back.
+5. News for the quarterly report comes from the NGO's own website. Nobody types an event a second time.
+6. The utilisation report, a proposal with real costs, and a company's statement of expenditure are Word files made from the same records.
+7. A donor model suggests one next step per donor: thank, report, ask, offer monthly giving, or leave alone.
 
-## How it works
+It is one Node.js program with one database file. It works without any keys; each key you add switches on one more service.
+
+- Decisions, evidence, numbers and the demo script: [docs/DECISIONS.md](docs/DECISIONS.md)
+- Guide for NGO staff: [docs/STAFF-GUIDE.md](docs/STAFF-GUIDE.md)
+
+## Try it with made-up data
+
+You need Node.js 22.13 or newer.
+
+1. Copy `.env.example` to `.env` and set `ADMIN_PASSWORD`.
+2. Run:
+
+   ```
+   npm install
+   npm run seed
+   npm run demo-data
+   ```
+
+   `seed` makes 30,000 donors in `demo.db` (about 20 seconds) and prints the staff sign-ins. The centres, causes and website news are UPAY's own; the people and the money are made up, and every page says so. Your real database is never touched.
+3. Open http://localhost:3000/admin. Sign in as `admin`, or as `fund`, `accounts`, `sunita` or `imran` with the printed password. Each role sees its own menu.
+4. Donate on http://localhost:3000, for example ₹500 for Women Empowerment. The demo uses a UPI ID that does not exist, so play the bank yourself: as `accounts`, open **Donations → Payment requests** and press **Mark paid**. The donate page then links to the page of this gift, which says "Waiting".
+5. On **Imports**, bring in `samples/4-expense-sheet.xlsx` and choose this month. The page of the gift now says "Used", with the centre and the reason.
+6. On **Money used**, open this month and approve it. The donors are told, and http://localhost:3000/funds shows the month to everyone.
+7. The other three files in `samples/` show how bank, Razorpay and offline lists become one record per donor. Import them in the order of their numbers.
+
+Seed again before each demo: the expense sheet counts only once, and all dates start from today.
+
+For phones, `npm run demo-data:public` gives a public `https://….trycloudflare.com` address. It needs `bin/cloudflared.exe` ([download](https://github.com/cloudflare/cloudflared/releases/latest), free, no account).
+
+For a live WhatsApp chat, start with WhatsApp on. In PowerShell: `$env:WHATSAPP='on'; npm run demo-data`. The numbers of made-up donors are never dialled.
+
+## Use it with real data
+
+`npm start` uses `daansetu.db`. An older database is upgraded at the first start, and the old file is kept as `daansetu.db.v2.bak`. `npm run demo` does the same with a public address.
+
+### Which key switches on what
+
+| Service | Keys in `.env` | Without them |
+|---|---|---|
+| Razorpay payment links | `RAZORPAY_*` | Donors pay a UPI QR straight into the NGO's account, confirmed by the bank's SMS or by Accounts |
+| WhatsApp Cloud API | `WHATSAPP_*` | An ordinary WhatsApp number, linked with the QR on the Settings page |
+| AI drafts and unclear messages | `ANTHROPIC_API_KEY` | Fixed templates and rules |
+| PAN fields | `PAN_KEY` | Hidden |
+| Email when WhatsApp fails | `BREVO_API_KEY`, `EMAIL_FROM` | A task for staff |
+| Automatic bank SMS | `SMS_*`, `BANK_*` | Accounts confirms UPI payments by hand or imports the statement |
+
+The expense sheets and the website need no key. The website addresses are on the Settings page. They are read once a day, only the public WordPress pages and posts, and never anything behind a sign-in.
+
+### Razorpay
+
+1. In the Razorpay dashboard, switch to test mode and create API keys. Put them in `.env`.
+2. Add a webhook to `<PUBLIC_URL>/api/razorpay/webhook` with the events `payment_link.paid`, `payment.failed` and `refund.processed`. Use the value of `RAZORPAY_WEBHOOK_SECRET` as its secret.
+3. Give ₹1 through the donate page. If the webhook is late or lost, the server asks Razorpay itself.
+
+### WhatsApp Cloud API
+
+1. In Meta's developer site, create an app with WhatsApp, billed in rupees (from 1 January 2027 [Meta no longer delivers](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) for Indian businesses with accounts in another currency). Copy the token, phone number ID and app secret into `.env`, and choose any text as `WHATSAPP_VERIFY_TOKEN`.
+2. Set the webhook to `<PUBLIC_URL>/api/whatsapp/webhook` with the same verify token, and subscribe to `messages`.
+3. Submit these templates in language `en`. Outside the 24 hours after a donor's last message, WhatsApp allows only approved templates.
+
+| Name | Type | Text |
+|---|---|---|
+| `donation_ack` | Utility | Namaste {{1}}, we received your gift of {{2}} for {{3}} on {{4}}. Acknowledgement number: {{5}}. Thank you from all of us at {{6}}. |
+| `gift_used` | Utility (Meta may move it to Marketing) | Namaste {{1}}, the gift you gave on {{2}} has been used. It supported {{3}}. See what your gift did: {{4}} Send STOP to end these messages. |
+| `impact_report` | Marketing, document header | Namaste {{1}}, your gift supported {{2}}. Your report for {{3}} is attached. Send STOP to end these reports. |
+| `gentle_ask` | Marketing | Namaste {{1}}, {{2}} Send STOP to end these messages. |
+| `report_correction` | Utility | Namaste {{1}}, please note this change. {{2}} Reply here if you have a question. |
+| `centre_reminder` | Utility | Namaste! We have no update from {{1}} for {{2}} days. Please type what happened, for example: aaj 42 bachche aaye, maths test hua |
+
+In `gift_used`, {{2}} is for example "3 October for Child Education" and {{3}} "the Jagdish Nagar centre in December: notebooks and books". Reports and requests go out between 9 am and 9 pm, and "has been used" from 5 pm, because in a large trial it worked best in the evening. `SEND_ANY_TIME=1` switches this off for a demo.
+
+A Meta test number can write only to phones registered with it. That is enough for a demo.
+
+### AI (Claude)
 
 ```
-Poster QR ─▶ donate page (no login) ─▶ name + mobile, scan QR for ₹501.37 ─▶ money lands in the NGO's bank account
-                                                                              │
-                                         bank sends its credit SMS to the account's registered mobile
-                                                                              │
-             Android phone holding that SIM + free "SMS Gateway for Android" app (signed webhook)
-                                                                              ▼
-   backend: read SMS ─▶ match the unique amount (₹501.37) / UTR ─▶ mark paid ─▶ gap-free receipt no.
-            ─▶ donor's page flips to ✓ + receipt   ─▶ receipt on the donor's WhatsApp
-            ─▶ admin dashboard   ─▶ admin WhatsApp alert if the phone goes silent or an SMS can't be read
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
-- **Works with any Indian bank.** RBI requires an SMS alert for every electronic credit. A generic parser reads the wording used by Central Bank, SBI, HDFC, ICICI, Axis, BoB, PNB, Kotak and Union Bank; see `test/alerts.test.js`. An SMS that looks like a payment but can't be read is shown under **"Unread bank SMS"**, so nothing is lost silently.
-- **Why the odd amount?** Bank SMS rarely include the UPI note, so every donation gets its own paise ending (₹501.**37**). This allows 99 different donors per rupee amount every 6 hours. When those run out, the page suggests the next rupee.
-- **Why a phone?** Banks send the SMS only to the account's registered SIM. A cloud server can't hold a SIM, so the phone is the bank "sensor" and the server is the brain.
-- **Safety checks:**
-  - the SMS webhook is HMAC-signed
-  - SMS are trusted only from the bank's sender ID (e.g. `JD-CENTBK-S`) and only for the NGO account's last 4 digits
-  - OTP SMS are dropped and never stored
-  - a repeated SMS can't produce a second receipt
-  - public pages are reached only through 128-bit links
-  - the donate endpoint is rate-limited
-  - the admin area needs a password
-  - the database is backed up daily (14 kept)
+- With the sign-in, also set `ANTHROPIC_PROFILE=default` in `.env`. On a server, use a key.
+- The model is `claude-opus-5-6`. It needs an account with 30-day data retention; an account set to zero retention gets an error, and the templates take over.
+- If the model declines a request, Anthropic's API may answer with another Claude model (`fallbacks: 'default'` in `src/ai.js`).
+- Phone numbers, emails, PAN and child names are removed before anything is sent. The model never decides on payments, sending or deleting.
 
-## Demo on the laptop
+### Bank SMS phone (for UPI without a gateway)
 
-1. Download `cloudflared-windows-amd64.exe` from https://github.com/cloudflare/cloudflared/releases/latest and save it as **`bin/cloudflared.exe`**. Do this once; it's free and needs no account.
-2. Run `npm run demo`. This prints a public `https://….trycloudflare.com` URL that works on any phone. The URL changes on every run.
-3. Admin: open `<URL>/admin` (any username, `ADMIN_PASSWORD`), then click **Print donation poster**.
-4. Scan the poster with a phone. Choose an amount and pay the exact amount shown.
-5. **With the SMS phone set up** (below), the page flips to ✓ within seconds of the bank's SMS.
+Banks send credit SMS only to the account's registered SIM, so an Android phone with that SIM passes them on.
 
-   **Rehearsal without the phone:** run `npm run simulate-sms -- 1.68`, using the exact amount from the page. This sends a signed fake SMS marked "SIMULATED TEST SMS". Use it for rehearsal only.
+1. Install [SMS Gateway for Android](https://github.com/capcom6/android-sms-gateway/releases/latest) (`app-release.apk`) and allow SMS and notifications.
+2. Turn on **Local Server** and set the app **Online**. Copy the address, user name and password into `.env` as `SMS_GATEWAY_URL=http://<ip>:8080`, `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASS`.
+3. Under **Settings → Webhooks → Signing Key**, use the same value as `SMS_WEBHOOK_KEY`. Turn on **Settings → Ping** (every 5 minutes).
+4. In Android, set the app's battery use to **Unrestricted**. Keep the phone charged and online.
+5. Set `BANK_ACCOUNT_LAST4` and `BANK_SMS_SENDERS`. The sender is in the header of a credit SMS, for example `CENTBK`.
+6. Start the server with the phone on the same Wi-Fi. It registers the phone by itself, and the Settings page shows it as **Online**.
 
-## Set up the SMS phone (Android, with the SIM registered to the NGO bank account)
+Every UPI request gets its own paise (₹501.**37**), because bank SMS rarely carry a note. That allows 99 open requests per rupee amount every 6 hours.
 
-1. On the phone, install **SMS Gateway for Android** (free, open source): https://github.com/capcom6/android-sms-gateway/releases/latest. Install `app-release.apk` and allow SMS and notification permissions.
-2. In the app, turn on **Local Server** and set the app **Online**.
-3. Copy the shown address, username and password into `.env` as `SMS_GATEWAY_URL=http://<ip>:8080`, `SMS_GATEWAY_USER` and `SMS_GATEWAY_PASS`.
-4. In the app, open **Settings → Webhooks → Signing Key**. Either set it to the `SMS_WEBHOOK_KEY` value from `.env`, or copy the app's key into `.env`.
-5. In the app, turn on **Settings → Ping** (every 5 min). The dashboard and the admin's WhatsApp alert use it to tell whether the phone is online.
-6. In Android, open **Settings → Apps → SMS Gateway → Battery → Unrestricted**. Keep the phone charged and online.
-7. Keep the phone on the **same Wi-Fi** as the laptop and start the server. It registers the phone automatically, and the dashboard shows **SMS phone: online**.
-8. In `.env`, set `BANK_ACCOUNT_LAST4` and `BANK_SMS_SENDERS`. To find the sender, look at the header of a credit SMS from your bank (e.g. `CENTBK`).
+## Put it on a server (Docker)
 
-## Production on any Linux VPS (Docker)
+1. Get a small Linux server and point a domain at it.
+2. Copy this folder there with a filled `.env`: set `DOMAIN=donate.example.org` and `PUBLIC_URL=https://donate.example.org`.
+3. Run `docker compose up -d --build`. Caddy adds HTTPS.
+4. Open `https://<domain>/admin`, check **Settings → Connections**, and turn on two-step sign-in for everyone.
+5. Only with the SMS phone: from a laptop on the phone's Wi-Fi, with the same `.env`, run `npm run register-phone` once.
+6. Backups are made daily in `/data/backups` (the last 14 are kept). Copy them and the `media` folder off the server. Keep `PAN_KEY` somewhere else.
 
-1. Get a VPS, e.g. Oracle Cloud Always-Free in Mumbai (₹0) or any ₹400–500/month VPS in Mumbai. Install Docker.
-2. Point a domain's DNS A record at the VPS.
-3. Copy this folder and create `.env` from `.env.example`. Set `DOMAIN=donate.example.org` and `PUBLIC_URL=https://donate.example.org`.
-4. Run `docker compose up -d --build`. Caddy gets free HTTPS automatically.
-5. Open `https://<domain>/admin`. Scan the WhatsApp QR with the NGO's WhatsApp, then print the poster.
-6. From a laptop on the **same Wi-Fi as the SMS phone**, with the same `.env`, run `npm run register-phone` once. The phone then posts straight to the VPS.
-7. Backups are written to `/data/backups` in the `data` volume. Copy them off the server regularly (VPS snapshots or rclone).
-
-## Day-to-day
-
-Nothing needs to be done. Optionally, upload the bank statement CSV in the dashboard now and then as a cross-check; re-uploading the same file is safe.
+Each NGO gets its own copy with its own database file.
 
 ## Files
 
 | Path | What it does |
 |---|---|
-| `src/payments.js` | Donations, unique-amount slots, matching, gap-free receipts, statement import |
-| `src/alerts.js` | Bank SMS parser (any bank), webhook signature, sender check, phone registration |
-| `src/server.js` | Public donate API, receipt page, SMS webhook, admin API, phone watchdog, backups |
-| `src/bot.js` | Optional WhatsApp bot (Baileys) and admin alerts |
-| `public/donate.html` | Donor page (choose amount → pay → ✓ receipt) |
-| `public/admin.html` | Dashboard |
-| `scripts/` | `demo` (tunnel + server), `simulate-sms` (rehearsal), `register-phone` (VPS setup) |
+| `src/server.js` | Starts everything: web app, payment checks, sending, reminders, backups |
+| `src/app.js` | Web pages and staff API, with a permission check on every route |
+| `src/db.js` | Tables, upgrades of older databases, backups, log |
+| `src/payments.js`, `src/razorpay.js`, `src/alerts.js` | Payment requests, matching, receipts; Razorpay; bank SMS |
+| `src/imports.js`, `src/sheet.js`, `src/zip.js` | Files from Razorpay, the bank, the offline form, other donation websites and the centres; reading CSV and Excel without a package |
+| `src/ledger.js` | Which gift paid for which expense. The only file that decides this |
+| `src/notice.js`, `src/pages.js` | "Your gift has been used": who is told, the text, the comparison; the page of one gift and `/funds` |
+| `src/website.js` | Centres and news from the NGO's website |
+| `src/documents.js`, `src/docx.js` | Utilisation report, statement of expenditure and proposal as Word files |
+| `src/chat.js`, `src/whatsapp.js`, `src/text.js` | WhatsApp conversations; the two ways to connect; reading amounts, dates and Hinglish |
+| `src/activities.js`, `src/reports.js`, `src/pdf.js` | Centre updates and photos; drafts, checks, approval; the PDF |
+| `src/ai.js` | The only file that talks to an AI provider |
+| `src/donors.js`, `src/outbox.js` | Joining records, consent, STOP; every message out goes through one place that checks the rules |
+| `src/growth.js`, `src/model.js`, `src/insights.js` | Donor groups and next steps; the model; dashboard numbers |
+| `src/auth.js`, `src/secure.js` | Staff sign-in, roles, two-step codes; encryption and signatures |
+| `public/donate.html`, `public/admin.html`, `public/ui/` | Donor page; staff pages |
+| `scripts/` | `seed`, `demo`, `simulate-sms`, `register-phone`, `backtest`, `letter-test`; `xlsx.js` writes the sample sheet |
 
-Tests: `npm test`
+## Tests
+
+- `npm test` takes a few seconds and needs no keys.
+- `npm run backtest` repeats the test of the donor model on public data. The script says where to download the file.
+- `npm run letter-test` repeats our test of “it has been used” on 4.6 million public gifts. It takes a minute; the first time it downloads 750 MB to `data/donorschoose/`, which takes one to two hours. The last result is in `data/letter-test.json`.
 
 ## Known limits
 
-- **Personal UPI IDs.** GPay and PhonePe refuse payment *links* to a personal UPI ID but accept its QR, so the donate page uses a QR (on a phone: save it, then scan from gallery). A **merchant UPI ID on the NGO's current account** may allow one-tap links again, and 80G receipts need the money in the NGO's account anyway.
-- **The phone is a single point of failure.** If it's off, confirmations wait until it's back; the watchdog alerts the admin after 15 minutes.
-- **SMS delivery.** SMS are usually instant but can take minutes.
-- **WhatsApp ban risk.** Baileys is unofficial and the number could be banned. That only affects the WhatsApp path; the web page keeps working.
-- **Receipt format.** Have the NGO's CA confirm the 80G receipt wording.
+- **Not yet tried against the real services:** Razorpay, the WhatsApp Cloud API, Claude and Brevo were tested with stand-ins. Try each once with test keys before showing it.
+- **"Oldest gift first" is a rule, not a trace.** All money lies in one account, so the app says what a gift *supported*. The NGO's treasurer must agree to the rule and to which budget head belongs to which cause (Settings).
+- **The list starts on 1 April** of the financial year of the first sheet. Money carried over from before is not in it.
+- **Expense sheets** were tested with our own files, built from the columns in UPAY's Financial Policy. A real sheet may need one more column name in `COLUMNS` in `src/ledger.js`.
+- **Websites** must run on WordPress. Instagram and Facebook are not read, because that needs the NGO's own login.
+- **Linked WhatsApp number:** unofficial, and WhatsApp may block the number. It sends slowly for that reason. Use the Cloud API for real donors.
+- **No voice notes:** the chat asks for typed text. Replies are in English; Hindi and Hinglish are understood.
+- **Monthly giving:** staff set up UPI AutoPay in Razorpay and note the result on the donor's page.
+- **Tax forms:** the receipt is not the tax certificate, and nothing is filed automatically. Accounts downloads the year-end list with PANs and fills the yearly statement from it. Addresses are not stored.
+- **UPI QR:** GPay and PhonePe refuse payment links to a personal UPI ID but accept its QR. If the SMS phone is off, confirmations wait; the admin gets an alert after 15 minutes.
+- **One server process per database.** A second one on the same file is not supported.

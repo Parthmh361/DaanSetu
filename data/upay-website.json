@@ -1,0 +1,282 @@
+{
+ "about": "Public information that src/website.js read from upayngo.org and upayngo.wordpress.com. The demo uses it, so it also works without internet.",
+ "read_on": "2026-12-26",
+ "centres": [
+  {
+   "name": "Reach & Teach Panditya",
+   "city": "Kolkata",
+   "children": 30,
+   "url": "https://upayngo.org/kolkata-center/"
+  },
+  {
+   "name": "Sillanggre",
+   "city": "Meghalaya-Garo Hills",
+   "children": 30,
+   "url": "https://upayngo.org/garo-hills-center/"
+  },
+  {
+   "name": "Rongka Chiring",
+   "city": "Meghalaya-Garo Hills",
+   "children": null,
+   "url": "https://upayngo.org/garo-hills-center/"
+  },
+  {
+   "name": "Chorbaretha",
+   "city": "Gadarwara",
+   "children": 94,
+   "url": "https://upayngo.org/gadarwara-zone/"
+  },
+  {
+   "name": "Chandankheda",
+   "city": "Gadarwara",
+   "children": 52,
+   "url": "https://upayngo.org/gadarwara-zone/"
+  },
+  {
+   "name": "Footpathshaala Gadarwara",
+   "city": "Gadarwara",
+   "children": 71,
+   "url": "https://upayngo.org/gadarwara-zone/"
+  },
+  {
+   "name": "Dongargaon",
+   "city": "Gadarwara",
+   "children": 34,
+   "url": "https://upayngo.org/gadarwara-zone/"
+  },
+  {
+   "name": "Shikaripalya",
+   "city": "Bengaluru",
+   "children": 30,
+   "url": "https://upayngo.org/bengaluru-center/"
+  },
+  {
+   "name": "Samarth Bengaluru",
+   "city": "Bengaluru",
+   "children": null,
+   "url": "https://upayngo.org/bengaluru-center/"
+  },
+  {
+   "name": "Sohna Road",
+   "city": "Gurgaon",
+   "children": 80,
+   "url": "https://upayngo.org/gurgaon-center/"
+  },
+  {
+   "name": "Sikanderpur",
+   "city": "Gurgaon",
+   "children": 55,
+   "url": "https://upayngo.org/gurgaon-center/"
+  },
+  {
+   "name": "Scottish 57",
+   "city": "Gurgaon",
+   "children": 65,
+   "url": "https://upayngo.org/gurgaon-center/"
+  },
+  {
+   "name": "Karol Bagh",
+   "city": "Delhi",
+   "children": 55,
+   "url": "https://upayngo.org/delhi-center/"
+  },
+  {
+   "name": "Noida Sector 18",
+   "city": "Delhi",
+   "children": 37,
+   "url": "https://upayngo.org/delhi-center/"
+  },
+  {
+   "name": "Tilak Nagar",
+   "city": "Delhi",
+   "children": 30,
+   "url": "https://upayngo.org/delhi-center/"
+  },
+  {
+   "name": "Nathnagar",
+   "city": "Mauda",
+   "children": 28,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Gurdeo Chowk",
+   "city": "Mauda",
+   "children": 43,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Krishna Mandir",
+   "city": "Mauda",
+   "children": 35,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Dahali",
+   "city": "Mauda",
+   "children": 32,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Kumbhari",
+   "city": "Mauda",
+   "children": 79,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Rahadi",
+   "city": "Mauda",
+   "children": 63,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Lapka",
+   "city": "Mauda",
+   "children": 26,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Mathani",
+   "city": "Mauda",
+   "children": 56,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Wadoda",
+   "city": "Mauda",
+   "children": 193,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Isapur",
+   "city": "Mauda",
+   "children": 60,
+   "url": "https://upayngo.org/mauda-center/"
+  },
+  {
+   "name": "Gosavi Basti",
+   "city": "Pune",
+   "children": 30,
+   "url": "https://upayngo.org/pune-center/"
+  },
+  {
+   "name": "Dandekar Pul",
+   "city": "Pune",
+   "children": 30,
+   "url": "https://upayngo.org/pune-center/"
+  },
+  {
+   "name": "SitaBuldi Footpathshala",
+   "city": "Nagpur",
+   "children": 25,
+   "url": "https://upayngo.org/nagpur-center/"
+  },
+  {
+   "name": "Wardhaman Nagar SDC",
+   "city": "Nagpur",
+   "children": 28,
+   "url": "https://upayngo.org/nagpur-center/"
+  },
+  {
+   "name": "IT Park",
+   "city": "Nagpur",
+   "children": 35,
+   "url": "https://upayngo.org/nagpur-center/"
+  },
+  {
+   "name": "Laxmi Nagar",
+   "city": "Nagpur",
+   "children": 30,
+   "url": "https://upayngo.org/nagpur-center/"
+  },
+  {
+   "name": "Sakkardara SDC",
+   "city": "Nagpur",
+   "children": 15,
+   "url": "https://upayngo.org/nagpur-center/"
+  },
+  {
+   "name": "Jagdish Nagar",
+   "city": "Nagpur",
+   "children": 108,
+   "url": "https://upayngo.org/nagpur-center/"
+  },
+  {
+   "name": "Sakkardara Square",
+   "city": "Nagpur",
+   "children": 35,
+   "url": "https://upayngo.org/nagpur-center/"
+  },
+  {
+   "name": "Mount Road",
+   "city": "Nagpur",
+   "children": 30,
+   "url": "https://upayngo.org/nagpur-center/"
+  },
+  {
+   "name": "Wardhaman Nagar",
+   "city": "Nagpur",
+   "children": 60,
+   "url": "https://upayngo.org/nagpur-center/"
+  },
+  {
+   "name": "Gandhinagar",
+   "city": "Nagpur",
+   "children": 30,
+   "url": "https://upayngo.org/nagpur-center/"
+  }
+ ],
+ "posts": [
+  {
+   "url": "https://upayngo.wordpress.com/2026/09/30/a-journey-full-circle-from-upay-student-to-zilla-parishad-teacher/",
+   "title": "A Journey Full Circle: From UPAY Student to Zilla Parishad Teacher",
+   "date": "2026-09-30",
+   "sentences": [
+    {
+     "text": "Amardeep worked across the 10 rural centres in Mouda, contributing to academic systems, curriculum and syllabus development, teacher training and processes that helped strengthen learning outcomes for children.",
+     "names": [
+      "Amardeep"
+     ]
+    }
+   ]
+  },
+  {
+   "url": "https://upayngo.wordpress.com/2026/09/08/building-indias-next-generation-of-changemakers/",
+   "title": "Building India’s Next Generation of Changemakers",
+   "date": "2026-09-08",
+   "sentences": [
+    {
+     "text": "Applications were received for internship opportunities across 11 programme locations, with particularly strong participation from several major centres.",
+     "names": []
+    },
+    {
+     "text": "The 1,191 interns onboarded represent young people who moved from interest to participation.",
+     "names": []
+    },
+    {
+     "text": "Over the period from 2020 to March 2026, the UPAY Social Internship Programme has grown into a structured experiential learning platform that connects young people with meaningful opportunities in the social development sector.",
+     "names": []
+    },
+    {
+     "text": "Between 2020 and March 2026, 5,269 students applied, while 1,191 were successfully onboarded.",
+     "names": []
+    },
+    {
+     "text": "Over the six-year period, students from 165+ colleges and higher education institutions have applied to be part of UPAY’s internship programme.",
+     "names": []
+    },
+    {
+     "text": "5,269 applications represent thousands of instances where students actively sought an opportunity to engage with the social sector.",
+     "names": []
+    },
+    {
+     "text": "The 165+ colleges represented reflect the breadth of the academic ecosystem engaging with the programme.",
+     "names": []
+    },
+    {
+     "text": "Between 2020 and March 2026, the UPAY Social Internship Programme has brought together 5,269 applicants, 1,191 interns, students from 165+ colleges, and opportunities across 12+ domains and 11 programme locations.",
+     "names": []
+    }
+   ]
+  }
+ ]
+}

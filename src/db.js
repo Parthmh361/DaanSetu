@@ -1,16 +1,17 @@
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, renameSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { sealPan } from './secure.js';
 
-const DB_PATH = process.env.DB_PATH || 'daansetu.db';
-const VERSION = 2;
+export const DB_PATH = process.env.DB_PATH || 'daansetu.db';
+const VERSION = 3;
 
 function open() {
   const d = new DatabaseSync(DB_PATH);
   const v = d.prepare('PRAGMA user_version').get().user_version;
   const old = d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'intent'").get();
-  if (old && v < VERSION && DB_PATH !== ':memory:') {
-    // v1 held only pilot/test data: keep it aside and start a clean v2 schema.
+  if (old && v < 2 && DB_PATH !== ':memory:') {
+    // v1 held only pilot/test data: keep it aside and start clean.
     d.close();
     for (const s of ['', '-wal', '-shm']) if (existsSync(DB_PATH + s)) renameSync(DB_PATH + s, `${DB_PATH}.v1.bak${s}`);
     console.warn(`Old database moved to ${DB_PATH}.v1.bak`);
@@ -20,21 +21,67 @@ function open() {
 }
 
 export const db = open();
+const cache = new Map(); // our SQL texts are fixed, so this stays small
+const stmt = (sql) => cache.get(sql) ?? cache.set(sql, db.prepare(sql)).get(sql);
+export const all = (sql, ...a) => stmt(sql).all(...a);
+export const get = (sql, ...a) => stmt(sql).get(...a);
+export const run = (sql, ...a) => stmt(sql).run(...a);
 
-db.exec(`
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
+const TABLES = `
+CREATE TABLE IF NOT EXISTS centre (
+  id INTEGER PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL,
+  code TEXT UNIQUE,             -- four digits from the NGO's own list; an expense sheet may use it instead of the name
+  city TEXT,
+  target_paise INTEGER,         -- NULL until the NGO sets a funding target
+  children INTEGER,             -- as written on the centre's page on the NGO's website
+  source_url TEXT,              -- that page
+  read_on TEXT                  -- the day we read it
+);
+CREATE TABLE IF NOT EXISTS campaign (
+  id INTEGER PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL,
+  cause TEXT,
+  centre_id INTEGER REFERENCES centre(id),
+  goal_paise INTEGER,
+  cost_paise INTEGER NOT NULL DEFAULT 0,
+  starts_on TEXT,
+  ends_on TEXT
+);
+CREATE TABLE IF NOT EXISTS staff (
+  id INTEGER PRIMARY KEY,
+  login TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin','fundraising','accounts','coordinator')),
+  phone TEXT UNIQUE,            -- a coordinator's field updates are accepted only from this WhatsApp number
+  centre_id INTEGER REFERENCES centre(id),
+  pass_hash TEXT NOT NULL,
+  totp_secret TEXT,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS session (
+  token_hash TEXT PRIMARY KEY,
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  expires_at TEXT NOT NULL
+);
 
+-- Phone is not unique: families share one. Merged donors point at the survivor, so a merge can be undone.
 CREATE TABLE IF NOT EXISTS donor (
   id INTEGER PRIMARY KEY,
-  phone TEXT UNIQUE,            -- NULL for anonymous web donors
+  phone TEXT,
   email TEXT,
-  pan TEXT,
   name TEXT,
+  city TEXT,
+  type TEXT NOT NULL DEFAULT 'individual' CHECK (type IN ('individual','corporate')),
+  pan_enc TEXT,
   jid TEXT,
+  wa_user_id TEXT,              -- WhatsApp may send this instead of a phone number
+  anonymous INTEGER NOT NULL DEFAULT 0,
+  opted_out_at TEXT,
+  last_inbound_at TEXT,         -- free-form WhatsApp replies are allowed for 24 hours after this
+  merged_into INTEGER REFERENCES donor(id),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS donor_email ON donor(email);
 
 -- One row per "please pay" request. Money stays in integer paise.
 CREATE TABLE IF NOT EXISTS intent (
@@ -42,8 +89,17 @@ CREATE TABLE IF NOT EXISTS intent (
   token TEXT UNIQUE NOT NULL,   -- unguessable; the only key used by public pages
   ref_code TEXT UNIQUE NOT NULL,
   donor_id INTEGER NOT NULL REFERENCES donor(id),
+  donor_name TEXT,              -- as given with this gift, never the shared donor record
+  donor_pan TEXT,               -- encrypted
   channel TEXT NOT NULL DEFAULT 'web' CHECK (channel IN ('web','whatsapp')),
+  rail TEXT NOT NULL DEFAULT 'upi' CHECK (rail IN ('upi','razorpay')),
+  link_id TEXT UNIQUE,
+  link_url TEXT,
   purpose TEXT,
+  centre_id INTEGER REFERENCES centre(id),
+  campaign_id INTEGER REFERENCES campaign(id),
+  dedication TEXT,
+  wants TEXT,                   -- boxes ticked on the web page; they become consent only once the gift is paid
   amount_paise INTEGER NOT NULL,
   payable_paise INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'created'
@@ -54,26 +110,227 @@ CREATE TABLE IF NOT EXISTS intent (
   verified_by TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   expires_at TEXT NOT NULL,
+  reminded_at TEXT,
+  failed_at TEXT,
   paid_at TEXT
 );
--- The unique paise tag is the matching key, so no two open intents may share it.
-CREATE UNIQUE INDEX IF NOT EXISTS intent_open_payable
-  ON intent(payable_paise) WHERE status IN ('created','donor_reported');
-CREATE INDEX IF NOT EXISTS intent_payable_created ON intent(payable_paise, created_at);
-CREATE INDEX IF NOT EXISTS intent_donor ON intent(donor_id, created_at);
 
--- Credits seen from bank SMS alerts or statement imports; raw_hash makes re-imports idempotent.
-CREATE TABLE IF NOT EXISTS bank_txn (
+-- Money facts. 'received' is set only by a verified payment signal or by staff confirming a bank entry.
+CREATE TABLE IF NOT EXISTS donation (
   id INTEGER PRIMARY KEY,
-  raw_hash TEXT UNIQUE NOT NULL,
-  source TEXT NOT NULL CHECK (source IN ('statement','alert')),
-  txn_date TEXT,
-  amount_paise INTEGER NOT NULL,
-  narration TEXT,
-  utr TEXT,
+  donor_id INTEGER NOT NULL REFERENCES donor(id),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  refunded_paise INTEGER NOT NULL DEFAULT 0,
+  method TEXT NOT NULL CHECK (method IN ('upi','card','netbanking','wallet','bank','cash','cheque','other')),
+  channel TEXT NOT NULL CHECK (channel IN ('whatsapp','web','razorpay','bank','offline','platform')),
+  cause TEXT,
+  centre_id INTEGER REFERENCES centre(id),
+  campaign_id INTEGER REFERENCES campaign(id),
+  dedication TEXT,
+  status TEXT NOT NULL CHECK (status IN ('pending','received','refunded','void')),
+  gateway_id TEXT UNIQUE,       -- payment ID or bank reference: the same payment can never be stored twice
+  received_at TEXT,
+  payer_name TEXT,              -- who actually paid, when it was not the donor (kept for tax review)
+  deposited_by TEXT,            -- staff member who banked the cash
+  receipt_no TEXT,
   intent_id INTEGER REFERENCES intent(id),
+  confirmed_by TEXT,
+  corrects INTEGER REFERENCES donation(id),
+  note TEXT,
+  view_token TEXT UNIQUE,       -- unguessable address of the page that shows what this gift supported
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- What the centres spent, one row per line of their monthly sheet.
+CREATE TABLE IF NOT EXISTS expense (
+  id INTEGER PRIMARY KEY,
+  row_hash TEXT UNIQUE NOT NULL,
+  file TEXT,
+  spent_on TEXT NOT NULL,
+  centre_id INTEGER REFERENCES centre(id), -- NULL = the central or a zone office
+  head TEXT,                    -- budget head, as in the sheet
+  item TEXT,                    -- what the sheet says. Staff only: it may hold a name
+  label TEXT NOT NULL,          -- what donors read instead, always from our own list
+  cause TEXT,                   -- NULL = running costs
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  voucher TEXT,
+  status TEXT NOT NULL DEFAULT 'counted' CHECK (status IN ('counted','void')),
+  note TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- Which gift is counted for which expense. Written only by allocate() in ledger.js.
+CREATE TABLE IF NOT EXISTS used (
+  expense_id INTEGER NOT NULL REFERENCES expense(id),
+  donation_id INTEGER NOT NULL REFERENCES donation(id),
+  paise INTEGER NOT NULL CHECK (paise > 0),
+  PRIMARY KEY (expense_id, donation_id)
+) WITHOUT ROWID;
+
+-- Every imported line exactly as it arrived, plus what we decided about it.
+CREATE TABLE IF NOT EXISTS raw_import (
+  id INTEGER PRIMARY KEY,
+  source TEXT NOT NULL CHECK (source IN ('razorpay','bank','offline','platform','sms')),
+  file TEXT,
+  row_json TEXT NOT NULL,
+  row_hash TEXT UNIQUE NOT NULL,
+  txn_date TEXT,
+  amount_paise INTEGER,
+  external_id TEXT,
+  name TEXT,
+  phone TEXT,
+  email TEXT,
+  status TEXT NOT NULL CHECK (status IN ('matched','review','duplicate','unidentified','ignored')),
+  reason TEXT,
+  suggest_donor_id INTEGER REFERENCES donor(id),
+  suggest_donation_id INTEGER REFERENCES donation(id),
+  donation_id INTEGER REFERENCES donation(id),
+  reviewed_by TEXT,
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS subscription (
+  id INTEGER PRIMARY KEY,
+  donor_id INTEGER NOT NULL REFERENCES donor(id),
+  amount_paise INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active','failed','cancelled')),
+  next_charge TEXT
+);
+
+-- What happened: read from the NGO's website, or sent by a centre. Only 'confirmed' rows can appear in a donor report.
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY,
+  centre_id INTEGER REFERENCES centre(id), -- NULL = the whole organisation
+  date TEXT,
+  type TEXT,
+  child_count INTEGER,
+  cause TEXT,
+  summary TEXT,
+  raw_text TEXT NOT NULL DEFAULT '',
+  concern TEXT,                 -- incident or low attendance: staff must clear it before it can be reported
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','confirmed','void')),
+  staff_id INTEGER REFERENCES staff(id),
+  source_url TEXT,              -- the web page it was copied from, word for word
+  confirmed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- Posts on the NGO's website. Staff tick the sentences donors may see; each becomes an activity.
+CREATE TABLE IF NOT EXISTS web_item (
+  id INTEGER PRIMARY KEY,
+  url TEXT UNIQUE NOT NULL,
+  title TEXT NOT NULL,
+  published_on TEXT NOT NULL,
+  sentences TEXT NOT NULL,      -- JSON list of the sentences that state a fact
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','used','ignored')),
+  decided_by TEXT,
+  read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS media (
+  id INTEGER PRIMARY KEY,
+  activity_id INTEGER NOT NULL REFERENCES activity(id),
+  file TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  consent TEXT NOT NULL DEFAULT 'unknown' CHECK (consent IN ('unknown','no child shown','recorded','refused')),
+  approved INTEGER NOT NULL DEFAULT 0,
+  CHECK (approved = 0 OR consent IN ('no child shown','recorded'))
+);
+CREATE TABLE IF NOT EXISTS child (
+  code TEXT PRIMARY KEY,
+  first_name TEXT,              -- stored only with recorded consent
+  centre_id INTEGER NOT NULL REFERENCES centre(id)
+);
+CREATE TABLE IF NOT EXISTS sponsorship (
+  id INTEGER PRIMARY KEY,
+  donor_id INTEGER NOT NULL REFERENCES donor(id),
+  child_code TEXT NOT NULL REFERENCES child(code),
+  started_on TEXT NOT NULL,
+  ended_on TEXT
+);
+
+-- One draft per centre and quarter, per appeal, or per month of "your gift has been used"; code personalises it for each donor.
+CREATE TABLE IF NOT EXISTS report (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('story','appeal','used')),
+  centre_id INTEGER REFERENCES centre(id),
+  cycle TEXT,                   -- quarter (2026-Q4) or, for 'used', month (2026-12)
+  segment TEXT,
+  cause TEXT,
+  sentences TEXT NOT NULL,      -- JSON [{text, sources:[activity id]}]
+  facts TEXT NOT NULL,          -- JSON snapshot of the confirmed records the draft was written from
+  written_by TEXT NOT NULL,     -- 'AI' or 'template'
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','rejected')),
+  decided_by TEXT,
+  decided_at TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS message (
+  id INTEGER PRIMARY KEY,
+  donor_id INTEGER REFERENCES donor(id),
+  direction TEXT NOT NULL DEFAULT 'out' CHECK (direction IN ('in','out')),
+  category TEXT NOT NULL CHECK (category IN ('chat','receipt','update','appeal')),
+  body TEXT NOT NULL,
+  report_id INTEGER REFERENCES report(id),
+  donation_id INTEGER REFERENCES donation(id),
+  cycle TEXT,
+  status TEXT NOT NULL CHECK (status IN ('queued','paused','sending','sent','delivered','read','failed','skipped','simulated','received','held')), -- held = chosen by chance to get nothing, to compare with
+  detail TEXT,
+  wa_id TEXT UNIQUE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  sent_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS consent (
+  id INTEGER PRIMARY KEY,
+  donor_id INTEGER REFERENCES donor(id),
+  child_code TEXT REFERENCES child(code),
+  purpose TEXT NOT NULL CHECK (purpose IN ('updates','appeals','child name and photo')),
+  given_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  withdrawn_at TEXT,
+  proof TEXT NOT NULL,
+  CHECK ((donor_id IS NULL) <> (child_code IS NULL))
+);
+CREATE TABLE IF NOT EXISTS score (
+  donor_id INTEGER PRIMARY KEY REFERENCES donor(id),
+  segment TEXT NOT NULL,
+  action TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  probability REAL,             -- NULL while there is too little history to train a model
+  expected_paise INTEGER,
+  value_paise INTEGER,
+  model_version TEXT,
+  scored_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- Anything the software must not decide alone.
+CREATE TABLE IF NOT EXISTS task (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  donor_id INTEGER REFERENCES donor(id),
+  note TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  closed_by TEXT,
+  closed_at TEXT
+);
+-- Verified answers to trust questions. The bot sends these word for word or hands over to staff.
+CREATE TABLE IF NOT EXISTS fact (
+  id INTEGER PRIMARY KEY,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  source TEXT NOT NULL,
+  verified_by TEXT
+);
+CREATE TABLE IF NOT EXISTS merge_log (
+  id INTEGER PRIMARY KEY,
+  from_id INTEGER NOT NULL REFERENCES donor(id),
+  to_id INTEGER NOT NULL REFERENCES donor(id),
+  moved TEXT NOT NULL,          -- JSON list of donor ids repointed by this merge
+  by TEXT NOT NULL,
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  undone_at TEXT
+);
+CREATE TABLE IF NOT EXISTS chat (key TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 -- Bank SMS that looked like a credit but could not be parsed (format change). Never OTPs.
 CREATE TABLE IF NOT EXISTS sms_unparsed (
@@ -83,10 +340,8 @@ CREATE TABLE IF NOT EXISTS sms_unparsed (
   received_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
 -- Gap-free receipt serial per financial year.
 CREATE TABLE IF NOT EXISTS receipt_seq (fy TEXT PRIMARY KEY, last INTEGER NOT NULL);
-
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY,
   actor TEXT NOT NULL,
@@ -95,16 +350,91 @@ CREATE TABLE IF NOT EXISTS audit_log (
   meta TEXT,
   at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+`;
 
-PRAGMA user_version = ${VERSION};
-`);
+const INDEXES = `
+CREATE INDEX IF NOT EXISTS donor_phone ON donor(phone);
+CREATE INDEX IF NOT EXISTS donor_email ON donor(email);
+CREATE INDEX IF NOT EXISTS donor_wa ON donor(wa_user_id);
+CREATE INDEX IF NOT EXISTS donor_merged ON donor(merged_into) WHERE merged_into IS NOT NULL;
+-- On the UPI rail the unique paise tag is the matching key, so no two open requests may share it.
+CREATE UNIQUE INDEX IF NOT EXISTS intent_open_payable
+  ON intent(payable_paise) WHERE rail = 'upi' AND status IN ('created','donor_reported');
+CREATE INDEX IF NOT EXISTS intent_payable_created ON intent(payable_paise, created_at);
+CREATE INDEX IF NOT EXISTS intent_donor ON intent(donor_id, created_at);
+CREATE INDEX IF NOT EXISTS donation_donor ON donation(donor_id, received_at);
+CREATE INDEX IF NOT EXISTS donation_received ON donation(received_at) WHERE status = 'received';
+CREATE INDEX IF NOT EXISTS donation_pending ON donation(amount_paise) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS donation_intent ON donation(intent_id) WHERE intent_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS expense_day ON expense(spent_on);
+CREATE INDEX IF NOT EXISTS used_donation ON used(donation_id);
+CREATE INDEX IF NOT EXISTS raw_status ON raw_import(status, id);
+CREATE INDEX IF NOT EXISTS raw_external ON raw_import(external_id);
+CREATE INDEX IF NOT EXISTS activity_centre ON activity(centre_id, date);
+CREATE INDEX IF NOT EXISTS media_activity ON media(activity_id);
+CREATE INDEX IF NOT EXISTS message_donor ON message(donor_id, id);
+CREATE INDEX IF NOT EXISTS message_queue ON message(id) WHERE status = 'queued';
+CREATE INDEX IF NOT EXISTS message_report ON message(report_id, status);
+CREATE INDEX IF NOT EXISTS message_donation ON message(donation_id) WHERE donation_id IS NOT NULL;
+-- A donor gets at most one impact report per cycle, however many drafts are approved. One that never went out does not count.
+CREATE UNIQUE INDEX IF NOT EXISTS message_one_report ON message(donor_id, cycle) WHERE cycle IS NOT NULL AND status NOT IN ('failed','skipped');
+CREATE INDEX IF NOT EXISTS consent_donor ON consent(donor_id, purpose);
+CREATE INDEX IF NOT EXISTS score_action ON score(action, value_paise);
+CREATE INDEX IF NOT EXISTS task_open ON task(kind, donor_id) WHERE closed_at IS NULL;
+CREATE INDEX IF NOT EXISTS subscription_donor ON subscription(donor_id);
 
-// Receipts use the details given with that donation, never the shared donor record (which may hold someone else's PAN).
-if (!db.prepare("SELECT 1 FROM pragma_table_info('intent') WHERE name = 'donor_pan'").get()) {
-  db.exec(`ALTER TABLE intent ADD COLUMN donor_name TEXT;
-    ALTER TABLE intent ADD COLUMN donor_pan TEXT;
-    UPDATE intent SET donor_name = (SELECT name FROM donor WHERE id = donor_id), donor_pan = (SELECT pan FROM donor WHERE id = donor_id);`);
+CREATE TRIGGER IF NOT EXISTS donation_amount_fixed BEFORE UPDATE OF amount_paise ON donation
+  BEGIN SELECT RAISE(ABORT, 'Amounts are never edited; add a correction with a reason'); END;
+CREATE TRIGGER IF NOT EXISTS donation_kept BEFORE DELETE ON donation
+  BEGIN SELECT RAISE(ABORT, 'Donations are never deleted; mark them void with a reason'); END;
+CREATE TRIGGER IF NOT EXISTS raw_row_fixed BEFORE UPDATE OF row_json, row_hash, source ON raw_import
+  BEGIN SELECT RAISE(ABORT, 'Raw rows are never edited'); END;
+
+-- Totals over all donors read this view: only received gifts, net of refunds, merged donors as one.
+-- For one donor use giftsOf(): asking the view for a single donor_id reads the whole table.
+CREATE VIEW IF NOT EXISTS gift AS
+  SELECT g.id, coalesce(p.merged_into, p.id) AS donor_id, g.amount_paise - g.refunded_paise AS paise, g.received_at,
+    g.method, g.channel, g.cause, g.centre_id, g.campaign_id, g.dedication
+  FROM donation g JOIN donor p ON p.id = g.donor_id WHERE g.status = 'received';
+`;
+
+const upgrade = get('PRAGMA user_version').user_version === 2;
+if (upgrade) {
+  const bak = `${DB_PATH}.v2.bak`;
+  if (!existsSync(bak)) db.exec(`VACUUM INTO '${bak.replace(/'/g, "''")}'`);
+  console.log(`Upgrading the database. The old one is kept at ${bak}`);
 }
+// SQLite keeps only 2 MB in memory by default, which made totals over 30,000 donors five times slower.
+db.exec('PRAGMA journal_mode = WAL; PRAGMA cache_size = -64000; PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
+try {
+  if (upgrade) for (const t of ['bank_txn', 'intent', 'donor']) db.exec(`ALTER TABLE ${t} RENAME TO old_${t}`);
+  db.exec(TABLES);
+  if (upgrade) {
+    db.exec(`
+      INSERT INTO donor(id, phone, email, name, jid, created_at) SELECT id, phone, email, name, jid, created_at FROM old_donor;
+      INSERT INTO intent(id, token, ref_code, donor_id, donor_name, channel, purpose, amount_paise, payable_paise, status, reported_utr, utr,
+          receipt_no, verified_by, created_at, expires_at, paid_at)
+        SELECT id, token, ref_code, donor_id, donor_name, channel, purpose, amount_paise, payable_paise, status, reported_utr, utr,
+          receipt_no, verified_by, created_at, expires_at, paid_at FROM old_intent;
+      INSERT INTO donation(donor_id, amount_paise, method, channel, cause, status, gateway_id, received_at, receipt_no, intent_id, confirmed_by, created_at)
+        SELECT donor_id, payable_paise, 'upi', channel, purpose, 'received', utr, paid_at, receipt_no, id, verified_by, created_at
+        FROM old_intent WHERE status = 'paid';
+      INSERT INTO raw_import(source, row_json, row_hash, txn_date, amount_paise, external_id, status, reason, donation_id, created_at)
+        SELECT CASE source WHEN 'alert' THEN 'sms' ELSE 'bank' END, json_object('narration', narration), raw_hash, txn_date, amount_paise, utr,
+          CASE WHEN intent_id IS NULL THEN 'unidentified' ELSE 'matched' END, 'Recorded before the upgrade',
+          (SELECT id FROM donation WHERE intent_id = old_bank_txn.intent_id), created_at FROM old_bank_txn;`);
+    for (const [from, to, col] of [['old_donor', 'donor', 'pan'], ['old_intent', 'intent', 'donor_pan']])
+      for (const r of all(`SELECT id, ${col} AS pan FROM ${from} WHERE ${col} IS NOT NULL`))
+        run(`UPDATE ${to} SET ${col === 'pan' ? 'pan_enc' : col} = ? WHERE id = ?`, sealPan(r.pan), r.id);
+    db.exec('DROP TABLE old_bank_txn; DROP TABLE old_intent; DROP TABLE old_donor');
+  }
+  db.exec(INDEXES);
+  db.exec(`PRAGMA user_version = ${VERSION}; COMMIT`);
+} catch (e) {
+  db.exec('ROLLBACK');
+  throw e;
+}
+db.exec('PRAGMA foreign_keys = ON');
 
 export function tx(fn) {
   db.exec('BEGIN IMMEDIATE');
@@ -118,18 +448,62 @@ export function tx(fn) {
   }
 }
 
+// One donor's own records plus those merged into theirs; needs the donor id twice.
+export const MINE = 'IN (SELECT id FROM donor WHERE id = ? OR merged_into = ?)';
+export const rootOf = (id) => get('SELECT coalesce(merged_into, id) AS id FROM donor WHERE id = ?', id)?.id;
+export const giftsOf = (donorId, since = '') => all(`SELECT id, amount_paise - refunded_paise AS paise, received_at, cause, centre_id, dedication FROM donation
+  WHERE status = 'received' AND donor_id ${MINE} AND received_at > ? ORDER BY received_at, id`, donorId, donorId, since);
+
 export const audit = (actor, action, target, meta) =>
-  db.prepare('INSERT INTO audit_log(actor, action, target, meta) VALUES (?,?,?,?)')
-    .run(actor, action, target ?? null, meta ? JSON.stringify(meta) : null);
+  run('INSERT INTO audit_log(actor, action, target, meta) VALUES (?,?,?,?)', actor, action, target ?? null, meta ? JSON.stringify(meta) : null);
+
+export const addTask = (kind, donorId, note) =>
+  get('SELECT id FROM task WHERE kind = ? AND donor_id IS ? AND note = ? AND closed_at IS NULL', kind, donorId ?? null, note)
+  ?? run('INSERT INTO task(kind, donor_id, note) VALUES (?,?,?)', kind, donorId ?? null, note);
+
+// Values staff can change on the Settings page. Anything not saved yet uses these defaults.
+const DEFAULTS = {
+  causes: ['Child Education', 'Skill Development', 'Health & Nutrition', 'Women Empowerment', 'Where needed most'], // as on contribute.upayngo.org
+  prices: {                     // examples shown to donors, also from that page
+    'Child Education': '₹5,000 pays for one street child’s education for a month', 'Skill Development': '₹8,000 pays for a sewing machine',
+    'Health & Nutrition': '₹7,200 pays for one child’s after-school snacks for a year', 'Women Empowerment': '₹2,000 pays for sanitary pads for 10 girls for a year',
+  },
+  rules: {
+    newDays: 90, repeatGifts: 2, lapsedDays: 365, loyalYears: 3, highPercent: 5, overdueTimes: 1.5, firstGapDays: 180,
+    askAfterReportDays: 7, appealGapDays: 30, holdPercent: 20,
+  },
+  largeGift: 50000,
+  messageCost: 1.02,            // rupees per marketing message: 0.8631 + 18% GST
+  reportMinutesByHand: null,    // NULL until UPAY tells us how long one donor report takes today
+  ledgerStart: null,            // first day whose gifts and expenses are counted; fixed by the first expense sheet
+  heads: {},                    // budget head -> cause, where the treasurer disagrees with ledger.js
+  remindCentres: false,         // ask coordinators on WhatsApp for updates; off, because reports are made from the expense sheets and the website
+  websites: ['https://upayngo.org', 'https://upayngo.wordpress.com'], // WordPress sites the NGO publishes on
+  websiteRead: null,            // when they were last read and what came of it
+  wishes: {},                   // a donor's own words for a purpose -> the cause staff chose for them
+};
+export const setting = (key) => {
+  const saved = get('SELECT value FROM setting WHERE key = ?', key);
+  const v = saved ? JSON.parse(saved.value) : DEFAULTS[key];
+  return key === 'rules' ? { ...DEFAULTS.rules, ...v } : v;
+};
+export const saveSetting = (key, value) =>
+  run('INSERT INTO setting(key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value));
+
+export const DEMO = process.env.DEMO === '1' ? 'Demo: the people and the money here are made up.' : null; // shown on every page and document, so nobody takes it for real figures
+
+// Indian calendar day, whatever the server's timezone.
+export const istDay = (at = Date.now()) => new Date(at + 330 * 60000).toISOString().slice(0, 10);
 
 // Daily consistent snapshot next to the DB; keeps the newest 14. Copy the folder off the server.
 export function backupNow(keep = 14) {
   if (DB_PATH === ':memory:') return null;
   const dir = join(dirname(DB_PATH), 'backups');
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `daansetu-${new Date().toISOString().slice(0, 10)}.db`);
+  const name = basename(DB_PATH, '.db'); // the demo and the real database keep separate backups
+  const file = join(dir, `${name}-${new Date().toISOString().slice(0, 10)}.db`);
   if (!existsSync(file)) db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
-  readdirSync(dir).filter((f) => /^daansetu-\d{4}-\d\d-\d\d\.db$/.test(f)).sort().slice(0, -keep)
+  readdirSync(dir).filter((f) => f.startsWith(name + '-') && /^\d{4}-\d\d-\d\d\.db$/.test(f.slice(name.length + 1))).sort().slice(0, -keep)
     .forEach((f) => unlinkSync(join(dir, f)));
   return file;
 }

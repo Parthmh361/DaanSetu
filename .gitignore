@@ -6,3 +6,8 @@ wa_auth/
 backups/
 *.bak*
 bin/
+.tmp/
+media/
+samples/
+data/kdd98/
+data/donorschoose/

@@ -3,6 +3,14 @@ node_modules
 *.db
 *.db-*
 *.bak*
+.git
+.tmp
+media
+samples
+data/kdd98
+data/donorschoose
+demo.env
+docs
 wa_auth
 backups
 test

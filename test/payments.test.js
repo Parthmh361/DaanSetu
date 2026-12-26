@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 
 process.env.DB_PATH = ':memory:';
 process.env.UPI_VPA = 'upay@sbi';
+process.env.PAN_KEY = 'ab'.repeat(32);
 const p = await import('../src/payments.js');
+const { recordCredit, importFile } = await import('../src/imports.js');
+const { all, get } = await import('../src/db.js');
+const credit = (c) => recordCredit(c, 'sms-alert');
 
 test('toPaise is exact and rejects junk', () => {
   assert.equal(p.toPaise('2,000.37'), 200037);
@@ -26,7 +30,7 @@ test('statement import matches by ref, UTR and amount; is idempotent; receipts a
   const byRef = p.createIntent({ phone: '919800000003', amount: 1000 });
   const byUtr = p.createIntent({ phone: '919800000004', amount: 2000 });
   const byAmt = p.createIntent({ phone: '919800000005', amount: 3000 });
-  p.reportUtr('919800000004', '412345678901');
+  p.reportUtr(byUtr.donor_id, '412345678901');
 
   const csv = `Statement of account,,,,
 Date,Narration,Chq./Ref.No.,Withdrawal Amt.,Deposit Amt.
@@ -36,28 +40,24 @@ Date,Narration,Chq./Ref.No.,Withdrawal Amt.,Deposit Amt.
 02/12/26,NEFT/SBIN0001234/UNKNOWN DONOR,N123,,777.00
 02/12/26,ATM WITHDRAWAL,,500.00,
 `;
-  const credits = p.statementCredits(csv);
-  assert.equal(credits.length, 4);
-  const results = credits.map((c) => p.recordCredit(c, 'statement'));
-  assert.deepEqual(results.map((r) => r.matched), [true, true, true, false]);
-  assert.deepEqual(results.slice(0, 3).map((r) => r.intentId), [byRef.id, byUtr.id, byAmt.id]);
-
-  const receipts = results.slice(0, 3).map((r) => r.paid.receipt_no);
-  const n = receipts.map((r) => Number(r.split('/').pop()));
+  const first = importFile(csv, {}, 'statement');
+  assert.deepEqual([first.source, first.rows, first.matched, first.unidentified], ['bank', 4, 3, 1]);
+  const paid = [byRef, byUtr, byAmt].map((i) => p.intentByToken(i.token));
+  assert.deepEqual(first.paid, paid.map((i) => i.donation_id));
+  assert.deepEqual(paid.map((i) => [i.status, i.gift_paise]), [byRef, byUtr, byAmt].map((i) => ['paid', i.payable_paise]));
+  const n = paid.map((i) => Number(i.receipt_no.split('/').pop()));
   assert.deepEqual(n, [n[0], n[0] + 1, n[0] + 2]);
-  assert.match(receipts[0], /^UPAY\/\d\d-\d\d\/\d{6}$/);
+  assert.match(paid[0].receipt_no, /^UPAY\/\d\d-\d\d\/\d{6}$/);
 
   // Same file again: nothing double counted.
-  assert.ok(p.statementCredits(csv).map((c) => p.recordCredit(c, 'statement')).every((r) => r.duplicate));
+  const before = get('SELECT count(*) n, sum(paise) s FROM gift');
+  assert.equal(importFile(csv, {}, 'statement').duplicate, 4);
   // A bank alert for an already-paid intent only confirms it; no second receipt.
-  const again = p.recordCredit({ source: 'alert', amount_paise: byRef.payable_paise, narration: byRef.ref_code }, 'bank-alert');
-  assert.equal(again.matched, true);
-  assert.equal(again.paid, null);
+  assert.deepEqual(credit({ amount_paise: byRef.payable_paise, narration: byRef.ref_code }), { status: 'duplicate', paid: null });
   assert.equal(p.markPaid(byRef.id, { by: 'admin' }), null);
-
-  const k = p.dashboard().kpis;
-  assert.equal(k.paid, 3);
-  assert.equal(k.unmatched, 1);
+  assert.deepEqual(get('SELECT count(*) n, sum(paise) s FROM gift'), before);
+  // A new bank reference for the same tagged amount is a second real payment, so staff must look at it.
+  assert.equal(credit({ amount_paise: byAmt.payable_paise, narration: 'UPI', utr: '488888888888' }).status, 'review');
 });
 
 test('web donor without phone: token flow from intent to paid receipt', () => {
@@ -66,10 +66,12 @@ test('web donor without phone: token flow from intent to paid receipt', () => {
   assert.equal(p.intentByToken(i.token).pan, 'ABCDE1234F');
   assert.equal(p.intentByToken('x'.repeat(22)), null);
   assert.equal(p.intentByToken(String(i.id)), null); // never by sequential id
-  const r = p.recordCredit({ source: 'alert', amount_paise: i.payable_paise, narration: 'credited', utr: '400000000777' }, 'sms-alert');
-  assert.equal(r.paid.receipt_no.startsWith('UPAY/'), true);
+  assert.notEqual(all('SELECT donor_pan FROM intent WHERE id = ?', i.id)[0].donor_pan, 'ABCDE1234F'); // encrypted in the database
+  const r = credit({ amount_paise: i.payable_paise, narration: 'credited', utr: '400000000777' });
+  assert.equal(r.status, 'matched');
   const after = p.intentByToken(i.token);
   assert.equal(after.status, 'paid');
+  assert.equal(after.receipt_no.startsWith('UPAY/'), true);
   assert.equal(after.utr, '400000000777');
   // Same email again reuses the donor.
   assert.equal(p.createIntent({ amount: 5, email: 'asha@example.com' }).donor_id, i.donor_id);
@@ -90,9 +92,7 @@ test('paise tags: 99 per rupee amount, a paid tag is not reused, then the next r
   assert.equal(tags.size, 99);
   assert.throws(() => p.createIntent({ amount: 700 }), /₹701/);
   // A repeated alert for the paid intent confirms it and pays nothing else.
-  const r = p.recordCredit({ source: 'alert', amount_paise: first.payable_paise, narration: 'repeat' }, 'sms-alert');
-  assert.equal(r.intentId, first.id);
-  assert.equal(r.paid, null);
+  assert.deepEqual(credit({ amount_paise: first.payable_paise, narration: 'repeat' }), { status: 'duplicate', paid: null });
 });
 
 test('amount in words uses Indian numbering', () => {
@@ -102,7 +102,7 @@ test('amount in words uses Indian numbering', () => {
 });
 
 test('web donors must give a name and an Indian mobile number', () => {
-  for (const phone of ['9800000001', '+91 98000 00001', '09800000001']) assert.equal(p.requireContact({ name: 'Asha', phone }), '9800000001');
+  for (const phone of ['9800000001', '+91 98000 00001', '09800000001']) assert.equal(p.requireContact({ name: 'Asha', phone }), '919800000001');
   assert.throws(() => p.requireContact({ name: ' ', phone: '9800000001' }), p.UserError);
   for (const phone of [undefined, '', '12345', '1234567890']) assert.throws(() => p.requireContact({ name: 'Asha', phone }), p.UserError);
 });
