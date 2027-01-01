@@ -123,7 +123,7 @@ function readSheet({ name, rows }, at, given, readCentre, causes) {
     const spent = date ?? (month === today.slice(0, 7) ? today : lastDay(month));
     if (spent > today) { skip('The date is in the future'); continue; }
     if (spent < first) { skip(`Before ${first}, when this list starts`); continue; }
-    const line = { spent, centre, item: cell(r, 'item').slice(0, 300), voucher: cell(r, 'voucher').slice(0, 60), paise, ...classify({ head: above.head, item: cell(r, 'item'), cause: cell(r, 'cause'), centre }, causes) };
+    const line = { spent, dated: !!date, centre, item: cell(r, 'item').slice(0, 300), voucher: cell(r, 'voucher').slice(0, 60), paise, ...classify({ head: above.head, item: cell(r, 'item'), cause: cell(r, 'cause'), centre }, causes) };
     const key = ['expense', date ?? month, centre ?? 'central', line.head, line.item.toLowerCase().replace(/\s+/g, ' '), paise, line.voucher].join('|'), nth = (seen.get(key) ?? 0) + 1;
     seen.set(key, nth); // counted per worksheet: two equal lines are two purchases, but a sheet that repeats the others is not
     out.lines.push({ ...line, text, hash: sha256(`${key}|${nth}`) });
@@ -144,8 +144,12 @@ export function importExpenses(sheets, { centre, month, file = null }, by) {
     const readCentre = centreReader(), causes = headCauses(), read = used.map(([s, at]) => readSheet(s, at, given, readCentre, causes)), before = get('SELECT coalesce(max(id), 0) AS id FROM expense').id;
     const out = { source: 'expense', rows: 0, added: 0, repeated: 0, paise: 0, unsure: 0, skipped: read.flatMap((r) => r.skipped), notes: read.flatMap((r) => r.notes), months: new Set() };
     if (!setting('ledgerStart')) saveSetting('ledgerStart', start());
+    const paidBack = new Set();
     for (const l of read.flatMap((r) => r.lines)) {
       out.rows++;
+      // A bill that was paid back is counted already; its centre may write it into the monthly sheet as well.
+      const claim = !get('SELECT 1 FROM expense WHERE row_hash = ?', l.hash) && all("SELECT id, voucher FROM expense WHERE row_hash LIKE 'claim:%' AND status = 'counted' AND centre_id IS ? AND amount_paise = ? AND substr(spent_on, 1, ?) = ?", l.centre, l.paise, l.dated ? 10 : 7, l.dated ? l.spent : l.spent.slice(0, 7)).find((e) => !paidBack.has(e.id));
+      if (claim) { paidBack.add(claim.id); out.skipped.push({ text: `${l.text}, ${inr(l.paise)}`, why: `Counted already as “${claim.voucher}”, a bill that was paid back` }); continue; }
       const changed = l.voucher && get(`SELECT amount_paise AS paise FROM expense WHERE id <= ? AND status = 'counted' AND voucher = ? AND centre_id IS ? AND substr(spent_on, 1, 7) = ? AND lower(item) = ? AND amount_paise != ?
         AND NOT EXISTS (SELECT 1 FROM expense WHERE row_hash = ?)`, before, l.voucher, l.centre, l.spent.slice(0, 7), l.item.toLowerCase(), l.paise, l.hash);
       if (changed) { out.skipped.push({ text: `${l.text}, ${inr(l.paise)}`, why: `Voucher ${l.voucher} was already counted with ${inr(changed.paise)}. If the amount was corrected, remove the old line first` }); continue; }
@@ -160,6 +164,20 @@ export function importExpenses(sheets, { centre, month, file = null }, by) {
     return out;
   });
 }
+
+// One bill that was paid back. null: it is from before the list starts. Inside a transaction of the caller.
+export function addExpense({ key, voucher, spent, centre, item, paise }, by) {
+  if (!setting('ledgerStart')) saveSetting('ledgerStart', start());
+  if (spent < start()) return null;
+  const known = sheetLine({ spent, centre, paise });
+  if (known) return { ...known, before: true };
+  const l = classify({ head: '', item, cause: null, centre }, headCauses());
+  const id = Number(run('INSERT INTO expense(row_hash, spent_on, centre_id, head, item, label, cause, amount_paise, voucher, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)', key, spent, centre, l.head, item, l.label, l.cause, paise, voucher, by).lastInsertRowid);
+  allocate();
+  return { id, label: l.label, cause: l.cause };
+}
+// The same bill in a centre's sheet, unless another claim stands for that line already. Lines without a day are kept on the last day of their month.
+export const sheetLine = ({ spent, centre, paise }) => get("SELECT id, label, cause FROM expense e WHERE row_hash NOT LIKE 'claim:%' AND status = 'counted' AND spent_on IN (?, ?) AND centre_id IS ? AND amount_paise = ? AND NOT EXISTS (SELECT 1 FROM bill WHERE expense_id = e.id)", spent, lastDay(spent.slice(0, 7)), centre, paise) ?? null;
 
 // ---------- Which donation paid for what ----------
 // What a donation may be used for: a cause, '' for anything, '-' for money that is kept (corpus), '?' when we do not understand it, because nobody but the donor or staff may decide that.

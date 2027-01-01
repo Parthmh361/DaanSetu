@@ -13,6 +13,7 @@ DaanSetu runs an NGO's donor work by itself. One real event at a centre becomes 
 
 7. **Does asking work?** One in ten suitable donors, picked by chance, is not asked. After 30 days the app compares both groups. A request that brings next to nothing is stopped. With few donors it says "not known yet".
 8. **New donors.** At most three Instagram posts a week from real news and the NGO's own photos, around giving days such as Daan Utsav and Diwali. It learns which themes reach people, asks new donors how they found the NGO, and says where a donation camp or a paid advert makes sense. It never spends money.
+9. **Money back for volunteers.** They send the photo of a bill on WhatsApp. The app reads amount and day, somebody else approves, accounts pays and types the reference, and the expense joins the reports. The app never moves money.
 
 It is one Node.js program with one database file. It works without any keys; each key you add switches on one more service.
 
@@ -87,6 +88,7 @@ Everything else needs no key. The website addresses are on the Settings page. Th
 | `reminder` | Utility (Meta may move it to Marketing) | Namaste {{1}}, {{2}} |
 | `going_out` | Utility | Good morning {{1}}. Tomorrow at this time I send: {{2}}. Reply STOP to stop all of it, or STOP and the number to stop one. |
 | `team_report` | Utility, document header | Namaste {{1}}, the report for {{2}} is on its way to the donors. This copy is for you. |
+| `bill_news` | Utility | Namaste {{1}}, your bill of {{2}} {{3}} Type my bills to see them all. |
 | `questions` | Utility | Good morning {{1}}, {{2}} questions about donations wait for your answer. Reply to this message to see the first one. |
 | `week` | Utility | Good morning {{1}}. Last week: {{2}} |
 
@@ -147,6 +149,7 @@ Each NGO gets its own copy with its own database file.
 | `src/ideas.js`, `src/birthdays.js` | Patterns in the NGO's own donations; birthday wishes |
 | `src/website.js`, `src/groups.js`, `src/activities.js` | Facts from the website, the WhatsApp groups and the centres' own updates and photos |
 | `src/reports.js`, `src/documents.js`, `src/docx.js`, `src/pptx.js`, `src/pdf.js` | Report texts, checks, approval, sending; the Word, PowerPoint and PDF files |
+| `src/claims.js` | Bills that staff and volunteers paid: photo, approval, payment, expense |
 | `src/ledger.js`, `src/notice.js`, `src/pages.js` | Which donation paid for which expense; the message "has been used"; the page of one donation and `/funds` |
 | `src/chat.js`, `src/whatsapp.js`, `src/text.js` | Conversations with donors and centres; the two ways to connect; reading amounts, dates, names and Hinglish |
 | `src/ai.js` | The only file that talks to an AI provider |

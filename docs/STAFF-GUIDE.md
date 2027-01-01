@@ -29,7 +29,8 @@ Typed something wrong? **Undo** takes back your last answer about a payment. **B
 2. Drop the bank statement (Excel or CSV) once a week. The bank's SMS often leaves out the name; the statement has it.
 3. Drop the expense sheets of the centres once a month. The app works out which donations were used, and the reports get their numbers.
 4. Cash: slip, daily log, deposit record and receipt are made from the one sentence above. The cash book of a month is under **Reports**.
-5. For the yearly donation form: **Reports, Tax list**. The last column says whose PAN or address is missing. From December the app offers to ask those donors.
+5. **Bills of volunteers**: look at the picture, approve or refuse with a reason. Pay by bank or UPI as always, then type the reference. The app adds the expense by itself. Your own bill goes to somebody else.
+6. For the yearly donation form: **Reports, Tax list**. The last column says whose PAN or address is missing. From December the app offers to ask those donors.
 
 ## Fundraising
 
@@ -47,6 +48,8 @@ Reports for companies, proposals and slides are under **Reports**.
 Write in your centre's WhatsApp group as always. When the office has switched your group on, the app reads there what happened. It never writes in the group. Names, phone numbers and health details are left out.
 
 To tell donors something special, write to the app's number: *aaj 42 bachche aaye, maths test hua*. Cash works the same way: *cash 300 Lata 98200 00000*. For photos you are asked whether a child can be recognised. Without written consent, choose **No consent**, and the photo is deleted.
+
+You paid something yourself? Send the photo of the bill with the word *bill*. Without a bill, up to ₹1,000: *claim 300 auto*. *my bills* shows how they stand.
 
 ## Admin
 

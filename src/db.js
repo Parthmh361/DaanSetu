@@ -163,6 +163,27 @@ CREATE TABLE IF NOT EXISTS expense (
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+-- Money a member of staff or a volunteer paid for the NGO and gets back.
+CREATE TABLE IF NOT EXISTS bill (
+  id INTEGER PRIMARY KEY,
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  centre_id INTEGER REFERENCES centre(id), -- NULL = the office
+  file TEXT,                    -- picture of the bill; NULL = no bill, small amounts only
+  mime TEXT,
+  hash TEXT,
+  spent_on TEXT,
+  item TEXT,
+  amount_paise INTEGER CHECK (amount_paise > 0),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','waiting','approved','refused','paid')),
+  reason TEXT,
+  decided_by TEXT,
+  decided_at TEXT,
+  paid_ref TEXT,
+  paid_by TEXT,
+  paid_at TEXT,
+  expense_id INTEGER REFERENCES expense(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 -- Which donation is counted for which expense. Written only by allocate() in ledger.js.
 CREATE TABLE IF NOT EXISTS used (
   expense_id INTEGER NOT NULL REFERENCES expense(id),

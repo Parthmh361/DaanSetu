@@ -10,6 +10,7 @@ import { transport, incoming, inOrder, cloudOn } from './whatsapp.js';
 import { staffSays, handled, noted, readFile } from './staff.js';
 import { readScreenshot, paymentRef } from './screenshot.js';
 import { claimPayment } from './imports.js';
+import { claimSays } from './claims.js';
 import { queue, sendSaved, windowOpen } from './outbox.js';
 import { setConsent, stopOutreach, resumeOutreach } from './donors.js';
 import { newActivity, readText, getActivity, setFields, withCause, missing, confirmActivity, savePhoto, setPhotoConsent } from './activities.js';
@@ -356,7 +357,7 @@ async function coordinatorSays(c) {
   if (m.voice) return reply(c, { text: 'I cannot listen to voice notes yet, so nothing was saved. Please type it, for example: *aaj 42 bachche aaye, maths test hua*' });
   let a = s.activity ? getActivity(s.activity) : null;
   if (a?.status !== 'draft') a = null;
-  if (await handled(c, tap)) return;
+  if (await claimSays(c, tap) || await handled(c, tap)) return;
   if (m.file) return reply(c, { text: 'Please send this file to the office.' });
   if (m.photo && ai.on && setting('paperToAI') && !a && (!m.text || /\breport\b/i.test(m.text))) return readFile(c, { file: 'photo.jpg' }, await m.photo()); // perhaps the monthly form
   const cash = !a && !m.photo && m.text && readCash(m.text, { causes: setting('causes'), centres: all('SELECT name FROM centre') });
@@ -365,11 +366,11 @@ async function coordinatorSays(c) {
   if (m.photo) {
     if (!a && m.text) a = await newActivity(staff.centre_id, staff.id, m.text);
     a ??= get("SELECT * FROM activity WHERE staff_id = ? AND status != 'void' AND created_at > datetime('now', '-1 day') ORDER BY id DESC LIMIT 1", staff.id) ?? null;
-    if (!a) return reply(c, { text: 'Please type what happened first, for example: *aaj 42 bachche aaye, maths test hua*. Then send the photo again.' });
+    if (!a) return reply(c, { text: 'Please type what happened first, for example: *aaj 42 bachche aaye, maths test hua*. Then send the photo again. Is it a bill you paid? Send it with the word *bill*.' });
     if (a.status === 'draft') s.activity = a.id;
     s.photos = [...(s.photos ?? []), savePhoto(a.id, await m.photo())];
     const n = s.photos.length;
-    return reply(c, { text: `${n > 1 ? `${n} photos` : 'Photo'} received. Can any child be recognised in ${n > 1 ? 'them' : 'it'}?`, options: [opt('photo:no child shown', 'No child in it'), opt('photo:recorded', 'Consent on file'), opt('photo:refused', 'No consent')] });
+    return reply(c, { text: `${n > 1 ? `${n} photos` : 'Photo'} received. Can any child be recognised in ${n > 1 ? 'them' : 'it'}?`, options: [opt('photo:no child shown', 'No child in it'), opt('photo:recorded', 'Consent on file'), opt('photo:refused', 'No consent'), ...(n === 1 ? [opt(`c|photo|${s.photos[0]}`, 'It is a bill')] : [])] });
   }
   if (tap?.startsWith('photo:') && s.photos) {
     for (const id of s.photos) setPhotoConsent(id, tap.slice(6), by);

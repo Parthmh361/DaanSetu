@@ -12,6 +12,7 @@ import { searchPeople } from './people.js';
 import { proposal } from './documents.js';
 import { week } from './ask.js';
 import { stopByText } from './autopilot.js';
+import { claimSays } from './claims.js';
 
 const opt = (id, title, more) => ({ id, title, more }), lines = (...x) => x.flat().filter(Boolean).join('\n'), parts = (...x) => x.filter(Boolean).join('\n\n');
 // A photo from a centre is not sent round once more: it is looked at in the app. One that is public already comes with its address. An id with "|" could not be told apart in an answer.
@@ -158,7 +159,7 @@ export async function staffSays(c) {
   const { m, staff, state: s } = c, tap = tapped(m, s.options);
   if (can(staff, 'approve') && /^\W*(?:stop|roko|ruko)\b/i.test(m.text)) { delete s.typing; return reply(c, { text: stopByText(m.text, staff.login) }); } // before everything else: it must always work
   if (m.voice) return reply(c, { text: 'I cannot listen to voice notes yet. Please type it.' });
-  if (await handled(c, tap)) return;
+  if (await claimSays(c, tap) || await handled(c, tap)) return;
   if (m.photo) return readFile(c, { file: 'photo.jpg' }, await m.photo());
   if (m.file) return readFile(c, { file: m.file.name }, await m.file.read());
   if (/^undo$/i.test(m.text) && s.undo) { for (const id of s.undo) takeBack(id, staff.login); delete s.undo; return next(c, 'Taken back.'); }

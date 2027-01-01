@@ -46,6 +46,6 @@ export function question(c, { step, done, chooseFile }) {
     area.replaceChildren(...[direct && form(first), (direct ? others : c.options).length > 0 && buttons(direct ? others : c.options, !!c.sample), c.rest?.length > 0 && h('details', h('summary', 'Other answers'), buttons(c.rest))].filter(Boolean));
   }
   list();
-  return h('section.card.question', h('div.bar', h('span.mute', step), btn('Later', () => send('later'), 'plainbtn')), h('h2', { tabIndex: -1, 'data-focus': '' }, c.text), c.more && h('p.mute.wrap', c.more), c.donor && h('p', link(`#person/${c.donor}`, 'Open their page')), c.url && h('p', h('a', { href: c.url, target: '_blank', rel: 'noopener' }, 'Where this comes from')),
+  return h('section.card.question', h('div.bar', h('span.mute', step), btn('Later', () => send('later'), 'plainbtn')), h('h2', { tabIndex: -1, 'data-focus': '' }, c.text), c.more && h('p.mute.wrap', c.more), c.donor && h('p', link(`#person/${c.donor}`, 'Open their page')), c.url && h('p', h('a', { href: c.url, target: '_blank', rel: 'noopener' }, c.photo ? 'Open the picture' : 'Where this comes from')),
     c.photo && h('img.shown', { src: c.photo, alt: 'The photo in question' }), c.sample && bubble(c.sample), area);
 }

@@ -97,6 +97,9 @@
 **Donors and money**
 - A donation counts only after a signed Razorpay message, a bank entry, or a member of staff who has the slip. A correction never overwrites: the old entry stays as cancelled.
 - Two separate choices for donors: news, and requests. At most one request in 30 days. From ₹50,000, for foreign donations and for companies, a person takes over.
+- Bills that staff and volunteers paid themselves: photo on WhatsApp, a yes from somebody else, payment by accounts as always, and the line stands in the expenses. Nobody decides about their own bill, and the autopilot never answers. Without a bill only up to ₹1,000, as in UPAY's Financial Policy. The picture is read on our own computer; with the word "bill" it never goes to an AI service.
+- The same picture is refused. The same amount, day and centre is a warning, because two volunteers can really buy the same thing. A bill that also stands in the centre's monthly sheet is counted once.
+- Left out on purpose: paying from the app, advances, a claim form on a web page, and a link to UPAY's own claim portal, whose format we do not know.
 - Joining two records can be undone. After a donation in memory of someone, no request goes out for 90 days.
 
 **AI**
@@ -278,4 +281,4 @@ Its terms ask for a note with the results, and we must not name the charity in t
 
 ## 9. Not built
 
-Automatic monthly debits (AutoPay), a stock register for goods, reimbursements, voice notes, a link or QR code for each campaign, a mobile app, automatic mails to companies, paid adverts, posts on Facebook, X or LinkedIn, and filing of tax forms. Accounts downloads the year-end list with PANs and fills the form from it.
+Automatic monthly debits (AutoPay), a stock register for goods, voice notes, a link or QR code for each campaign, a mobile app, automatic mails to companies, paid adverts, posts on Facebook, X or LinkedIn, and filing of tax forms. Accounts downloads the year-end list with PANs and fills the form from it.

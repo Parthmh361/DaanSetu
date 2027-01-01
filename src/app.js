@@ -147,6 +147,12 @@ app.get('/media/:id', (req, res) => {
   res.set('Cache-Control', 'private, max-age=1800').type(m.mime).send(readFileSync(join(MEDIA_DIR, m.file)));
 });
 
+app.get('/bill/:id', (req, res) => {
+  const b = checkLink(req.path, req.query.exp, req.query.sig) && get('SELECT file, mime FROM bill WHERE id = ? AND file IS NOT NULL', Number(req.params.id));
+  if (!b || !existsSync(join(MEDIA_DIR, b.file))) return res.status(404).send('This link has expired.');
+  res.set('Cache-Control', 'private, max-age=1800').type(b.mime).send(readFileSync(join(MEDIA_DIR, b.file)));
+});
+
 // ---------- Machines: every message is checked against its signature on the raw body ----------
 const raw = (limit) => express.text({ type: '*/*', limit });
 async function handleCredit(c, by) {

@@ -18,6 +18,7 @@ import { birthdayCards } from './birthdays.js';
 import { goesAlone } from './autopilot.js';
 import { postCards, campCards } from './posts.js';
 import { dueCards, callCards } from './dues.js';
+import { claimCards } from './claims.js';
 
 export const soon = (job) => Promise.resolve(job).catch((e) => console.error('Message not sent:', e)); // the answer on the screen does not wait for WhatsApp
 export const putOff = (card, days) => { run('INSERT INTO later(card, until) VALUES (?,?) ON CONFLICT(card) DO UPDATE SET until = excluded.until', card, days === Infinity ? '9999-12-31' : istDay(Date.now() + days * 864e5)); };
@@ -204,7 +205,7 @@ const photos = () => all("SELECT m.id, m.source_url, a.date, a.type, a.summary, 
 let counted = new Map();
 const slowly = (name, from) => () => { const known = counted.get(name); if (known && Date.now() - known.at < 300e3) return known.list; const list = from(); counted.set(name, { at: Date.now(), list }); return list; };
 const SOURCES = [
-  ['donors', (s) => tasks(s, true)], ['money', payments], ['money', unread], ['money', heldCash], ['donors', (s) => tasks(s, false)], ['donors', dueCards], ['updates', updates], ['updates', papers], ['approve', papers], ['approve', slowly('quarters', quarters)], ['approve', slowly('months', usedMonths)], ['approve', slowly('appeals', appeals)], ['approve', birthdayCards], ['approve', postCards], ['approve', grantCards], ['approve', leadCards], ['approve', companyCards], ['approve', campCards],
+  ['donors', (s) => tasks(s, true)], ['money', payments], ['money', unread], ['money', heldCash], ['money', claimCards], ['donors', (s) => tasks(s, false)], ['donors', dueCards], ['updates', updates], ['updates', papers], ['approve', papers], ['approve', slowly('quarters', quarters)], ['approve', slowly('months', usedMonths)], ['approve', slowly('appeals', appeals)], ['approve', birthdayCards], ['approve', postCards], ['approve', grantCards], ['approve', leadCards], ['approve', companyCards], ['approve', campCards],
   ['child', concerns], ['child', photos], ['money', wishes], ['approve', withoutPan], ['donors', callCards], ['donors', twins],
 ];
 let kept = new Map(); // the page asks every few seconds; nothing here changes that fast by itself
@@ -215,7 +216,7 @@ export const cards = (staff) => everyCard(staff).filter((c) => !goesAlone(c));
 export const autoCards = () => everyCard({ role: 'admin', centre_id: null }).filter((c) => c.auto && !c.auto.quiet);
 export const quietCards = () => everyCard({ role: 'admin', centre_id: null }).filter((c) => c.auto?.quiet);
 export function everyCard(staff) {
-  const key = `${staff.role}|${staff.centre_id}`, known = kept.get(key);
+  const key = `${staff.role}|${staff.centre_id}|${staff.id}`, known = kept.get(key);
   if (known && Date.now() - known.at < 15000) return known.list;
   const off = new Set(all('SELECT card FROM later WHERE until > ?', istDay()).map((x) => x.card)), asked = SOURCES.flatMap(([what, from]) => (can(staff, what) ? from(staff) : [])).filter((c) => !off.has(c.id)), list = [...new Map(asked.map((c) => [c.id, c])).values()]; // the admin is office and centre in one
   kept.set(key, { at: Date.now(), list });

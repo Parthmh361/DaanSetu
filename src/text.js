@@ -73,7 +73,7 @@ export function readDate(text, today) {
   }
   return null;
 }
-const blankDates = (t) => DATES.reduce((s, [re]) => s.replace(new RegExp(re.source, 'gi'), (m) => ' '.repeat(m.length)), t)
+export const blankDates = (t) => DATES.reduce((s, [re]) => s.replace(new RegExp(re.source, 'gi'), (m) => ' '.repeat(m.length)), t)
   .replace(/\b\d{1,2}(?::\d\d)?\s*(?:am|pm|baje)\b|\b\d{1,2}:\d\d\b/gi, (m) => ' '.repeat(m.length));
 
 const CORRECTION = /\b(?:no|nahi+n?|sorry|actually|matlab|i mean|correction|galti|oops)\b/i;

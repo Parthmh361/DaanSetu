@@ -48,14 +48,18 @@ export function confirmActivity(id, by) {
   return getActivity(id);
 }
 
-export function savePhoto(activityId, data, from = null) {
+export function storePicture(data) {
   const jpg = data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff, png = data.subarray?.(0, 4).toString('latin1') === '\x89PNG';
   if (!Buffer.isBuffer(data) || (!jpg && !png)) throw new UserError('Please send the photo as a JPG or PNG picture.');
   if (data.length > 10e6) throw new UserError('This photo is larger than 10 MB. Please send a smaller one.');
   const file = `${randomUUID()}.${jpg ? 'jpg' : 'png'}`;
   mkdirSync(MEDIA_DIR, { recursive: true });
   writeFileSync(join(MEDIA_DIR, file), data);
-  return Number(run('INSERT INTO media(activity_id, file, mime, source_url) VALUES (?,?,?,?)', activityId, file, jpg ? 'image/jpeg' : 'image/png', from).lastInsertRowid);
+  return { file, mime: jpg ? 'image/jpeg' : 'image/png' };
+}
+export function savePhoto(activityId, data, from = null) {
+  const { file, mime } = storePicture(data);
+  return Number(run('INSERT INTO media(activity_id, file, mime, source_url) VALUES (?,?,?,?)', activityId, file, mime, from).lastInsertRowid);
 }
 // The bytes of a photo donors may see, or null: consent may have been withdrawn since a draft was written.
 export function photoFile(mediaId) {

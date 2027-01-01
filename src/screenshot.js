@@ -6,7 +6,7 @@ let worker = null, idle = null, line = Promise.resolve();
 // One picture at a time. The reader takes about 150 MB of memory, so it is closed when nobody has used it for two minutes.
 export const readScreenshot = (image) => (line = line.catch(() => {}).then(async () => {
   clearTimeout(idle);
-  worker ??= await createWorker('eng', 1, { langPath: eng.langPath, gzip: eng.gzip, cacheMethod: 'none' });
+  worker ??= await createWorker('eng', 1, { langPath: eng.langPath, gzip: eng.gzip, cacheMethod: 'none', errorHandler: () => {} }); // without the handler a broken picture stops the whole program; the error still reaches the caller
   worker.worker.ref();
   try { return (await worker.recognize(image)).data.text; } finally {
     worker.worker.unref(); // an idle reader must not keep the program from ending
