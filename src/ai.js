@@ -1,4 +1,4 @@
-// The only file that talks to an AI provider: Groq with its free key, by plain fetch. Every answer is checked by code; null means "carry on without AI".
+// The only file that talks to an AI provider: Groq, by plain fetch. Every answer is checked by code; null means "carry on without AI".
 import { numbers, redact, possibleNames, checkSentence } from './text.js';
 
 const env = process.env, TEXT = env.AI_MODEL || 'openai/gpt-oss-120b', PHOTO = env.AI_PHOTO_MODEL || 'qwen/qwen3.8-27b';
@@ -12,13 +12,14 @@ export const ai = {
   },
 };
 
-// The free key allows 10 requests a minute and 100 a day for each model. Chats go first: night work waits for its turn and stops at half of the day.
+// The free key allows 10 requests a minute and 100 a day for each model; a paid key allows more, and AI_PER_DAY says how many we want. Chats go first: night work waits for its turn and stops at half of the day.
+const A_DAY = Number(env.AI_PER_DAY) || 100, A_MINUTE = A_DAY * 0.07;
 const calls = new Map();
 async function turn(model, patient) {
   const now = Date.now(), day = (calls.get(model) ?? []).filter((t) => now - t < 864e5), minute = day.filter((t) => now - t < 60e3);
   calls.set(model, day);
-  if (day.length >= (patient ? 50 : 90) || (minute.length > 7 && !patient)) return false;
-  if (minute.length > 7) { await new Promise((r) => setTimeout(r, 60e3 - now + minute[0])); return turn(model, patient); }
+  if (day.length >= A_DAY * (patient ? 0.5 : 0.9) || (minute.length > A_MINUTE && !patient)) return false;
+  if (minute.length > A_MINUTE) { await new Promise((r) => setTimeout(r, 60e3 - now + minute[0])); return turn(model, patient); }
   return day.push(now) > 0;
 }
 async function send(model, patient, body) {

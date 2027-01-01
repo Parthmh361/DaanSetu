@@ -11,7 +11,7 @@
 | How do staff use it? | **One question at a time,** with two or three buttons, on the page Today or on WhatsApp. Three pages in all: Today, People, Reports. **Today** opens with what goes out next and what worked. | Our first version had ten pages. It worked, but nobody would have used it. |
 | Where do the facts in reports come from? | **Five sources, read by the app:** UPAY's website with its photos, its own Instagram through Meta's API, the centres' WhatsApp groups, a photo of the monthly paper report, the expense sheets. | UPAY writes these already ([Program Policy](https://upayngo.org/wp-content/uploads/2026/09/Program-Policy_12th-June-26_Signed.pdf), p. 25 and 27). The website alone is not enough: its last post is from 30 September 2026. |
 | How are new funds found? | **A list of companies, each with a reason and a next date.** Donors who work there, past partners, CSR news, the government's CSR list. | A name without a reason is not a lead. The app reads the company's own CSR page and answers its words. It never writes to a company; a person presses Send, because the first mail to a stranger carries UPAY's name. |
-| Which AI? | **Groq with its free key.** Rules and fixed texts do the work without it. | No cost, and its contract forbids training on our data. |
+| Which AI? | **Groq, paid plan with a limit of $5 a month.** The free key is for trials. Rules and fixed texts do the work without it. | Low cost with a fixed upper end, and its contract forbids training on our data. |
 | Voice notes | **No.** | Less cost, fewer mistakes. |
 | Tech stack | Node.js, one program, one SQLite file | One thing to run and one file to back up. Fast with 30,000 donors (section 6). |
 | What does "standalone" mean? | **We never touch UPAY's live systems. We read their files and messages.** | No access to ask for, and no "another isolated database". |
@@ -208,21 +208,35 @@ The first rows can be shown live. The last two are estimates.
 
 ### Costs
 
-**First year, our estimate:** old donor records brought in and cleaned ₹60,000, security and privacy test from outside ₹50,000, fitting to real sheets with Hindi texts and 3 pilot centres ₹45,000, training and 3 months of help ₹45,000, running costs ₹42,000, connecting the real accounts ₹40,000, reserve ₹28,000. **Together ₹3,10,000**, inside the ₹2.5 to 3.5 lakh of the problem statement. Our own time is not charged.
+The costs are what UPAY would pay to start and run the app. They are our estimates, not quotes. Building the app is not charged. The days below are for whoever puts it to work, at ₹4,000 a day (₹500 an hour; [junior Node.js developers in India are listed at ₹350 to ₹650](https://www.secondtalent.com/developer-rate-card/nodejs-developer-india/)).
 
-| After that | A year, for 10,000 donors |
-|---|---|
-| Server in Mumbai with 2 GB ([$12 a month](https://aws.amazon.com/lightsail/pricing/)) with GST | about ₹15,800 |
-| "Has been used", one per donor at ₹1.02 ([Meta's rate for India](https://www.freepressjournal.in/tech/how-much-does-india-have-to-pay-for-whatsapp-messages-from-october-1), ₹0.8631 + GST) | ₹10,200 |
-| Four quarterly reports to 3,000 donors | ₹12,240 |
-| Acknowledgements at ₹0.14 | ₹1,360 |
-| Reminders for 1,000 dues, two each, at ₹1.02 at most | ₹2,040 |
-| AI, free key | ₹0 |
-| **Total** | **about ₹42,000, or ₹3,500 a month** |
+| First year | ₹ | How we got there |
+|---|---|---|
+| Old donor records | 58,000 | 7 days to join 20,000 to 30,000 records by phone and email (₹28,000). About one in ten needs a person: 3,000 records, 3 minutes each, 150 hours at ₹200 (₹30,000; [the average pay for data entry is ₹175](https://in.jooble.org/salary/data-entry-operator)) |
+| Security test from outside | 50,000 | One supplier lists [₹25,000 to ₹60,000 for a small web application](https://www.wattlecorp.com/vapt-cost-in-india/), others start at ₹40,000. Donor data, PAN and payments need a test by hand. Ask whether GST and a second test are included |
+| Server, messages, AI, backup copy | 49,500 | See the next table, without upkeep |
+| UPAY's real sheets, Hindi texts, pilot in 3 centres | 45,000 | 9 days (₹36,000) and travel to three centres (₹9,000) |
+| Training and 3 months of help | 45,000 | 4 days of training (₹16,000), 2 days of help a month for 3 months (₹24,000), travel (₹5,000) |
+| Connecting the real accounts | 40,000 | 10 days: Razorpay 2, official WhatsApp with its templates 3, Instagram 2, server, bank messages and backups 3 |
+| Reserve | 22,500 | 8% for what we cannot know yet |
+| **Together** | **3,10,000** | inside the ₹2.5 to 3.5 lakh of the problem statement |
 
-Payments cost [2% + GST on Razorpay](https://razorpay.com/pricing), and 0.2% more for payment links. A UPI QR into UPAY's own account costs nothing. Rate used: $1 = ₹92.89 (24 December 2026). With 30,000 donors it is about ₹90,000 a year, because there are three times as many messages.
+| From the second year, for 10,000 donors | ₹ a year | How we got there |
+|---|---|---|
+| WhatsApp messages | 25,800 | "Has been used", one per donor at ₹1.02 ([Meta's rate for India](https://www.freepressjournal.in/tech/how-much-does-india-have-to-pay-for-whatsapp-messages-from-october-1), ₹0.8631 + GST): 10,200. Four quarterly reports to 3,000 donors: 12,240. Receipts at ₹0.14: 1,360. Reminders for 1,000 dues, two each: 2,040 |
+| Upkeep | 16,000 | 4 days a year: security updates, changed bank files, changed rules of Meta and Razorpay |
+| Server in Mumbai with 2 GB | 15,800 | [$12 a month](https://aws.amazon.com/lightsail/pricing/) with GST |
+| AI, paid plan | 6,600 | A fixed limit of $5 a month with GST. Expected use is about ₹2,000, see below |
+| Backup copy outside the server | 1,300 | 20 GB at [$0.05 a month](https://aws.amazon.com/lightsail/pricing/) with GST |
+| **Together** | **65,500** | **about ₹5,500 a month.** With 30,000 donors about ₹1.2 lakh a year, because there are three times as many messages |
 
-**Return in the example:** ₹1.0 to ₹8.8 lakh of extra donations against ₹42,000 of running costs, so ₹2.4 to ₹21 for every ₹1. With the smallest effect it pays for itself from about 2,300 first-time donors a year, with the middle one from about 700. An estimate, not a promise: if money donors do not react like blood donors, it is ₹0.
+Nothing extra for a web address: a part of upayngo.org is enough, for example donate.upayngo.org.
+
+**Why AI costs so little.** It only reads and writes short texts; payments, receipts, matching and counting are plain code. Our count for a year, with the real size of our requests: 10,000 unclear donor messages, 7,200 updates from 46 centres, 3,650 questions of staff, 1,800 company pages, 900 reports, posts and requests. Together 19.7 million tokens in and 9.1 million out with `gpt-oss-120b` at [$0.33 and $0.71 a million](https://console.groq.com/docs/models), about $13. Photos, 552 paper reports and 1,000 from our own website, with `qwen3.8-27b` at $0.80 and $4.00, about $5. That is $18, or about ₹2,000 with GST. The numbers of messages and the length of the answers are our assumptions, so we plan three times as much, and the limit holds even if we are wrong. The free plan is only for trials: 100 requests a day are too few on busy days, and nobody promises that it stays.
+
+Payments cost [2% + GST on Razorpay](https://razorpay.com/pricing), and 0.2% more for payment links. A UPI QR into UPAY's own account costs nothing. Rate used: $1 = ₹92.89 (24 December 2026).
+
+**Return in the example:** ₹1.0 to ₹8.8 lakh of extra donations against ₹65,500 of yearly costs, so ₹1.5 to ₹13 for every ₹1. With the smallest effect it pays for itself from about 5,400 first-time donors a year, with the middle one from about 1,600. An estimate, not a promise: if money donors do not react like blood donors, it is ₹0.
 
 ## 7. Situations
 

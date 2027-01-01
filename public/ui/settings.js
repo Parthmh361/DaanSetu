@@ -13,7 +13,7 @@ const connections = (s, insta) => card('Connections', h('ul.rows',
   s.whatsapp.qr && h('li', h('p', 'Take the phone with the spare number. Open WhatsApp, Linked devices, Link a device, and scan this:'), h('img.code', { src: s.whatsapp.qr, alt: 'WhatsApp link code' })),
   s.sms && row('Phone that reads the bank’s SMS', s.sms.silent === null ? badge('No signal yet', 'warn') : badge(s.sms.silent > 15 ? 'Silent' : 'Online', s.sms.silent > 15 ? 'bad' : 'ok'), s.sms.lastPing && `Last signal ${when(s.sms.lastPing)}`),
   row('Razorpay', badge(s.razorpay ?? 'Off', s.razorpay === 'Live' ? 'ok' : 'warn'), !s.razorpay && 'Donors pay by UPI QR code'),
-  row('AI', badge(s.ai ? 'On' : 'Off', s.ai ? 'ok' : 'warn'), s.ai ? `${count(s.ai.calls)} requests since the last start` : 'Fixed texts are used. Put a free Groq key as AI_KEY in the .env file.'),
+  row('AI', badge(s.ai ? 'On' : 'Off', s.ai ? 'ok' : 'warn'), s.ai ? `${count(s.ai.calls)} requests since the last start` : 'Fixed texts are used. Put a Groq key as AI_KEY in the .env file.'),
   row('Instagram', badge(insta?.problem ? 'Problem' : insta ? 'On' : 'Off', insta?.problem ? 'bad' : insta ? 'ok' : 'warn'), insta ? insta.problem ?? `${insta.name ? `@${insta.name}, ` : ''}${plural(insta.posts, 'post')}${insta.at ? `, last read ${when(insta.at)}` : ''}` : 'Put the login of your own account as IG_TOKEN in the .env file.'),
   row('Email', badge(s.email ? 'On' : 'Off', s.email ? 'ok' : 'warn'), 'For donors without WhatsApp'),
   row('Donate page', s.publicUrl ? h('a', { href: s.publicUrl, target: '_blank', rel: 'noopener' }, 'Open') : badge('Not public yet', 'warn'), h('a', { href: '/admin/poster', target: '_blank', rel: 'noopener' }, 'Poster with a QR code'))));

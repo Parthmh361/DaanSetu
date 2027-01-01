@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DaanSetu for UPAY</title>
+<meta name="description" content="From a donation to the report, by itself. A project for UPAY Samadhan 2026-27, Track 2.">
+<!-- The address of this page is printed in our slides and never changes. To show the running app, write its address between the quotes of LIVE at the end of this file. -->
+<style>
+@font-face { font-family:"Anek"; src:url("site/anek-latin.woff2") format("woff2"); font-weight:400 600; font-display:swap; }
+:root { --navy:#14294a; --on-navy:#cbd7e8; --orange:#f47b2a; --blue:#1a5c9a; --tint:#e9f1f9; --ink:#1a2436; --mute:#536074; --line:#dfe5ed; --canvas:#f5f7fa; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--canvas); color:var(--ink); font:400 18px/1.5 "Anek",system-ui,sans-serif; }
+.wrap { max-width:1080px; margin:auto; padding:0 24px; }
+header { background:var(--navy); color:#fff; padding:40px 0 64px; }
+.name { font-size:22px; font-weight:600; margin:0 0 48px; }
+.name span { color:var(--orange); }
+h1 { font-size:clamp(34px,6vw,56px); line-height:1.1; font-weight:600; margin:0 0 20px; max-width:15em; text-wrap:balance; }
+header p { max-width:38em; color:var(--on-navy); margin:0 0 28px; }
+.go { display:inline-block; background:var(--orange); color:var(--navy); font-weight:600; padding:12px 22px; border-radius:8px; text-decoration:none; margin:0 16px 12px 0; }
+[hidden] { display:none; }
+.code { color:#fff; display:inline-block; padding:12px 0; }
+a:focus-visible { outline:3px solid #74b1e8; outline-offset:3px; }
+section { display:grid; grid-template-columns:5fr 7fr; gap:48px; align-items:center; padding:56px 0; border-bottom:1px solid var(--line); }
+h2 { font-size:28px; line-height:1.25; font-weight:600; margin:0 0 12px; text-wrap:balance; }
+section p { margin:0; color:var(--mute); }
+img { display:block; max-width:100%; height:auto; border-radius:12px; border:1px solid var(--line); background:#fff; margin:auto; }
+img.tall { width:min(100%,420px); }
+.cost { grid-template-columns:1fr 1fr; align-items:start; gap:24px 48px; }
+.cost h2 { grid-column:1/-1; margin:0; }
+.cost b { display:block; font-size:34px; line-height:1.2; font-weight:600; color:var(--navy); }
+.cost p:last-child { grid-column:1/-1; }
+a { color:var(--blue); }
+footer { padding:32px 0 56px; color:var(--mute); font-size:16px; }
+footer p { margin:0; max-width:44em; }
+@media (max-width:760px) { header { padding:28px 0 44px; } .name { margin-bottom:32px; } section { grid-template-columns:1fr; gap:24px; padding:40px 0; } .cost { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <p class="name">Daan<span>Setu</span></p>
+  <h1>From a donation to the report, by itself</h1>
+  <p>DaanSetu joins the payments, news and expenses of the NGO UPAY. Donors get a receipt at once and a report every quarter. Staff answer only what a person must decide.</p>
+  <a class="go" id="live" hidden>Open the app</a>
+  <a class="code" href="https://github.com/Parthmh361/DaanSetu">See the code</a>
+</div></header>
+<main class="wrap">
+  <section>
+    <div><h2>It writes and sends, the team can stop it</h2><p>Reports, posts and requests are written from real news. A phone of the team gets a preview. A day later it goes out, unless somebody says stop.</p></div>
+    <img src="site/going.webp" width="1100" height="762" alt="List of messages that go out next, each with the buttons Send now and Stop">
+  </section>
+  <section>
+    <div><h2>Volunteers get their money back in one chat</h2><p>They send the photo of a bill on WhatsApp. The app reads amount and day, and somebody else approves it. Accounts pays as always. The app never moves money.</p></div>
+    <img class="tall" src="site/bill.webp" width="1100" height="1208" loading="lazy" alt="A bill of 640 rupees for notebooks with the buttons Approve and Refuse">
+  </section>
+  <section>
+    <div><h2>It shows whether asking helped</h2><p>One in ten suitable donors, picked by chance, is not asked. After 30 days the app compares both groups. If it cannot know yet, it says so.</p></div>
+    <img src="site/worked.webp" width="1100" height="417" loading="lazy" alt="Comparison: of the people who were asked 13 percent gave, of the others 5.5 percent">
+  </section>
+  <section class="cost">
+    <h2>What it costs UPAY</h2>
+    <p><b>₹3.1 lakh</b>in the first year: set-up, security test, training and running costs</p>
+    <p><b>₹5,500 a month</b>after that, for 10,000 donors: server, messages, paid AI and upkeep</p>
+    <p>Our estimate. <a href="https://github.com/Parthmh361/DaanSetu/blob/main/docs/DECISIONS.md#costs">How we got there, line by line</a></p>
+  </section>
+</main>
+<footer><div class="wrap"><p>All people, bills and amounts in the pictures are made up. This is a project for UPAY Samadhan 2026-27, Track 2, and not an official page of UPAY.</p></div></footer>
+<script>
+const LIVE = '';
+if (LIVE) { const a = document.getElementById('live'); a.href = LIVE; a.hidden = false; }
+</script>
+</body>
+</html>

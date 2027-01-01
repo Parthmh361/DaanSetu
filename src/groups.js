@@ -10,7 +10,7 @@ import { unzip } from './zip.js';
 
 const DONE = /\b(?:held|conducted|done|complet\w+|organi[sz]ed|celebrated|distributed|arranged|successful\w*|finished|took place|hua|hui|hue|ho ga(?:ya|yi|ye)|kiya|kiye|karaya|karwaya|manaya|ba?anta|baanti)\b/i;
 const NOT_YET = /\?|\b(?:tomorrow|will|shall|going to|next|upcoming|please|kindly|plan\w*|propos\w*|request\w*|reminder|need\w*|cancel\w*|postpon\w*|no class|not (?:held|done|conducted)|hoga|hogi|honge|kar(?:enge|na hai|o)|aa(?:yenge|iye|na hai)|nahi+n?)\b/i, GROWN_UPS = /\b(?:parents?|palak|volunteers?|teachers?|mothers?|guests?)\b/i, CHILDREN = /\b(?:child\w*|kids?|bach+\w*|students?|girls?|boys?)\b/i;
-// What one message says happened, or null. shortcut: fixed rules and no AI, because busy groups would use up the free key's 100 requests a day
+// What one message says happened, or null. shortcut: fixed rules and no AI, because busy groups would use up the day's requests
 export function factIn(text, day) {
   const said = text.split(/\n|(?<=[.!;])\s+/).filter((s) => !NOT_YET.test(s)).join('\n'), r = readUpdate(said, day), date = r.date ?? day; // "42 children came. Please send books." still says that 42 came
   if (!r.type || r.unclear || readUpdate(text, day).concern || date > day || Date.parse(day) - Date.parse(date) > 31 * 864e5) return null;
