@@ -93,3 +93,25 @@ test('a company that is not due today can be answered from the list, but not by 
   await answer(`lead:${id}`, 'month', {}, fund);
   assert.equal(get('SELECT next_on FROM lead WHERE id = ?', id).next_on, istDay(Date.now() + 30 * 864e5));
 });
+
+test('a company that gave before is invited for its own cause near a day that fits, one a day, and only a person sends it', async () => {
+  const { dayFor } = await import('../src/offers.js'), E = 'Child Education', again = () => { forgetCards(); return cards(fund).filter((c) => c.id.startsWith('company:')); };
+  const firm = (name, rupees, agreed) => { const id = donor(name, null, rupees, agreed); run("UPDATE donor SET type = 'corporate' WHERE id = ?", id); run('UPDATE donation SET cause = ?, received_at = datetime(\'now\', \'-200 days\') WHERE donor_id = ?', E, id); return id; };
+  firm('Silent Mills', 90000, false); const big = firm('Kaveri Motors', 60000, true); firm('Small Press', 2000, true);
+  const day = dayFor(E, 7, 60, true);
+  if (!day) return assert.deepEqual(again(), [], 'no fitting day, no question');
+  const [card, ...rest] = again();
+  assert.equal(rest.length, 0);
+  assert.match(card.text, /^Kaveri Motors gave ₹60,000 for Child Education\. .* is on .*\. Invite them to sponsor a library \(₹15,000 a month\)\?$/);
+  const mine = () => all("SELECT category, status, body FROM message WHERE donor_id = ? AND direction = 'out'", big);
+  const { autoCards } = await import('../src/cards.js');
+  assert.ok(!autoCards().some((c) => c.id === card.id), 'the autopilot never answers it');
+  assert.deepEqual(mine(), []);
+  const words = card.options.find((o) => o.id === 'send').value;
+  await answer(card.id, 'send', { text: words }, fund);
+  assert.deepEqual(mine().map((m) => m.category), ['appeal']);
+  assert.match(mine()[0].body, /^Namaste, thank you for the support of Kaveri Motors for Child Education\.[^]*STOP/);
+  assert.deepEqual(again(), [], 'one a day');
+  run("DELETE FROM audit_log WHERE action = 'company.answer'");
+  assert.match(again()[0].text, /^Small Press .* give books for a library\?$/, 'the next one, in proportion to what it gives');
+});

@@ -1,14 +1,15 @@
 // New funds: which company could be asked next, and why. Found from the work addresses of donors, past partners, CSR news and the government's CSR list.
 // One entry for each company, with every reason in one place. Staff decide; the app never writes to a company.
 import { readFileSync } from 'node:fs';
-import { all, get, run, tx, audit, setting, saveSetting, istDay } from './db.js';
+import { all, get, run, tx, audit, setting, saveSetting, istDay, donationsOf } from './db.js';
 import { inr, clean, UserError } from './payments.js';
 import { niceDate } from './text.js';
 import { readTable } from './sheet.js';
 import { web } from './website.js';
-import { whyNot } from './outbox.js';
+import { whyNot, queue } from './outbox.js';
 import { realCost } from './documents.js';
-import { opt, writeTo, addNote } from './cards.js';
+import { opt, writeTo, addNote, putOff } from './cards.js';
+import { usually, offerFor, dayFor, dayLine } from './offers.js';
 import { readCompanies, readCompany, siteOf, csrOf, keepCsr, reasonOf, matches, publicUrl } from './csr.js';
 import { knownCalls, readGrants, allGrants } from './grants.js';
 
@@ -139,6 +140,23 @@ export function leadCard(id) {
 export function leadCards() {
   const today = istDay(), done = get("SELECT count(*) AS n FROM audit_log WHERE action = 'lead.answer' AND date(at, '+330 minutes') = ?", today).n;
   return [...all("SELECT id FROM lead WHERE status = 'contacted' AND next_on <= ? ORDER BY next_on LIMIT 10", today), ...(done < 2 ? all("SELECT id FROM lead WHERE status = 'new' AND (next_on IS NULL OR next_on <= ?) ORDER BY points DESC, id LIMIT 1", today) : [])].map((l) => leadCard(l.id));
+}
+// Companies that gave before: our records say what for and how much, the calendar says when, and the donation page what to ask for. One a day, and only a person sends it.
+export function companyCards() {
+  const today = istDay();
+  if (get("SELECT 1 FROM audit_log WHERE action = 'company.answer' AND date(at, '+330 minutes') = ?", today)) return [];
+  for (const d of all(`SELECT d.id, d.name, g.cause, sum(g.paise) AS paise, max(date(g.received_at, '+330 minutes')) AS last FROM received_donation g JOIN donor d ON d.id = g.donor_id
+    WHERE d.type = 'corporate' AND d.name IS NOT NULL AND g.cause IS NOT NULL AND g.paise > 0 AND 'company:' || d.id NOT IN (SELECT card FROM later WHERE until > ?) GROUP BY d.id, g.cause ORDER BY sum(g.paise) DESC`, today)) {
+    const day = dayFor(d.cause, 7, 60, true), offer = offerFor(d.cause, usually(d.id)), key = `company:${d.id}`;
+    if (!day || !offer || donationsOf(d.id, inDays(-setting('rules').newDays)).length || whyNot(d.id, 'appeal')) continue;
+    const done = (by, invited) => { putOff(key, 90); audit(by, 'company.answer', `donor:${d.id}`, { invited, cause: d.cause, day: day.name }); };
+    return [{ id: key, text: `${d.name} gave ${inr(d.paise)} for ${d.cause}. ${dayLine(day)} Invite them to ${offer.text}?`, more: `Last donation: ${niceDate(d.last)}. Usually ${inr(usually(d.id))}. The way to give is from our donation page.`, options: [
+      opt('send', 'Send the invitation', ({ text }, by) => { queue({ donorId: d.id, category: 'appeal', body: `${clean(text, 1000)}\n\n_Send STOP and we will not ask again._` }); done(by, true); return `On its way to ${d.name}.`; }, { need: 'text', long: true, hint: `Your message to ${d.name}`,
+        value: `Namaste, thank you for the support of ${d.name} for ${d.cause}. ${dayLine(day)} Would you like to ${offer.text} at ${ORG}? We are happy to send you a proposal.` }),
+      realCost(d.cause) && opt('make', 'Make a proposal first', () => ({ say: `The proposal for ${d.name} is made. Please read it before you send it.`, file: fileFor(d.name, d.cause) }), { stay: true }),
+      opt('no', 'Not this time', (_x, by) => { done(by, false); return 'All right. I do not ask about them for three months.'; })].filter(Boolean) }];
+  }
+  return [];
 }
 // The whole list, for the People page.
 export const allLeads = () => [...allGrants(), ...all("SELECT id, name, why, status, next_on, source_url FROM lead ORDER BY status = 'contacted' DESC, status = 'new' DESC, points DESC, id LIMIT 200")

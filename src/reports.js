@@ -14,6 +14,7 @@ import { spending, addUp, lastDay } from './ledger.js';
 import { usedMessage, list, theCentre } from './notice.js';
 import { knownNames } from './website.js';
 import { keepSome, useless } from './proof.js';
+import { usually, offerFor, dayFor, dayLine } from './offers.js';
 
 const ORG = process.env.ORG_NAME || 'UPAY', NEEDED_MOST = /needed most/i;
 export const cycleOf = (day = istDay()) => `${day.slice(0, 4)}-Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
@@ -241,7 +242,13 @@ export function audience(r) {
 
 const appealText = (r, donorId) => r.sentences.map((s) => s.text).join(' ').replaceAll('{cause}', lastCause(donorId));
 // Their own usual amount, as a help and never as a demand. Written by code, so AI never sees it.
-const usual = (donorId) => { const paid = donationsOf(donorId).map((g) => g.paise).sort((a, b) => a - b); return !paid.length ? '' : paid.length === 1 ? `\n\nLast time you gave ${inr(paid[0])}. Any amount helps.` : `\n\nYou usually give about ${inr(paid[Math.floor((paid.length - 1) / 2)])}. Any amount helps.`; };
+const usual = (donorId) => { const n = donationsOf(donorId).length; return !n ? '' : n === 1 ? `\n\nLast time you gave ${inr(usually(donorId))}. Any amount helps.` : `\n\nYou usually give about ${inr(usually(donorId))}. Any amount helps.`; };
+// An invitation to a group: what fits this person from the donation page, and the next day that fits it. It never mentions the group.
+function fitting(r, donorId) {
+  if (!r.segment.startsWith('[')) return '';
+  const cause = JSON.parse(r.segment)[3] ?? lastCause(donorId), offer = offerFor(cause, usually(donorId)), day = dayFor(cause, 0, 45), line = [day && dayLine(day), offer && `One way to help: ${offer.text}.`].filter(Boolean).join(' ');
+  return line && `\n\n${line}`;
+}
 const lastCause = (donorId) => { const c = donationsOf(donorId).at(-1)?.cause; return c && !NEEDED_MOST.test(c) ? c : 'our centres'; };
 export const donateLink = () => (process.env.PUBLIC_URL?.startsWith('https://') ? process.env.PUBLIC_URL : wa.number ? `https://wa.me/${wa.number}?text=Donate` : null);
 // What a donor gave in the year before today, up to the end of the report's quarter: a later donation cannot have supported what the report tells.
@@ -256,7 +263,7 @@ function storyFor(r, causes) {
 // The donor's own lines are written here by code, never by AI: name, amount, date, cause and centre.
 export function personal(r, donorId) {
   const d = get('SELECT * FROM donor WHERE id = ?', donorId), hello = `Namaste${d.name && !(d.anonymous && d.name === 'Anonymous') ? ` ${d.name}` : ''},`;
-  if (r.kind === 'appeal') return { body: `${hello}\n\n${appealText(r, donorId)}${r.segment === 'autopay' ? '' : usual(donorId)}${donateLink() && r.segment !== 'autopay' ? `\n\nTo give: ${donateLink()}` : ''}\n\n_Send STOP and we will not ask again._`, name: d.name };
+  if (r.kind === 'appeal') return { body: `${hello}\n\n${appealText(r, donorId)}${fitting(r, donorId)}${r.segment === 'autopay' ? '' : usual(donorId)}${donateLink() && r.segment !== 'autopay' ? `\n\nTo give: ${donateLink()}` : ''}\n\n_Send STOP and we will not ask again._`, name: d.name };
   const donations = givenBefore(r, donorId);
   const here = donations.filter((g) => g.centre_id !== null && g.centre_id === r.centre_id), mine = here.length ? here : donations, last = mine.at(-1), total = mine.reduce((n, g) => n + g.paise, 0);
   const causes = [...new Set(mine.map((g) => g.cause).filter((c) => c && !NEEDED_MOST.test(c)))], centre = r.centre ? (/cent(re|er)\b/i.test(r.centre) ? r.centre : `${r.centre} centre`) : null;

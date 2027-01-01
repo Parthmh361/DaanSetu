@@ -82,6 +82,7 @@
 - Groups by first cause, first amount, way of giving, month, city and age. Compared: who gave again within a year, and who gives for which cause.
 - Said only with at least 100 people on both sides, 5 points of difference and 3.5 standard errors, because many groups are compared. No pattern is a normal answer.
 - It shows what happened, not why. The message never tells donors about their group. Consent, STOP and the 30 days count as always.
+- **What somebody is asked for:** an invitation to a group names one of the ways to give from UPAY's donation page (`data/offers.json`, read by hand on 1 January 2027), the largest that is not more than this person usually gives, and a fitting day in the next 45 days. Companies that gave before get a question on Today, one a day, and only a person sends the message.
 - **Birthday:** optional, adults only, on the donor's own page. It is used for a yearly greeting and for age groups of 20 people or more, is never sent to AI, and goes when the donor's data is deleted.
 
 **Dues** (`src/dues.js`)

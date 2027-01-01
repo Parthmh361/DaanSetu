@@ -19,7 +19,7 @@ const on = () => instagramOn() || !!DEMO;
 // Giving days that begin within so many days, the nearest first.
 export function occasions(from, to) {
   const today = istDay(), end = (n) => istDay(Date.now() + n * DAY), year = Number(today.slice(0, 4));
-  return JSON.parse(readFileSync(new URL('../data/occasions.json', import.meta.url), 'utf8')).days.flatMap((o) => (Array.isArray(o.on) ? o.on : [`${year}-${o.on}`, `${year + 1}-${o.on}`]).map((day) => ({ name: o.name, day })))
+  return JSON.parse(readFileSync(new URL('../data/occasions.json', import.meta.url), 'utf8')).days.flatMap((o) => (Array.isArray(o.on) ? o.on : [`${year}-${o.on}`, `${year + 1}-${o.on}`]).map((day) => ({ ...o, day })))
     .filter((o) => o.day >= end(from) && o.day <= end(to)).sort((a, b) => a.day.localeCompare(b.day));
 }
 

@@ -109,3 +109,22 @@ test('a birthday goes along when two records become one, and is gone when the do
   erasePerson(a, 'email, today', 'fund');
   assert.deepEqual(all('SELECT birthday FROM donor WHERE id IN (?,?)', a, b).map((d) => d.birthday), [null, null]);
 });
+
+test('an age group is invited for its cause, each person in proportion to what they give, and the message does not mention the group', async () => {
+  const { personal, audience } = await import('../src/reports.js'), { dayFor } = await import('../src/offers.js'), young = born(36), old = born(66), group = ageGroup(young);
+  tx(() => {
+    for (let i = 0; i < 200; i++) donor(i % 10 < 8 ? E : H, [150], { birthday: young, rupees: i < 80 ? 9000 : 6000 }); // the top 5% get a call, never a message
+    for (let i = 0; i < 200; i++) donor(i % 10 < 2 ? E : H, [150], { birthday: old });
+  });
+  const small = donor(H, [150], { birthday: young, rupees: 400 }), large = donor(H, [150], { birthday: young, rupees: 6000 }), silentOne = donor(H, [150], { birthday: young, agreed: false });
+  scoreDonors();
+  const idea = findIdeas().find((i) => i.by === 'age' && i.value === group && i.cause === E);
+  assert.ok(idea, 'the age group is found');
+  const r = { kind: 'appeal', segment: segmentOf(idea), sentences: [{ text: 'Our centres also need support for Child Education.' }] }, to = audience(r);
+  assert.deepEqual([small, large, silentOne].map((id) => to.includes(id)), [true, true, false]);
+  const day = dayFor(E, 0, 45), says = (id) => personal(r, id).body;
+  assert.match(says(small), /One way to help: give books for a library\./);
+  assert.match(says(large), /One way to help: sponsor a teacher \(₹5,000 a month\)\./);
+  assert.equal(says(large).includes(' is on '), !!day);
+  assert.doesNotMatch(says(large), new RegExp(`${group}|aged|often|others`));
+});

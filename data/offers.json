@@ -1,0 +1,12 @@
+{
+  "note": "The ways to give that UPAY names on https://upayngo.org/donate/, with the amount for a month where the page has one. Read by hand on 2027-01-01. 'Sponsor a Child' is left out: the page does not say for which time its amount is.",
+  "offers": [
+    { "do": "sponsor a teacher", "cause": "Child Education", "rupees": 5000 },
+    { "do": "adopt a Footpathshala center", "cause": "Child Education", "rupees": 10000 },
+    { "do": "sponsor a library", "cause": "Child Education", "rupees": 15000 },
+    { "do": "give books for a library", "cause": "Child Education" },
+    { "do": "sponsor health check-up camps", "cause": "Health & Nutrition", "rupees": 3000 },
+    { "do": "support the mid-day meal", "cause": "Health & Nutrition" },
+    { "do": "support a skill development center", "cause": "Skill Development" }
+  ]
+}

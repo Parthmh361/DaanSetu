@@ -12,7 +12,7 @@ import { setFields, withCause, missing, confirmActivity, setPhotoConsent } from 
 import { saveWish, wishReader, start, donationToken } from './ledger.js';
 import { months, monthName, dayName, usedAudience, usedMessage, tellUsed, monthFacts } from './notice.js';
 import { MONTH, getReport, personal, audience, decideReport, lastCycle, cycleName, quarterParts, sendable, sendQuarter } from './reports.js';
-import { leadCards, leadCard } from './leads.js';
+import { leadCards, leadCard, companyCards } from './leads.js';
 import { grantCards, grantCard } from './grants.js';
 import { birthdayCards } from './birthdays.js';
 import { goesAlone } from './autopilot.js';
@@ -204,7 +204,7 @@ const photos = () => all("SELECT m.id, m.source_url, a.date, a.type, a.summary, 
 let counted = new Map();
 const slowly = (name, from) => () => { const known = counted.get(name); if (known && Date.now() - known.at < 300e3) return known.list; const list = from(); counted.set(name, { at: Date.now(), list }); return list; };
 const SOURCES = [
-  ['donors', (s) => tasks(s, true)], ['money', payments], ['money', unread], ['money', heldCash], ['donors', (s) => tasks(s, false)], ['donors', dueCards], ['updates', updates], ['updates', papers], ['approve', papers], ['approve', slowly('quarters', quarters)], ['approve', slowly('months', usedMonths)], ['approve', slowly('appeals', appeals)], ['approve', birthdayCards], ['approve', postCards], ['approve', grantCards], ['approve', leadCards], ['approve', campCards],
+  ['donors', (s) => tasks(s, true)], ['money', payments], ['money', unread], ['money', heldCash], ['donors', (s) => tasks(s, false)], ['donors', dueCards], ['updates', updates], ['updates', papers], ['approve', papers], ['approve', slowly('quarters', quarters)], ['approve', slowly('months', usedMonths)], ['approve', slowly('appeals', appeals)], ['approve', birthdayCards], ['approve', postCards], ['approve', grantCards], ['approve', leadCards], ['approve', companyCards], ['approve', campCards],
   ['child', concerns], ['child', photos], ['money', wishes], ['approve', withoutPan], ['donors', callCards], ['donors', twins],
 ];
 let kept = new Map(); // the page asks every few seconds; nothing here changes that fast by itself
