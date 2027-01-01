@@ -50,7 +50,7 @@ All values live in `public/style.css`, in the block at the top. `src/colors.js` 
 One colour, one job.
 
 - **Navy**: the menu, the head of every donor page, headings, and the main button of a page.
-- **Orange**: giving money. The button that leads to a payment, the step numbers, and "Setu" in the name. Never for anything else in the staff pages.
+- **Orange**: giving money. The button that leads to a payment and the step numbers. Never for anything else in the staff pages.
 - **Blue**: links, the focus ring, bars in charts (`mark`; `mark-soft` is the period before).
 - **Tint**: something is chosen, or this is the place where a person decides.
 - **Green, amber, red**: done, waiting, needs care. The words always say it too.
@@ -68,7 +68,7 @@ Space in steps of 4px. Text lines stay under 80 letters (`56ch` in Anek). The pa
 - **Question**: the only tinted surface of a page. A sentence, one line of reason, and two or three answers as full-width buttons. Rare answers are folded away.
 - **Button**: white for most things, `pri` (navy) for the main step, `give` (orange) for giving money.
 - **Badge** and **note**: `ok`, `warn`, `bad`, or plain.
-- **Bridge**: the arch of the icon, only at the foot of the donate and sign-in pages. Setu means bridge.
+- **Bridge**: the arch of the icon, only at the foot of the donate and sign-in pages.
 
 ## Do's and Don'ts
 

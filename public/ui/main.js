@@ -12,7 +12,7 @@ const PAGES = { today, people, person, reports, quarter, report, month, settings
 // Page, name in the menu, permission it needs. The server checks the same permission again.
 const MENU = [['today', 'Today'], ['people', 'People', 'donors'], ['reports', 'Reports', 'donors'], ['settings', 'Settings', 'settings']], menuOf = () => MENU.filter(([, , what]) => !what || can(what));
 const root = document.getElementById('root'), title = h('h1', { tabIndex: -1 }), main = h('main.view');
-const wordmark = () => h('p.wordmark', 'Daan', h('b', 'Setu'));
+const wordmark = () => h('p.wordmark', 'Sahayogi');
 
 function signIn(message) {
   const err = h('p.err', { role: 'alert' }, message), code = field({ name: 'code', label: 'Code from your authenticator app', inputmode: 'numeric', autocomplete: 'one-time-code', maxLength: 6 }), send = h('button.btn.pri', { type: 'submit' }, 'Sign in');
