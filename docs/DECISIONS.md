@@ -208,7 +208,7 @@ The first rows can be shown live. The last two are estimates.
 
 ### Costs
 
-Only bills that really come, with a published price. Building the app costs UPAY nothing: our team built it, and there is no licence fee. All amounts are with 18% GST, $1 = ₹93.53 (31 December 2026), prices read on 1 January 2027.
+Only bills that really come, with a published price. These are the costs of running the app. All amounts are with 18% GST, $1 = ₹93.53 (31 December 2026), prices read on 1 January 2027.
 
 | One month, 10,000 donors | Price of the provider | How many | ₹ a month |
 |---|---|---|---|
