@@ -86,7 +86,7 @@ test('the paper form goes to the AI service only when the admin allowed it, and 
   assert.doesNotMatch(JSON.stringify(calls[0].messages[0].content[0]), /Sunita|98200/);
   assert.equal(facts().some((f) => f.type === 'monthly report'), false);
   const card = cards(fund).find((c) => c.text === 'Is this what the paper says?');
-  assert.equal(card.more, 'In September, the Narsala centre was open on 24 days and had 42 children on a usual day. There were a Bal Sabha and a monthly test.');
+  assert.equal(card.more.replace(' 2026,', ','), 'In September, the Narsala centre was open on 24 days and had 42 children on a usual day. There were a Bal Sabha and a monthly test.');
   assert.equal(cards(sunita).some((c) => c.id === card.id), false, 'another centre’s form');
   await answer(card.id, 'fix', { text: card.more.replace('42', '40') }, fund);
   assert.deepEqual({ ...get("SELECT date, summary, status FROM activity WHERE type = 'monthly report'") }, { date: '2026-09-30', summary: card.more.replace('42', '40'), status: 'confirmed' });

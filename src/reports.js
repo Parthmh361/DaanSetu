@@ -1,12 +1,13 @@
 // Impact reports and appeals: the app writes one checked draft per centre and quarter, staff approve them once, then code makes them personal.
 import { ideas, findIdeas, ideaPurpose, ideaPeople, ideaText, segmentOf } from './ideas.js';
-import { all, get, run, tx, audit, istDay, donationsOf, rootOf, MINE, DEMO } from './db.js';
+import { all, get, run, tx, audit, setting, saveSetting, istDay, donationsOf, rootOf, MINE, DEMO } from './db.js';
 import { numbers, checkSentence, possibleNames, niceDate } from './text.js';
 import { writeStory, writeAppeal } from './ai.js';
 import { photoFile, childNames } from './activities.js';
 import { queue, sendSaved, whyNot } from './outbox.js';
 import { sendReceipt, sendDue } from './chat.js';
-import { wa } from './whatsapp.js';
+import { wa, transport } from './whatsapp.js';
+import { can } from './auth.js';
 import { reportPdf } from './pdf.js';
 import { inr, clean, UserError } from './payments.js';
 import { spending, addUp, lastDay } from './ledger.js';
@@ -48,6 +49,14 @@ function moneyRecords(centreId, cycle, rows) {
       summary: `From ${months(cycle)}, money for ${name} went to ${list(addUp(mine, 'label').slice(0, 3).map((l) => l.name))}${!centreId && centres > 1 ? ` at ${centres} centres` : ''}.` };
   });
 }
+// For each cause a donor can give for: every kind of activity, counted here, and what we published about it ourselves, word for word.
+function byCause(centreId, cycle, rows) {
+  const names = childNames(centreId, true), fine = (t) => t && !strange(t).length && !checkSentence(t, new Set(numbers(t).map((n) => n.value)), names, false, true).length;
+  return Object.fromEntries([...Map.groupBy(rows.filter((r) => r.cause && r.type !== MONTH), (r) => r.cause)].map(([cause, l]) => {
+    const kinds = [...Map.groupBy(l.filter((r) => !r.source_url), (r) => r.type)].sort((a, b) => b[1].length - a[1].length).map(([kind, k]) => (k.length < 2 ? one(kind) : `${k.length} ${several(kind)}`));
+    return [cause, { counted: kinds.length ? `For ${cause}, ${centreId ? theCentre(l[0].centre) : 'our centres'} recorded ${list(kinds)} from ${months(cycle)}.` : null, news: l.filter((r) => r.source_url && fine(r.summary)).slice(0, 6).map((r) => ({ id: r.id, text: r.summary })) }];
+  }));
+}
 function factsFor(centreId, cycle) {
   const rows = records(centreId, cycle), picked = [], spent = spending(...range(cycle), centreId).filter((r) => r.cause), money = moneyRecords(centreId, cycle, spent);
   picked.push(...rows.filter((r) => r.source_url).slice(0, 6)); // what the NGO has published itself must not be crowded out by hundreds of messages
@@ -56,6 +65,7 @@ function factsFor(centreId, cycle) {
   const own = rows.filter((r) => r.type !== MONTH && !r.source_url), counts = own.map((r) => r.child_count).filter(Boolean), roll = get('SELECT sum(children) AS n FROM centre WHERE ? IS NULL OR id = ?', centreId, centreId).n;
   return {
     records: [...sumRecords(centreId, cycle, rows), ...picked.sort((a, b) => a.date.localeCompare(b.date)), ...money],
+    causes: byCause(centreId, cycle, rows),
     glance: {
       ...(roll && { [centreId ? 'Children at this centre' : 'Children at our centres']: roll.toLocaleString('en-IN') }),
       ...(counts.length && { 'Activities recorded': own.length.toLocaleString('en-IN'), 'Different kinds of activity': String(new Set(own.map((r) => r.type)).size), 'Children on a usual day': String(middle(counts)) }),
@@ -208,7 +218,10 @@ export function editReport(id, sentences, by) {
   if (r.status !== 'draft') throw new UserError('Only a draft can be changed.');
   const next = (Array.isArray(sentences) ? sentences : []).map((s) => ({ text: clean(s?.text, 600), sources: (s?.sources ?? []).map(Number).filter((x) => known.has(x)) })).filter((s) => s.text);
   if (!next.length) throw new UserError('The text cannot be empty.');
-  run('UPDATE report SET sentences = ? WHERE id = ?', JSON.stringify(next), r.id);
+  // What staff took out must not come back through the list of the donor's cause.
+  const kept = new Set(next.flatMap((s) => s.sources)), out = new Set(r.sentences.flatMap((s) => s.sources).filter((x) => !kept.has(x)));
+  for (const c of Object.values(r.facts.causes ?? {})) c.news = c.news.filter((n) => !out.has(n.id));
+  run('UPDATE report SET sentences = ?, facts = ? WHERE id = ?', JSON.stringify(next), JSON.stringify(r.facts), r.id);
   audit(by, 'report.edit', `report:${r.id}`, { before: r.sentences.map((s) => s.text), after: next.map((s) => s.text) });
 }
 
@@ -219,11 +232,11 @@ export function audience(r) {
   if (r.kind === 'appeal') {
     return all("SELECT s.donor_id FROM score s WHERE s.action = ? AND EXISTS (SELECT 1 FROM consent WHERE donor_id = s.donor_id AND purpose = 'appeals' AND withdrawn_at IS NULL)", r.segment).map((x) => x.donor_id).filter((id) => !(ONCE.includes(r.segment) && askedFor(id, r.segment)) && !whyNot(id, 'appeal'));
   }
-  return all(`SELECT g.donor_id FROM received_donation g JOIN donor d ON d.id = g.donor_id WHERE g.received_at > ? AND d.opted_out_at IS NULL
+  return all(`SELECT g.donor_id FROM received_donation g JOIN donor d ON d.id = g.donor_id WHERE g.received_at > ? AND date(g.received_at) <= ? AND d.opted_out_at IS NULL
       AND (? IS NULL OR g.centre_id = ?)
       AND EXISTS (SELECT 1 FROM consent WHERE donor_id = g.donor_id AND purpose = 'updates' AND withdrawn_at IS NULL)
       AND g.donor_id NOT IN (SELECT coalesce(x.merged_into, x.id) FROM message m JOIN donor x ON x.id = m.donor_id WHERE m.cycle = ? AND m.status NOT IN ('failed','skipped')) GROUP BY g.donor_id ORDER BY max(g.received_at) DESC`, // who gave last hears first
-    YEAR(), r.centre_id, r.centre_id, r.cycle).map((x) => x.donor_id).filter((id) => !whyNot(id, 'update'));
+    YEAR(), range(r.cycle)[1], r.centre_id, r.centre_id, r.cycle).map((x) => x.donor_id).filter((id) => !whyNot(id, 'update'));
 }
 
 const appealText = (r, donorId) => r.sentences.map((s) => s.text).join(' ').replaceAll('{cause}', lastCause(donorId));
@@ -231,22 +244,57 @@ const appealText = (r, donorId) => r.sentences.map((s) => s.text).join(' ').repl
 const usual = (donorId) => { const paid = donationsOf(donorId).map((g) => g.paise).sort((a, b) => a - b); return !paid.length ? '' : paid.length === 1 ? `\n\nLast time you gave ${inr(paid[0])}. Any amount helps.` : `\n\nYou usually give about ${inr(paid[Math.floor((paid.length - 1) / 2)])}. Any amount helps.`; };
 const lastCause = (donorId) => { const c = donationsOf(donorId).at(-1)?.cause; return c && !NEEDED_MOST.test(c) ? c : 'our centres'; };
 export const donateLink = () => (process.env.PUBLIC_URL?.startsWith('https://') ? process.env.PUBLIC_URL : wa.number ? `https://wa.me/${wa.number}?text=Donate` : null);
+// What a donor gave in the year before today, up to the end of the report's quarter: a later donation cannot have supported what the report tells.
+const givenBefore = (r, donorId) => donationsOf(donorId, YEAR()).filter((g) => g.received_at.slice(0, 10) <= range(r.cycle)[1]);
+// Everything from the quarter for the causes this donor gave for. Without such a cause, or without news for it, the whole story.
+function storyFor(r, causes) {
+  const mine = causes.map((c) => r.facts.causes?.[c]).filter(Boolean), of = new Map(r.facts.records.map((x) => [x.id, x.cause]));
+  const own = r.sentences.filter((s) => s.sources?.length && s.sources.every((x) => causes.includes(of.get(x)))).map((s) => s.text);
+  const story = [...new Set([...mine.map((c) => c.counted).filter(Boolean), ...own, ...mine.flatMap((c) => c.news.map((n) => n.text))])];
+  return story.length ? story : r.sentences.map((s) => s.text);
+}
 // The donor's own lines are written here by code, never by AI: name, amount, date, cause and centre.
 export function personal(r, donorId) {
   const d = get('SELECT * FROM donor WHERE id = ?', donorId), hello = `Namaste${d.name && !(d.anonymous && d.name === 'Anonymous') ? ` ${d.name}` : ''},`;
   if (r.kind === 'appeal') return { body: `${hello}\n\n${appealText(r, donorId)}${r.segment === 'autopay' ? '' : usual(donorId)}${donateLink() && r.segment !== 'autopay' ? `\n\nTo give: ${donateLink()}` : ''}\n\n_Send STOP and we will not ask again._`, name: d.name };
-  const donations = donationsOf(donorId, istDay(Date.now() - 365 * 864e5));
+  const donations = givenBefore(r, donorId);
   const here = donations.filter((g) => g.centre_id !== null && g.centre_id === r.centre_id), mine = here.length ? here : donations, last = mine.at(-1), total = mine.reduce((n, g) => n + g.paise, 0);
   const causes = [...new Set(mine.map((g) => g.cause).filter((c) => c && !NEEDED_MOST.test(c)))], centre = r.centre ? (/cent(re|er)\b/i.test(r.centre) ? r.centre : `${r.centre} centre`) : null;
   // "Supported" is all we may claim: donations are pooled, so no amount is tied to a child or a class.
   const what = here.length ? `the ${centre}` : causes.length ? `${causes.join(' and ')} at ${ORG}` : `the work of ${ORG}`;
   const donationLine = `${mine.length > 1 ? `Your ${mine.length} donations since ${niceDate(mine[0].received_at)}, ${inr(total)} in total,` : `Your donation of ${inr(last?.paise ?? 0)} on ${niceDate(last?.received_at ?? istDay())}`} supported ${what}.`
     + (last?.dedication ? ` You gave "${last.dedication}".` : '');
-  const story = r.sentences.map((s) => s.text), end = `Thank you for being part of this.\n\n_You get this because you agreed to news from us. Send STOP to end it._`;
+  const story = storyFor(r, causes), end = `Thank you for being part of this.\n\n_You get this because you agreed to news from us. Send STOP to end it._`;
   let used = story.length;
   const body = () => `${hello}\n\n${donationLine}\n\n${story.slice(0, used).join(' ')}${used < story.length ? ' The full report is in the PDF.' : ''}\n\n${end}`;
   while (body().length > 1000 && used > 1) used--; // WhatsApp allows 1,024 characters under a document
   return { body: body(), hello, donationLine, story, name: d.name, what, title: here.length ? `Your donation supported the ${centre}` : centre ? `News from the ${centre}` : `News from ${ORG}` };
+}
+
+// The newest approved report that fits this donor: one they were sent, or else the one for all centres. Null when nothing they gave falls into its time.
+export function latestReport(donorId) {
+  const row = get(`SELECT r.id FROM report r WHERE r.kind = 'story' AND r.status = 'approved' AND (r.centre_id IS NULL OR EXISTS (SELECT 1 FROM message m WHERE m.report_id = r.id AND m.cycle IS NOT NULL AND m.donor_id ${MINE} AND m.status NOT IN ('failed','skipped')))
+    ORDER BY r.cycle DESC, r.centre_id IS NULL, r.id DESC LIMIT 1`, donorId, donorId), r = row && getReport(row.id);
+  return r && givenBefore(r, donorId).length ? r : null;
+}
+// The approved quarter as a PDF for the team, by WhatsApp, once to everybody who may approve. Nothing in it names a donor.
+export async function teamReport(now = Date.now()) {
+  const hour = new Date(now + 330 * 60e3).getUTCHours(), last = get("SELECT id FROM report WHERE kind = 'story' AND status = 'approved' AND centre_id IS NULL AND decided_at > datetime('now', '-14 days') ORDER BY cycle DESC, id DESC LIMIT 1");
+  if (!last || hour < 9 || hour > 17) return 0;
+  const kept = setting('teamReport'), done = kept?.report === last.id ? kept.to : [], team = all('SELECT * FROM staff WHERE active = 1 AND phone IS NOT NULL').filter((s) => can(s, 'approve') && !done.includes(s.phone));
+  if (!team.length) return 0;
+  const r = getReport(last.id), came = get('SELECT count(DISTINCT donor_id) AS n, coalesce(sum(paise), 0) AS paise FROM received_donation WHERE date(received_at) BETWEEN ? AND ?', ...range(r.cycle)), name = cycleName(r.cycle);
+  const got = `${came.n.toLocaleString('en-IN')} ${came.n === 1 ? 'donor' : 'donors'} gave ${inr(came.paise)} from ${name}.`;
+  const file = { name: `${ORG} team report ${r.cycle}.pdf`.replace(/[^\w .-]/g, ''), data: await reportPdf({ org: ORG, title: 'Quarterly report for the team', period: name, greeting: 'All centres', donationLine: got, story: r.sentences.map((s) => s.text), glance: r.facts.glance, photos: r.facts.photos.map(photoFile).filter(Boolean),
+    note: 'Put together by the app from what the centres and the website recorded. The Word file with all tables is on the page Reports.', footer: `${ORG}${DEMO ? `. ${DEMO}` : ''}` }) };
+  let sent = 0;
+  for (const s of team) {
+    try { await transport.send({ phone: s.phone, open: false }, { text: `Namaste ${s.name}, the report for ${name} is on its way to the donors. This copy is for you.\n\n${got}`, file, template: { name: 'team_report', values: [s.name, name] } }); } catch (e) { console.error('Team report not sent:', e.message); continue; } // tried again in an hour
+    done.push(s.phone);
+    saveSetting('teamReport', { report: last.id, to: done });
+    sent++;
+  }
+  return sent;
 }
 
 export async function personalPdf(r, donorId) {

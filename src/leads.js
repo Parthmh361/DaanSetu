@@ -40,7 +40,7 @@ function fromPartners() {
 // ---------- CSR news ----------
 // shortcut: one news site. Of those looked at on 26 Dec 2026 only this one has an open feed and no rule against reading it; add others here after reading their terms
 const NEWS = { name: 'The CSR Journal', feed: 'https://thecsrjournal.in/wp-json/wp/v2/posts?per_page=30&categories=4023,3970&_fields=id,date,link,title,content' };
-const GIVES = /\b(?:csr|foundation|donat\w*|philanthrop\w*)\b/i, FITS = /\b(?:educat\w*|schools?|child\w*|students?|girls?|youth|skill\w*|literacy|learning|women|health|nutrition|shiksha)\b/i, NOT = /\b(?:how|why|exam\w*|scholarship|prize|court|minister)\b|[^\x20-\x7e’‘“”–—₹]/i;
+const GIVES = /\b(?:csr|foundation|donat\w*|philanthrop\w*|charity|fundrais\w*|volunteer\w*|marathons?)\b/i, FITS = /\b(?:educat\w*|schools?|child\w*|students?|girls?|youth|skill\w*|literacy|learning|women|health|nutrition|shiksha)\b/i, NOT = /\b(?:how|why|exam\w*|scholarship|prize|court|minister)\b|[^\x20-\x7e’‘“”–—₹]/i;
 export async function readFundNews() {
   const places = [...new Set(all('SELECT city FROM centre WHERE city IS NOT NULL').map((c) => c.city.toLowerCase()))], from = inDays(-365);
   for (const p of await web.read(NEWS.feed)) {

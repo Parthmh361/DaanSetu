@@ -265,3 +265,28 @@ test('a payment on the NGO’s own Razorpay page is recorded once, and its donor
   assert.deepEqual({ ...get("SELECT g.amount_paise, g.status, d.phone, d.email FROM donation g JOIN donor d ON d.id = g.donor_id WHERE g.gateway_id = 'pay_OwnPage0000001'") }, { amount_paise: 25000, status: 'received', phone: '919820000051', email: null });
   if (first.paid) { out = []; await chat.thank(first.paid); assert.match(out[0].text, /received your donation of \*₹250\*/); }
 });
+
+test('"report" brings the donor’s own PDF; without one, or with a withdrawn one, an honest answer', async () => {
+  const R = await import('../src/reports.js'), phone = '919820000077', ravi = from(phone), last = R.lastCycle(), day = R.range(last)[0];
+  assert.match(await ravi('report'), /do not see any donations/, 'a stranger gets the menu');
+  const d = get('SELECT id FROM donor WHERE phone = ?', phone)?.id ?? Number(run("INSERT INTO donor(name, phone) VALUES ('Ravi', ?)", phone).lastInsertRowid);
+  const give = (at) => run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, status, received_at) VALUES (?,40000,'upi','whatsapp','Child Education','received',?)", d, `${at} 10:00:00`);
+  const report = () => Number(run("INSERT INTO report(kind, cycle, sentences, facts, status, written_by) VALUES ('story', ?, ?, ?, 'approved', 'test')", last, JSON.stringify([{ text: 'The children built a model of the water cycle.', ids: [] }]), JSON.stringify({ records: [], glance: {}, photos: [] })).lastInsertRowid);
+  const first = report();
+  give(istDay());
+  assert.match(await ravi('report'), /no report for your donations yet[^]*₹400/, 'a donation made after the quarter is not in its report');
+  assert.equal(out[0].file, undefined);
+  give(day);
+  for (const words of ['Report', 'send my report please', 'meri report bhejo']) {
+    assert.match(await ravi(words), /Your donation of ₹400 on [^]*supported[^]*water cycle/, words);
+    assert.equal(out[0].file.data.subarray(0, 4).toString(), '%PDF');
+  }
+  await ravi('my donations');
+  await ravi('1');
+  assert.ok(out[0].file, 'also as a tap under the list of donations');
+  R.correctReport(first, 'The day was wrong.', 'test');
+  assert.match(await ravi('report'), /no report for your donations yet/);
+  report();
+  await ravi('I want to report a problem');
+  assert.equal(out[0].file, undefined, 'a complaint is no request for the PDF');
+});

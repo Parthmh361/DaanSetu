@@ -16,6 +16,7 @@ import { newActivity, readText, getActivity, setFields, withCause, missing, conf
 import { canStorePan } from './secure.js';
 import { donationState, donationToken } from './ledger.js';
 import { ai, sortDonorMessage } from './ai.js';
+import { latestReport, personal, personalPdf } from './reports.js';
 
 const env = process.env, ORG = env.ORG_NAME || 'UPAY';
 export const site = () => (env.PUBLIC_URL?.startsWith('https://') ? env.PUBLIC_URL : null); // a phone cannot open http://localhost
@@ -55,6 +56,8 @@ incoming.message = async (m) => {
 const MENU = [opt('give', 'Donate'), opt('status', 'My donations'), opt('ask', 'Ask a question')];
 const menu = (c, text = `🙏 Namaste! Welcome to *${ORG}*. How can I help?\n\nYou can also just type, for example: *500 for education*`) => reply(c, { text, options: MENU });
 const YES = /^(?:y|yes|yeah|haa?n|ha|ji|ok|okay|sure|confirm|theek|thik|send)\b/i, NO = /^(?:n|no|nahi+n?|cancel|rehne do|later)\b/i;
+// Only when the whole message asks for it: "I want to report a problem" goes to a person.
+const REPORT = /^\W*(?:please )?(?:send (?:me )?)?(?:my |the |meri |mera )?report(?: please| bhejo| bhej do| do)?\W*$/i;
 
 async function donorSays(c) {
   const { m, state: s } = c, tap = tapped(m, s.options), day = istDay();
@@ -70,6 +73,7 @@ async function donorSays(c) {
   const causes = setting('causes'), read = readDonor(m.text, causes), ref = paymentRef(m.text);
   if (read.intent === 'stop' || read.intent === 'start') return DO[read.intent](c);
   if (ref) return claimed(c, ref);
+  if (REPORT.test(m.text)) return sendReport(c);
   if (s.ask === 'confirm' && YES.test(m.text)) return onTap(c, 'yes');
   if (s.ask === 'confirm' && NO.test(m.text)) return onTap(c, 'no');
   if (/^\s*pay\b/i.test(m.text) && c.donorId && openDue(c.donorId)) return onTap(c, 'pay');
@@ -122,10 +126,10 @@ const DO = {
     if (last && last.received_at > istDay(Date.now() - 2 * 864e5)) return reply(c, { text: `Yes, we have it: ${inr(last.amount_paise)} on ${niceDate(last.received_at)}${last.receipt_no ? `, receipt ${last.receipt_no}` : ''}. Thank you!` });
     return handOver(c, 'Says they paid', 'Thank you! I cannot find an open payment request for this number. A team member will check and reply here.');
   },
-  status(c) {
+  status(c, { note = '' } = {}) {
     const rows = c.donorId ? donorHistory(c.donorId) : [];
     if (!rows.length) return menu(c, 'I do not see any donations from this number yet.');
-    return reply(c, { text: 'Your recent donations:\n' + rows.map((g) => `• ${inr(g.amount_paise)}${g.cause ? ` for ${g.cause}` : ''}, ${niceDate(g.received_at)}${g.status === 'refunded' ? ' (refunded)' : whereIs(g.id)}${g.receipt_no ? `\n   Receipt ${g.receipt_no}${g.token && site() ? `: ${site()}/r/${g.token}` : ''}` : ''}`).join('\n') });
+    return reply(c, { options: note ? undefined : [opt('report', 'My report')], text: note + 'Your recent donations:\n' + rows.map((g) => `• ${inr(g.amount_paise)}${g.cause ? ` for ${g.cause}` : ''}, ${niceDate(g.received_at)}${g.status === 'refunded' ? ' (refunded)' : whereIs(g.id)}${g.receipt_no ? `\n   Receipt ${g.receipt_no}${g.token && site() ? `: ${site()}/r/${g.token}` : ''}` : ''}`).join('\n') });
   },
   // No standing order with the bank: we remind, the donor pays. So nothing is ever taken without them.
   monthly(c, read = {}) {
@@ -140,6 +144,12 @@ const DO = {
 };
 DO.question = listFacts;
 
+// The donor's own report as a PDF, as soon as they ask. They asked, so this is an answer and no news: it goes without consent to news.
+async function sendReport(c) {
+  const r = c.donorId && latestReport(c.donorId);
+  if (!r) return DO.status(c, { note: 'There is no report for your donations yet. Reports are written after each quarter.\n\n' });
+  return reply(c, { text: personal(r, c.donorId).body, file: await personalPdf(r, c.donorId) });
+}
 // The answer to "what happened to my money?"
 function whereIs(donationId) {
   const { state } = donationState(donationId), word = { used: ', used', part: ', partly used', waiting: ', waiting to be used' }[state];
@@ -191,6 +201,7 @@ async function onTap(c, id) {
   if (what === 'no') { delete s.donation; delete s.ask; return reply(c, { text: 'No problem. Send a message here whenever you like.' }); }
   if (what === 'yes') return sendPayment(c);
   if (what === 'status') return DO.status(c);
+  if (what === 'report') return sendReport(c);
   if (what === 'ask') return listFacts(c);
   if (what === 'fact') { const f = verifiedFacts().find((x) => x.id === Number(value)); return f ? answer(c, f) : handOver(c, 'Question', NO_ANSWER); }
   if (what === 'person') return handOver(c, 'Question', NO_ANSWER);

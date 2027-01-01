@@ -9,7 +9,7 @@ import { thankAll, tellRefund, remindUnpaid, remindCentres, notifyAdmin } from '
 import { readInstagram } from './instagram.js';
 import { preparePosts } from './posts.js';
 import { closeInterrupted } from './outbox.js';
-import { sendNext, prepareAppeals, prepareQuarter } from './reports.js';
+import { sendNext, prepareAppeals, prepareQuarter, teamReport } from './reports.js';
 import { scoreDonors } from './growth.js';
 import { allocate } from './ledger.js';
 import { readWebsite } from './website.js';
@@ -60,6 +60,7 @@ every(3600, 'Birthdays', birthdaysAlone);
 every(600, 'Morning message', () => morning());
 every(1800, 'Autopilot', () => autopilot()); // it counts every donor afresh: 3 seconds with 30,000
 every(3600, 'Quarterly report', () => prepareQuarter()); // writes again only when new facts came in
+every(3600, 'Team report', () => teamReport());
 every(6 * 3600, 'Backup', () => { const f = backupNow(); if (f) console.log('Backup:', f); });
 every(3600, 'Donor scores', async () => { if (Date.now() - new Date(setting('model')?.at ?? 0) > 12 * 3600e3) { scoreDonors(); await prepareAppeals(); } });
 // A linked number that writes to many people quickly gets blocked by WhatsApp, so it goes slowly. The Cloud API is made for it.

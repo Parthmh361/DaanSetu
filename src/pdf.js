@@ -25,6 +25,7 @@ export function reportPdf({ org, title, period, greeting, donationLine, story, g
   const rows = Object.entries(glance);
   if (rows.length) {
     doc.moveDown(0.5);
+    if (doc.y + rows.length * 24 + 140 > doc.page.height) doc.addPage();
     let y = doc.y;
     doc.roundedRect(50, y, w, rows.length * 24 + 40, 8).fill(color.tint);
     doc.fillColor(color.navy).font('b').fontSize(12).text('What the centre recorded', 66, y + 10);

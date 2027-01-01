@@ -246,3 +246,37 @@ test('the quarter that ended writes itself: counted sentences, one approval, nob
   await R.prepareQuarter();
   assert.equal(R.quarterParts(last).some((r) => r.status === 'draft'), false, 'an approved report is not written again');
 });
+
+test('the team gets the approved report once; a failed send is tried again', async () => {
+  const day = R.range(R.lastCycle())[0], ten = Date.parse(`${istDay()}T04:30:00Z`), real = transport.send;
+  run("INSERT INTO staff(login, name, role, pass_hash, phone) VALUES ('f1', 'Fund', 'fundraising', 'x', '919830000011'), ('a1', 'Admin', 'admin', 'x', '919830000012'), ('c1', 'Centre', 'coordinator', 'x', '919830000013')");
+  gave(donor('Not in the PDF'), 0); run('UPDATE donation SET received_at = ? WHERE id = (SELECT max(id) FROM donation)', `${day} 10:00:00`);
+  out = [];
+  assert.equal(await R.teamReport(ten - 5 * 3600e3), 0, 'nobody is woken at night');
+  transport.send = async (to, m) => { if (to.phone === '919830000012') throw new Error('offline'); return real(to, m); };
+  assert.equal(await R.teamReport(ten), 1);
+  transport.send = real;
+  assert.equal(await R.teamReport(ten), 1);
+  assert.equal(await R.teamReport(ten), 0);
+  assert.deepEqual(out.map((m) => m.to), ['919830000011', '919830000012'], 'never a coordinator, never twice');
+  assert.match(out[0].text, /donors? gave ₹/);
+  assert.doesNotMatch(out[0].text, /Not in the PDF/);
+  assert.equal(out[0].file.data.subarray(0, 4).toString(), '%PDF');
+});
+
+test('a donor reads everything from the cause they gave for, and nothing from another one', async () => {
+  const q = R.cycleOf(istDay(Date.parse(R.range(R.lastCycle())[0]) - 864e5)), month = R.range(q)[0].slice(0, 7), add = (day, type, cause, summary = null) => id(run("INSERT INTO activity(centre_id, date, type, cause, raw_text, status, summary, source_url) VALUES (?,?,?,?,'x','confirmed',?,?)", nagpur, `${month}-${day}`, type, cause, summary, summary && `https://upay.example/${day}`));
+  const water = 'The children built a model of the water cycle.', fair = 'The children showed 12 experiments at a science fair.', eyes = 'A doctor tested the eyes of 30 children.';
+  for (const day of [10, 11, 12]) add(day, 'maths class', 'Child Education');
+  add(13, 'test', 'Child Education'); add(14, 'news', 'Child Education', water); const gone = add(15, 'news', 'Child Education', fair); add(16, 'news', 'Health', eyes);
+  const r = R.getReport(await R.draftReport(null, q, 'fund')), give = (cause) => { const d = donor('Reader'); gave(d, 0, 400, { cause }); run("UPDATE donation SET received_at = ? WHERE donor_id = ?", `${month}-10 10:00:00`, d); return d; };
+  const story = (cause, x = r) => R.personal({ ...x, cycle: q }, give(cause)).story;
+  assert.equal(story('Child Education')[0], 'For Child Education, our centres recorded 3 maths classes and a test from ' + R.cycleName(q).replace(/ \d+$/, '.'));
+  assert.ok([water, fair].every((t) => story('Child Education').filter((s) => s === t).length === 1));
+  assert.ok(!story('Child Education').includes(eyes));
+  assert.ok(story('Health').includes(eyes) && !story('Health').includes(water));
+  assert.deepEqual(story('Wherever it is needed most'), r.sentences.map((s) => s.text), 'without a cause, the whole story');
+
+  R.editReport(r.id, r.sentences.filter((s) => !s.sources.includes(gone)), 'fund');
+  assert.ok(!story('Child Education', R.getReport(r.id)).includes(fair), 'what staff took out stays out');
+});

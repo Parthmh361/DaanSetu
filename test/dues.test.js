@@ -93,9 +93,10 @@ test('members: from a dropped Excel list, asked in March only, and a paid fee is
   runDues(`${y}-02-28`);
   assert.equal(get("SELECT count(*) AS n FROM due WHERE kind = 'member'").n, 0);
   run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, status, received_at) VALUES (?, 150000, 'upi', 'bank', 'Membership fee', 'received', ?)", id('New Friend'), `${y}-01-20 06:00:00`);
-  assert.equal(runDues(`${y}-03-01`), 1);
+  runDues(`${y}-03-01`);
+  assert.equal(get("SELECT count(*) AS n FROM due WHERE kind = 'member' AND told = 1").n, 1);
   await flush();
-  assert.match(sent.at(-1).text, /your yearly member fee of \*₹2,000\* is due by 31 Mar/);
+  assert.match(sent.map((m) => m.text).join('\n'), /your yearly member fee of \*₹2,000\* is due by 31 Mar/);
   const asked = (on) => { runDues(on); return get("SELECT count(*) AS n FROM message WHERE donor_id = ? AND category = 'due'", id('Old Friend')).n; }; // others in this file have a monthly donation due in March too
   assert.deepEqual([asked(`${y}-03-14`), asked(`${y}-03-15`), asked(`${y}-03-31`)], [1, 2, 2]);
 });

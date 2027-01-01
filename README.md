@@ -86,6 +86,7 @@ Everything else needs no key. The website addresses are on the Settings page. Th
 | `centre_reminder` | Utility | Namaste! We have no update from {{1}} for {{2}} days. Please type what happened, for example: aaj 42 bachche aaye, maths test hua |
 | `reminder` | Utility (Meta may move it to Marketing) | Namaste {{1}}, {{2}} |
 | `going_out` | Utility | Good morning {{1}}. Tomorrow at this time I send: {{2}}. Reply STOP to stop all of it, or STOP and the number to stop one. |
+| `team_report` | Utility, document header | Namaste {{1}}, the report for {{2}} is on its way to the donors. This copy is for you. |
 | `questions` | Utility | Good morning {{1}}, {{2}} questions about donations wait for your answer. Reply to this message to see the first one. |
 | `week` | Utility | Good morning {{1}}. Last week: {{2}} |
 

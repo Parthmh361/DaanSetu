@@ -43,7 +43,11 @@
 - Numbers, names, dates and money are filled in by code. AI only joins the facts into sentences, and code compares every number with the records.
 - A child's known name, a number that is not in the records, or a claim such as "all the children" blocks a report.
 - One preview covers all centres together. Nobody gets two reports for one quarter.
+- The quarterly report goes out by itself and follows the cause the donor gave for: every kind of activity counted by code, and up to six sentences from our own website or Instagram word for word. Who gave "wherever it is needed most", or for a cause without news, gets the whole story.
 - Handwriting is easy to misread, so a person confirms what was read from a paper report.
+
+- A donor who types "report" gets their own PDF at once, also without having agreed to news, because they asked for it. It counts only donations made before the end of that quarter.
+- Everybody who may approve gets the approved report as a PDF on WhatsApp, once, between 9 and 18 o'clock. It names no donor.
 
 **New funds** (`src/leads.js`)
 - One new company at a time, at most two answers a day. Every "yes" gets a date, and the app asks again on that day.
