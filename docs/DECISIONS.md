@@ -208,18 +208,18 @@ The first rows can be shown live. The last two are estimates.
 
 ### Costs
 
-Only bills that really come, with a published price. Building the app costs UPAY nothing: our team built it, and there is no licence fee. All amounts are with 18% GST, $1 = ₹92.89 (24 December 2026), prices read on 1 January 2027.
+Only bills that really come, with a published price. Building the app costs UPAY nothing: our team built it, and there is no licence fee. All amounts are with 18% GST, $1 = ₹93.53 (31 December 2026), prices read on 1 January 2027.
 
 | One month, 10,000 donors | Price of the provider | How many | ₹ a month |
 |---|---|---|---|
 | WhatsApp: news, reports, reminders | ₹0.8631 a message ([Meta's rate card for India](https://developers.facebook.com/docs/whatsapp/pricing), from 1 October 2026) | 24,000 a year: "has been used" to 10,000 donors, four reports to 3,000, 2,000 reminders | 2,037 |
 | WhatsApp: receipts and replies | ₹0.115 a message, 1,000 replies a month free (same rate card) | 10,000 receipts a year, 2,000 replies a month | 249 |
-| Server in Mumbai with 2 GB | [$12 a month](https://aws.amazon.com/lightsail/pricing/) | 1 | 1,315 |
-| AI, paid plan | [$0.33 to $4.00 a million tokens](https://console.groq.com/docs/models) | about 30 million a year, see below | 164 |
+| Server in Mumbai with 2 GB | [$12 a month](https://aws.amazon.com/lightsail/pricing/) | 1 | 1,324 |
+| AI, paid plan | [$0.33 to $4.00 a million tokens](https://console.groq.com/docs/models) | 67 million a year cost about ₹369 a month; the whole limit of $5 is in the price, see below | 552 |
 | Backup copy outside the server | [$0.05 a GB](https://aws.amazon.com/lightsail/pricing/) | 20 GB | 110 |
-| **Together** | | | **3,875, about ₹3,900** |
+| **Together** | | | **4,272, about ₹4,300** |
 
-That is ₹46,500 a year. The prices are published, the numbers of messages are our assumption. Messages cost ₹2.74 a donor and year, the rest ₹19,100 a year. With 30,000 donors it is about ₹8,900 a month: three times the messages, twice the AI, the same server.
+That is ₹51,300 a year. The prices are published, the numbers of messages are our assumption. Messages cost ₹2.74 a donor and year, the rest ₹23,800 a year. With 30,000 donors it is about ₹9,700 a month: three times the messages, an AI limit of $10, the same server.
 
 **Not in the amount:**
 
@@ -228,9 +228,23 @@ That is ₹46,500 a year. The prices are published, the numbers of messages are 
 - One security test from outside. We advise it before real donor data goes in. One supplier lists [₹25,000 to ₹60,000 for a small web application](https://www.wattlecorp.com/vapt-cost-in-india/).
 - A web address: a part of upayngo.org is enough, for example donate.upayngo.org.
 
-**Why AI costs so little.** It only reads and writes short texts; payments, receipts, matching and counting are plain code. Our count for a year, with the real size of our requests: 10,000 unclear donor messages, 7,200 updates from 46 centres, 3,650 questions of staff, 1,800 company pages, 900 reports, posts and requests. Together 19.7 million tokens in and 9.1 million out with `gpt-oss-120b` at [$0.33 and $0.71 a million](https://console.groq.com/docs/models), about $13. Photos, 552 paper reports and 1,000 from our own website, with `qwen3.8-27b` at $0.80 and $4.00, about $5. That is $18, or about ₹2,000 with GST. The numbers of messages and the length of the answers are our assumptions. If we are wrong, a fixed limit of $5 a month holds, and fixed texts take over. The free plan is only for trials: 100 requests a day are too few on busy days, and nobody promises that it stays.
+**AI, tokens in and out.** The heavy case for a year: every donor reply goes through AI, and every report is written twice. Payments, receipts, matching and counting are plain code and use no tokens.
 
-**Return in the example:** ₹1.0 to ₹8.8 lakh of extra donations against ₹46,500 of yearly costs, so ₹2.2 to ₹19 for every ₹1. With the smallest effect it pays for itself from about 2,700 first-time donors a year, with the middle one from about 800. An estimate, not a promise: if money donors do not react like blood donors, it is ₹0.
+| Job | Requests a year | Tokens in, each | Tokens out, each | $ a year |
+|---|---|---|---|---|
+| Donor replies, all of them | 24,000 | 900 | 400 | 13.94 |
+| Photos and paper reports | 2,100 | 2,300 | 1,200 | 13.94 |
+| Company pages for new funding | 3,000 | 3,000 | 500 | 4.04 |
+| Updates from 46 centres | 7,200 | 450 | 450 | 3.37 |
+| Quarterly reports, two tries | 800 | 6,000 | 1,500 | 2.44 |
+| Questions of the staff | 3,650 | 450 | 350 | 1.45 |
+| Facts from website and Instagram posts | 1,000 | 1,500 | 400 | 0.78 |
+| Captions and requests | 400 | 500 | 400 | 0.18 |
+| **Together** | 42,150 | 46.8 million | 19.9 million | **40.1** |
+
+Texts use `gpt-oss-120b` at [$0.33 and $0.71 a million tokens](https://console.groq.com/docs/models), in and out, photos `qwen3.8-27b` at $0.80 and $4.00 ([2,048 tokens a photo](https://console.groq.com/docs/vision)). The input was counted with the model's own tokenizer on the requests the app really builds, with room for more answers and records. The output is a high estimate, because thinking is billed too and no real key was used yet. $40.1 is ₹369 a month with GST. In the price stands the whole limit of $5 a month, ₹552; beyond it, fixed texts take over. The free plan is only for trials: 100 requests a day are too few for about 115.
+
+**Return in the example:** ₹1.0 to ₹8.8 lakh of extra donations against ₹51,300 of yearly costs, so ₹1.9 to ₹17 for every ₹1. With the smallest effect it pays for itself from about 3,300 first-time donors a year, with the middle one from about 1,000. An estimate, not a promise: if money donors do not react like blood donors, it is ₹0.
 
 ## 7. Situations
 
