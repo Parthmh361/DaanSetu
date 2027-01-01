@@ -28,7 +28,7 @@ function today() {
 }
 // The invitation goes only to those who agreed to requests and were not asked in the last 30 days; everybody else gets the greeting alone.
 const greeting = (d) => `Namaste${d.name ? ` ${d.name}` : ''},\n\nMany happy returns of the day from all of us at ${ORG}!${d.as === 'appeal' ? ` If you would like to celebrate with the children, you can make a birthday donation${donateLink() ? `: ${donateLink()}` : '.'}` : ''}\n\n_Send STOP and we will not write again._`;
-export function sendBirthdays(by = 'DaanSetu') {
+export function sendBirthdays(by = 'Sahayogi') {
   return tx(() => { const list = today(); for (const d of list) { queue({ donorId: d.id, category: d.as, body: greeting(d) }); audit(by, 'birthday.sent', `donor:${d.id}`); } return list.length; });
 }
 // Every hour, once staff allowed it, and not before nine in the morning.

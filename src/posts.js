@@ -60,7 +60,7 @@ export async function preparePosts() {
   if (!own && !quote.length) { run("INSERT INTO post(caption, source_url, status) VALUES ('', ?, 'no')", key); return 0; }
   const caption = [own ? written : quote.join(' '), !own && occasion && `${occasion.name[0].toUpperCase()}${occasion.name.slice(1)} is on ${dayName(occasion.day)}.`, `If you would like to support this work${site() ? `: ${site()}` : ', the link is on our page.'}`, words([ORG, first.cause, 'India'])].filter(Boolean).join('\n\n');
   const id = Number(run("INSERT INTO post(caption, source_url, media_id, theme, kind, status) VALUES (?,?,?,?,'IMAGE','draft')", caption, key, first.media, first.cause).lastInsertRowid);
-  audit(own ? 'AI' : 'DaanSetu', 'post.draft', `post:${id}`, { facts });
+  audit(own ? 'AI' : 'Sahayogi', 'post.draft', `post:${id}`, { facts });
   return id;
 }
 

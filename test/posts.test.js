@@ -63,7 +63,7 @@ test('a post is made only from news with a cleared photo, and is not posted twic
   assert.match(card.sample, /science room with 40 seats[^]*donate\.example\.org[^]*#UPAY/);
   assert.equal(await preparePosts(), 0, 'one at a time');
   calls = [];
-  await card.options[0].run({}, 'DaanSetu');
+  await card.options[0].run({}, 'Sahayogi');
   assert.match(calls.find(([p, q]) => p === '77/media' && q.post)[1].post.image_url, /^https:\/\/donate\.example\.org\/media\/\d+\?/);
   assert.deepEqual({ ...get('SELECT status, ig_id, permalink FROM post WHERE id = ?', n) }, { status: 'posted', ig_id: 'ig-new', permalink: 'https://www.instagram.com/p/NEW/' });
   await assert.rejects(publish(n), /out already/);

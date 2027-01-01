@@ -49,7 +49,7 @@ test('a day after a phone received the preview it goes out, once', async () => {
   assert.deepEqual([queued(), row().status], [12, 'gone']);
   await autopilot(tuesday + 25 * HOUR);
   assert.equal(queued(), 12);
-  assert.equal(get("SELECT decided_by FROM report WHERE kind = 'story'").decided_by, 'DaanSetu');
+  assert.equal(get("SELECT decided_by FROM report WHERE kind = 'story'").decided_by, 'Sahayogi');
 });
 
 test('STOP takes back what still waits, also after it went out, and only from staff who may', async () => {

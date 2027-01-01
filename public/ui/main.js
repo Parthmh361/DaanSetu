@@ -44,7 +44,7 @@ async function draw({ live = false, moved = false } = {}) {
     if (address !== location.hash || (live && text === onScreen)) return; // moved on meanwhile, or nothing new
     onScreen = text;
     title.textContent = page.heading?.(data) ?? page.title;
-    document.title = `${title.textContent} · DaanSetu`;
+    document.title = `${title.textContent} · Sahayogi`;
     main.replaceChildren(...[page.view(data, here)].flat(Infinity).filter(Boolean));
     if (moved) scrollTo(0, 0);
     if (moved || (!live && document.activeElement === document.body)) ((!moved && main.querySelector('[data-focus]')) || title).focus({ preventScroll: true });

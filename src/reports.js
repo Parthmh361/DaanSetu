@@ -140,7 +140,7 @@ export async function prepareQuarter(cycle = lastCycle(), patient = true) {
   for (const id of [...all('SELECT DISTINCT centre_id AS id FROM received_donation WHERE centre_id IS NOT NULL AND received_at > ?', YEAR()).map((c) => c.id), null]) {
     const facts = factsFor(id, cycle), now = latest(id, cycle);
     if (!facts.records.some((r) => !id || r.type !== MONEY) || now?.status === 'approved' || (now && (now.facts === JSON.stringify(facts) || (now.status === 'draft' && get("SELECT 1 FROM audit_log WHERE action = 'report.edit' AND target = ?", `report:${now.id}`))))) continue;
-    await draftReport(id, cycle, 'DaanSetu', patient);
+    await draftReport(id, cycle, 'Sahayogi', patient);
   }
 }
 // The newest text of each centre in one quarter. The one for all centres comes last: it is for everybody who is left.
@@ -190,14 +190,14 @@ export async function draftAppeal(purpose, by, idea) {
 export async function prepareAppeals() {
   run("UPDATE report SET status = 'rejected', note = 'Not sent within 30 days' WHERE kind = 'appeal' AND status = 'draft' AND created_at < datetime('now', '-30 days')"); // stopped or never answered: it must not block the next one
   for (const purpose of Object.keys(PURPOSE)) {
-    if (!useless(purpose) && !get("SELECT 1 FROM report WHERE kind = 'appeal' AND segment = ? AND created_at > datetime('now', '-30 days')", purpose) && audience({ kind: 'appeal', segment: purpose }).length > 4) await draftAppeal(purpose, 'DaanSetu');
+    if (!useless(purpose) && !get("SELECT 1 FROM report WHERE kind = 'appeal' AND segment = ? AND created_at > datetime('now', '-30 days')", purpose) && audience({ kind: 'appeal', segment: purpose }).length > 4) await draftAppeal(purpose, 'Sahayogi');
   }
   // One idea from our own records at a time; the same one not again for three months.
   findIdeas();
   if (get("SELECT 1 FROM report WHERE kind = 'appeal' AND segment LIKE '[%' AND (status = 'draft' OR created_at > datetime('now', '-30 days'))")) return;
   for (const idea of ideas().found) {
     const segment = segmentOf(idea);
-    if (!useless(segment) && !get("SELECT 1 FROM report WHERE segment = ? AND created_at > datetime('now', '-90 days')", segment) && audience({ kind: 'appeal', segment }).length > 4) return draftAppeal(segment, 'DaanSetu', idea);
+    if (!useless(segment) && !get("SELECT 1 FROM report WHERE segment = ? AND created_at > datetime('now', '-90 days')", segment) && audience({ kind: 'appeal', segment }).length > 4) return draftAppeal(segment, 'Sahayogi', idea);
   }
 }
 

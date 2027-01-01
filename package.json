@@ -1,9 +1,9 @@
 {
-  "name": "daansetu-bot",
+  "name": "sahayogi",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "DaanSetu for UPAY: donations by WhatsApp and web, one record per donor from every source, approved impact reports, and next steps for each donor.",
+  "description": "Sahayogi for UPAY: donations by WhatsApp and web, one record per donor from every source, approved impact reports, and next steps for each donor.",
   "engines": {
     "node": ">=22.13"
   },

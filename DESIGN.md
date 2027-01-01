@@ -1,5 +1,5 @@
 ---
-name: DaanSetu
+name: Sahayogi
 description: Donation pages and staff tool for UPAY, in the colours of UPAY's own logo
 colors:
   navy: "#14294a"
@@ -37,7 +37,7 @@ rounded:
   pill: "99px"
 ---
 
-# Design System: DaanSetu
+# Design System: Sahayogi
 
 ## Overview
 

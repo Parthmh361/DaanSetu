@@ -1,12 +1,12 @@
 # Connect an Instagram account
 
-For the person who sets up DaanSetu. It takes about 20 minutes. Use a **test account** before the jury; UPAY's own account comes later and needs UPAY's yes.
+For the person who sets up Sahayogi. It takes about 20 minutes. Use a **test account** before the jury; UPAY's own account comes later and needs UPAY's yes.
 
 Instagram forbids scraping, so the app uses Meta's official API with the account's own login. For an account of your own [no app review is needed](https://developers.facebook.com/documentation/instagram-platform/overview.md).
 
 ## 1. The account
 
-1. In the Instagram app, make a new account, for example for "DaanSetu test".
+1. In the Instagram app, make a new account, for example for "Sahayogi test".
 2. Open **Settings, Account type and tools, Switch to professional account**. Choose **Business** or **Creator**.
 3. Post two or three photos of your own, without people, each with one sentence about something that happened. The app reads them.
 
@@ -21,7 +21,7 @@ Instagram forbids scraping, so the app uses Meta's official API with the account
 
 Meta renames its menus now and then. Look for the same words if a button has moved.
 
-## 3. DaanSetu
+## 3. Sahayogi
 
 1. Open the file `.env` and add one line. Do not send the token to anybody and do not put it in a chat:
 

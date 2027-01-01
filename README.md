@@ -1,6 +1,6 @@
-# DaanSetu
+# Sahayogi
 
-DaanSetu runs an NGO's donor work by itself. One real event at a centre becomes a donor update, a public post and a company proposal, without anyone logging in. And it shows which messages brought donations.
+Sahayogi runs an NGO's donor work by itself. One real event at a centre becomes a donor update, a public post and a company proposal, without anyone logging in. And it shows which messages brought donations.
 
 **The autopilot.** What it writes goes to the team's WhatsApp as a preview. A day after a phone received it, it goes out, unless somebody replies STOP. Only what a person must decide becomes a question, on one page or on WhatsApp. One switch in the settings turns the autopilot off.
 

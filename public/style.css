@@ -1,4 +1,4 @@
-/* DaanSetu look, shared by the donate page, staff pages, receipts and poster. What each colour is for: DESIGN.md. */
+/* Sahayogi look, shared by the donate page, staff pages, receipts and poster. What each colour is for: DESIGN.md. */
 @font-face { font-family:"Anek"; src:url("/fonts/anek-latin.woff2") format("woff2"); font-weight:400 600; font-display:swap; ascent-override:100%; descent-override:36%; line-gap-override:0%; } /* the two overrides centre the letters in buttons and lines */
 :root {
   /* Every colour is written here and nowhere else. src/colors.js reads them for the PDF and Word files. Navy, orange and blue come from UPAY's logo. */

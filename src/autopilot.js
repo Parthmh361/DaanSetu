@@ -65,14 +65,14 @@ export async function autopilot(now = Date.now()) {
   if (!started) { run("UPDATE outgoing SET status = 'held', detail = 'The app was stopped while sending. Please check before sending again.' WHERE status = 'running'"); started = true; }
   if (!setting('autopilot')) return 0;
   forgetCards();
-  for (const c of quietCards()) try { await c.options[0].run({}, 'DaanSetu'); } catch (e) { console.error('Not saved by itself:', c.text, e.message); }
+  for (const c of quietCards()) try { await c.options[0].run({}, 'Sahayogi'); } catch (e) { console.error('Not saved by itself:', c.text, e.message); }
   const list = autoCards(), hour = new Date(now + 330 * 60e3).getUTCHours();
   note(list);
   let gone = 0;
   for (const c of list) {
     const row = rowOf(c);
     if (row.status !== 'waiting' || !row.seen_at || now < leavesAt(row)) continue;
-    try { await send(row, c, 'DaanSetu', now); gone++; } catch (e) { console.error('Autopilot held back:', row.text, e.message); }
+    try { await send(row, c, 'Sahayogi', now); gone++; } catch (e) { console.error('Autopilot held back:', row.text, e.message); }
   }
   if (hour >= 9 && hour < 18 && !sunday(now)) await preview(list.filter((c) => rowOf(c).status === 'waiting'), now);
   return gone;

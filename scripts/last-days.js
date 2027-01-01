@@ -94,7 +94,7 @@ export async function lastDays() {
 function requests() {
   const people = all("SELECT d.id FROM donor d WHERE d.type = 'individual' AND d.phone IS NOT NULL AND d.merged_into IS NULL AND d.opted_out_at IS NULL AND EXISTS (SELECT 1 FROM donation WHERE donor_id = d.id AND status = 'received') ORDER BY d.id DESC LIMIT 12000").map((d) => d.id), half = Math.floor(people.length / 2);
   for (const [i, [segment, asked, others]] of [['ask', 90, 10], ['winback', 15, 15]].entries()) {
-    const id = Number(run("INSERT INTO report(kind, segment, sentences, facts, status, decided_by, decided_at, created_at, written_by) VALUES ('appeal',?,'[]','{\"records\":[]}','approved','DaanSetu',?,?,'template')", segment, stamp(48), stamp(49)).lastInsertRowid);
+    const id = Number(run("INSERT INTO report(kind, segment, sentences, facts, status, decided_by, decided_at, created_at, written_by) VALUES ('appeal',?,'[]','{\"records\":[]}','approved','Sahayogi',?,?,'template')", segment, stamp(48), stamp(49)).lastInsertRowid);
     for (const [n, d] of people.slice(i * half, (i + 1) * half).entries()) {
       const left = n % 10 === 0;
       if (left) run('INSERT INTO unasked(report_id, donor_id, at) VALUES (?,?,?)', id, d, stamp(48));
