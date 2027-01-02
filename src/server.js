@@ -18,7 +18,7 @@ import { birthdaysAlone } from './birthdays.js';
 import { runDues } from './dues.js';
 import { morning } from './staff.js';
 import { autopilot } from './autopilot.js';
-import { alerts, registerSmsWebhook, phoneSilentMinutes } from './alerts.js';
+import { alerts, registerSmsWebhook, phoneSilentMinutes, watched } from './alerts.js';
 
 const { ADMIN_PASSWORD, UPI_VPA, SMS_WEBHOOK_KEY, PAN_KEY, PORT = 3000, WHATSAPP } = process.env;
 if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 8) throw new Error('Set ADMIN_PASSWORD (8+ chars) in .env');
@@ -32,11 +32,11 @@ closeInterrupted();
 
 // Runs again only after it has finished, so slow jobs never pile up.
 function every(seconds, name, job) {
-  const loop = async () => { try { await job(); } catch (e) { console.error(`${name} failed:`, e.message); } setTimeout(loop, seconds * 1000).unref(); };
+  const loop = async () => { await watched(name, job, notifyAdmin); setTimeout(loop, seconds * 1000).unref(); };
   setTimeout(loop, Math.min(seconds, 5) * 1000).unref();
 }
 every(10, 'Payment check', async () => thankAll(await recheck(20)));
-every(1800, 'Payment check', async () => thankAll(await recheck(2 * 24 * 60)));
+every(1800, 'Older payments', async () => thankAll(await recheck(2 * 24 * 60)));
 every(600, 'Reminders', remindUnpaid);
 every(6 * 3600, 'Centre reminders', () => setting('remindCentres') && remindCentres());
 every(3600, 'Money used', () => { tx(allocate); }); // donations that came in after their expense
@@ -85,4 +85,6 @@ app.listen(PORT, () => {
   console.log(`Donate page:     ${base}/\nStaff dashboard: ${base}/admin`);
 });
 registerSmsWebhook().catch((e) => { alerts.sms.status = 'error: ' + e.message; console.error('SMS phone:', e.message); });
-if (WHATSAPP !== 'off') connect().catch((e) => { wa.status = 'error'; console.error('WhatsApp failed to start:', e.message); });
+const link = () => connect().catch((e) => { wa.status = 'error'; console.error('WhatsApp failed to start:', e.message); });
+if (WHATSAPP !== 'off') link();
+if (WHATSAPP !== 'off' && cloudOn()) every(300, 'WhatsApp', link); // a key can end, and the first try can fail; a linked number reconnects by itself

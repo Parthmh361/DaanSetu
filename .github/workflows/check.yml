@@ -1,0 +1,25 @@
+# On every push: all tests, then the real image is built and must answer.
+name: check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          DB_PATH: ":memory:"
+      - run: npm audit --omit=dev --audit-level=high
+      - run: docker build -t sahayogi .
+      - name: The image starts and shows the donate page
+        run: |
+          docker run -d --name app -p 3000:3000 -e ADMIN_PASSWORD=only-for-this-check -e WHATSAPP=off -e UPI_VPA=demo@example sahayogi
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://localhost:3000/api/config || { docker logs app; exit 1; }

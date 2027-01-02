@@ -178,6 +178,18 @@ test('year-end list: one line per donor and way of paying, with the PAN and what
   assert.ok(get("SELECT 1 FROM audit_log WHERE action = 'pan.export' AND target = 'year:2025'"));
 });
 
+test('Today shows the money of 14 days to the office and never to a coordinator, and what worked only to those who decide', async () => {
+  const before = (await api('fund', '/api/today')).days;
+  const donor = Number(run("INSERT INTO donor(name) VALUES ('Bar Test')").lastInsertRowid);
+  run("INSERT INTO donation(donor_id, amount_paise, method, channel, cause, status, received_at) VALUES (?,70000,'upi','razorpay','Child Education','received',datetime('now')), (?,30000,'upi','razorpay','Child Education','received',datetime('now','-20 days'))", donor, donor);
+  const { days, worked } = await api('fund', '/api/today'), last = days.at(-1);
+  assert.deepEqual([days.length, last.day, last.paise - before.at(-1).paise], [14, istDay(), 70000]);
+  assert.deepEqual(days.slice(0, -1), before.slice(0, -1)); // the donation of 20 days ago is outside
+  assert.ok(Array.isArray(worked.posts) && Array.isArray(worked.asked));
+  const [books, centre] = [await api('accounts', '/api/today'), await api('sunita', '/api/today')];
+  assert.deepEqual([books.days.length, books.worked, centre.days, centre.worked, centre.today], [14, null, null, null, null]);
+});
+
 test('a coordinator types what happened, answers what is missing, and sees only their own centre; photos open only with a signed link', async () => {
   const cards = async (who) => (await api(who, '/api/today')).cards, tap = (who, id, choice, more) => api(who, `/api/cards/${encodeURIComponent(id)}`, { choice, ...more });
   await api('sunita', '/api/say', { text: 'bachche aaye, maths test hua, Meena first' });

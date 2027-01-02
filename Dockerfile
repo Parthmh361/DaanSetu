@@ -6,7 +6,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY src ./src
 COPY public ./public
 COPY assets ./assets
-COPY data/backtest.json ./data/backtest.json
+COPY data/*.json data/*.jpg ./data/
 COPY scripts ./scripts
 RUN mkdir -p /data && chown node:node /data
 USER node

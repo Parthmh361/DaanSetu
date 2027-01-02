@@ -1,5 +1,5 @@
 // Sign-in, the menu, and changing between pages. A page is { title, load(at), view(data, at) }.
-import { app, api, h, btn, card, field, values, can } from './ui.js';
+import { app, api, h, btn, card, field, values, can, icon } from './ui.js';
 import today from './today.js';
 import { people, person } from './people.js';
 import { reports, report } from './reports.js';
@@ -60,7 +60,7 @@ async function start() {
   try { app.me = await api('/api/me'); } catch { return; } // signedOut() below has shown the sign-in form
   const menu = menuOf();
   document.body.className = 'app';
-  root.replaceChildren(h('div.side', wordmark(), app.me.demo && h('p.badge.warn', { title: app.me.demo }, 'Made-up data'), menu.length > 1 && h('nav', { 'aria-label': 'Main' }, menu.map(([id, name]) => h('a', { href: `#${id}` }, name))),
+  root.replaceChildren(h('div.side', wordmark(), app.me.demo && h('p.badge.warn', { title: app.me.demo }, 'Made-up data'), menu.length > 1 && h('nav', { 'aria-label': 'Main' }, menu.map(([id, name]) => h('a', { href: `#${id}` }, icon(id), name))),
     h('div.who', h('a', { href: '#account' }, app.me.name), h('button', { type: 'button', onclick: async () => { await api('/api/logout', {}); app.me = null; signIn(''); } }, 'Sign out'))), h('div.work', h('div.bar', title), main));
   await draw({ moved: true });
 }

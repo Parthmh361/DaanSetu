@@ -6,6 +6,19 @@ import { toPaise } from './payments.js';
 
 export const alerts = { sms: { status: 'off', lastAt: null, lastPing: null } };
 
+// Background jobs that fail. One bad answer is normal; after 15 minutes without success the admin hears about it once, and it stays on the page Today until it works again.
+export const broken = new Map();
+export async function watched(name, job, tell, now = Date.now()) {
+  try { await job(); broken.delete(name); } catch (e) {
+    console.error(`${name} failed:`, e.message);
+    const b = broken.get(name) ?? { since: now, told: false };
+    broken.set(name, b);
+    if (b.told || now - b.since < 15 * 60e3) return;
+    b.told = true;
+    await tell(`The job “${name}” has been failing for a while: ${e.message}`);
+  }
+}
+
 const CREDIT = /\b(credited|received|deposited|credit of)\b/i;
 const REJECT = /\b(debited|withdrawn|spent|will be credited|otp|one time password|requested)\b/i;
 const AMOUNT = /(?:rs[.:]?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/gi;

@@ -4,9 +4,9 @@ import { all, get, run, tx, audit, setting, saveSetting, istDay, donationsOf, ro
 import { numbers, checkSentence, possibleNames, niceDate } from './text.js';
 import { writeStory, writeAppeal } from './ai.js';
 import { photoFile, childNames } from './activities.js';
-import { queue, sendSaved, whyNot } from './outbox.js';
+import { queue, sendSaved, whyNot, tellStaff } from './outbox.js';
 import { sendReceipt, sendDue } from './chat.js';
-import { wa, transport } from './whatsapp.js';
+import { wa } from './whatsapp.js';
 import { can } from './auth.js';
 import { reportPdf } from './pdf.js';
 import { inr, clean, UserError } from './payments.js';
@@ -296,7 +296,7 @@ export async function teamReport(now = Date.now()) {
     note: 'Put together by the app from what the centres and the website recorded. The Word file with all tables is on the page Reports.', footer: `${ORG}${DEMO ? `. ${DEMO}` : ''}` }) };
   let sent = 0;
   for (const s of team) {
-    try { await transport.send({ phone: s.phone, open: false }, { text: `Namaste ${s.name}, the report for ${name} is on its way to the donors. This copy is for you.\n\n${got}`, file, template: { name: 'team_report', values: [s.name, name] } }); } catch (e) { console.error('Team report not sent:', e.message); continue; } // tried again in an hour
+    try { await tellStaff(s.phone, { text: `Namaste ${s.name}, the report for ${name} is on its way to the donors. This copy is for you.\n\n${got}`, file, template: { name: 'team_report', values: [s.name, name] } }); } catch (e) { console.error('Team report not sent:', e.message); continue; } // tried again in an hour
     done.push(s.phone);
     saveSetting('teamReport', { report: last.id, to: done });
     sent++;

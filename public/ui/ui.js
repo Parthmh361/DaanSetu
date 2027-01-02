@@ -55,6 +55,15 @@ export const link = (href, text, cls = '') => h('a', { href, className: cls }, t
 export const card = (title, ...kids) => h('section.card', title && h('h2', title), ...kids);
 export const note = (...kids) => h('p.mute', ...kids);
 
+// Line icons from Lucide (ISC licence), one stroke for all.
+const ICONS = { today: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M9 16l2 2 4-4', people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+  reports: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8M10 9H8', settings: 'M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4' };
+export function icon(name) {
+  const make = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }, svg = make('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' });
+  svg.append(make('path', { d: ICONS[name] }));
+  return svg;
+}
+
 export function say(text, bad = false) {
   const box = document.getElementById('say');
   box.replaceChildren(h('p', { className: bad ? 'bad' : '', role: bad ? 'alert' : 'status' }, text));
@@ -76,10 +85,10 @@ export const btn = (inside, fn, cls = '') => h('button', {
 // A wide button for one possible answer, with a line that helps to choose.
 export const answer = (label, more, fn, cls = '') => btn([h('b', label), more && h('small', more)], fn, `answer ${cls}`);
 
-// cols: [heading, row => cell, class]. On a phone each row becomes a small card, and data-label repeats the heading.
+// cols: [heading, row => cell, class]. On a phone each row of three or more columns becomes a small card, and data-label repeats the heading.
 export function table(cols, rows, empty = 'Nothing here yet.') {
   if (!rows.length) return h('p.empty', empty);
-  return h('div.scroll', h('table', h('thead', h('tr', cols.map(([name, , cls]) => h('th', { scope: 'col', className: cls }, name)))),
+  return h('div.scroll', h('table', { className: cols.length < 3 ? 'short' : '' }, h('thead', h('tr', cols.map(([name, , cls]) => h('th', { scope: 'col', className: cls }, name)))),
     h('tbody', rows.map((r) => h('tr', cols.map(([name, cell, cls]) => h('td', { className: cls, 'data-label': name }, h('div', cell(r)))))))));
 }
 // "Show more" under a long list. add(rows) puts the next page at the end.

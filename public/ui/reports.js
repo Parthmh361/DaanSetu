@@ -41,7 +41,7 @@ export const reports = {
   ],
 };
 
-const SENT = { queued: 'waiting', paused: 'paused', sending: 'going out', sent: 'sent', delivered: 'delivered', read: 'read', failed: 'could not be sent', skipped: 'left out', simulated: 'practice only' };
+const SENT = { queued: 'waiting', paused: 'paused', sending: 'going out', sent: 'sent', delivered: 'delivered', read: 'read', failed: 'could not be sent', skipped: 'left out', simulated: 'written in practice mode, not really sent' };
 
 function draft(r) {
   const records = new Map(r.facts.records.map((x) => [x.id, x])), appeal = r.kind === 'appeal', rows = h('div.sentences');
@@ -63,25 +63,25 @@ function draft(r) {
   const save = async () => { await api(`/api/reports/${r.id}/edit`, { sentences: [...rows.children].map((b) => ({ text: b.querySelector('textarea').value, sources: b.sources })) }); dirty = false; };
   const problems = r.problems.flat().length, checked = r.names.length > 0 && field({ name: 'names', type: 'checkbox', label: `I checked: these words are not names of children: ${r.names.join(', ')}` });
   return [
-    h('div.split.even',
-      h('section.card', h('h2', appeal ? 'Text of the request' : 'Text for donors'), note(r.written_by === 'AI' ? 'Written by AI from the records on the right. Read every sentence.' : 'Written from the records with a fixed template.'), rows,
+    h('div.split.even.draft',
+      h('div.view', h('section.card', h('h2', appeal ? 'Text of the request' : 'Text for donors'), note(r.written_by === 'AI' ? 'Written by AI from the records under “Where it comes from”. Read every sentence.' : 'Written from the records with a fixed template.'), rows,
         h('div.acts.left', btn('Save changes', async () => { await save(); say('Saved.'); await app.refresh(); }), !appeal && btn('Add a sentence', async () => {
           const v = await ask({ title: 'Add a sentence', ok: 'Add', fields: [{ name: 'source', label: 'Which record is it based on?', type: 'select', options: r.facts.records.map((x) => [x.id, `${day(x.date)}, ${x.type}, ${x.centre ?? 'all centres'}`]) }, { name: 'text', label: 'Sentence', type: 'textarea', required: true, maxLength: 600 }], run: (x) => x });
           if (v) { add({ text: v.text, sources: [Number(v.source)] }); dirty = true; }
         }))),
-      appeal ? h('section.card', h('h2', 'Rules for requests'), h('ul.plain', h('li', 'No amounts, no pressure and no promises about what a donation does.'), h('li', 'Nobody is asked again for 30 days.'), h('li', 'Each message ends with how to stop.')))
-        : h('section.card', h('h2', 'Where it comes from'), note('Point at a sentence to see its records.'), h('ul.facts-list', r.facts.records.map((x) => h('li', { 'data-id': x.id }, h('b', `${day(x.date)}, ${x.centre ?? 'all centres'}`), h('p', `${x.type === 'news' ? 'News' : x.type}${x.child_count ? `, ${plural(x.child_count, 'child', 'children')}` : ''}${x.summary ? `. ${x.summary}` : ''}`),
-            x.source_url ? h('p', h('a', { href: x.source_url, target: '_blank', rel: 'noopener' }, 'Read it on the website')) : x.raw_text && h('p.mute', x.id < 0 ? x.raw_text : `Sent: “${x.raw_text}”`)))),
-          r.photos.length > 0 && h('div.photos', r.photos.map((src) => h('img', { src, alt: 'Approved photo' }))))),
-    r.sample && sample(r),
-    h('section.card.decide', h('h2', 'Decide'), h('p', r.donors ? `This goes to ${plural(r.donors, 'donor')} who agreed to ${appeal ? 'requests' : 'news and have no report for this period yet'}.` : 'No donor would get this now: nobody who fits has agreed to such messages, or they already have one.'),
+      h('section.card.decide', h('h2', 'Decide'), h('p', r.donors ? `This goes to ${plural(r.donors, 'donor')} who agreed to ${appeal ? 'requests' : 'news and have no report for this period yet'}.` : 'No donor would get this now: nobody who fits has agreed to such messages, or they already have one.'),
       problems > 0 && h('p.warnbox', `${plural(problems, 'problem')} must be fixed before this can be approved.`), checked,
       h('div.acts.left', btn('Approve and send', async () => {
         if (dirty) { await save(); say('Your changes were saved. Please read the text once more, then approve.'); return app.refresh(); }
         const { queued } = await api(`/api/reports/${r.id}/decide`, { approve: true, namesChecked: !!checked && checked.querySelector('input').checked });
         say(`Approved. ${plural(queued, 'message')} going out one by one.`);
         await app.refresh();
-      }, 'pri'), btn('Send back', () => act({ title: 'What is wrong with this draft?', ok: 'Send back', fields: [{ name: 'note', label: 'Reason', type: 'textarea', required: true, maxLength: 300 }], run: (v) => api(`/api/reports/${r.id}/decide`, { approve: false, note: v.note }) }, 'Sent back. You can write a new draft from the Reports page.')))),
+      }, 'pri'), btn('Send back', () => act({ title: 'What is wrong with this draft?', ok: 'Send back', fields: [{ name: 'note', label: 'Reason', type: 'textarea', required: true, maxLength: 300 }], run: (v) => api(`/api/reports/${r.id}/decide`, { approve: false, note: v.note }) }, 'Sent back. You can write a new draft from the Reports page.'))))),
+      h('div.view', appeal ? h('section.card', h('h2', 'Rules for requests'), h('ul.plain', h('li', 'No amounts, no pressure and no promises about what a donation does.'), h('li', 'Nobody is asked again for 30 days.'), h('li', 'Each message ends with how to stop.')))
+        : h('section.card', h('h2', 'Where it comes from'), note('Point at a sentence to see its records.'), h('ul.facts-list', r.facts.records.map((x) => h('li', { 'data-id': x.id }, h('b', `${day(x.date)}, ${x.centre ?? 'all centres'}`), h('p', `${x.type === 'news' ? 'News' : x.type}${x.child_count ? `, ${plural(x.child_count, 'child', 'children')}` : ''}${x.summary ? `. ${x.summary}` : ''}`),
+            x.source_url ? h('p', h('a', { href: x.source_url, target: '_blank', rel: 'noopener' }, 'Read it on the website')) : x.raw_text && h('p.mute', x.id < 0 ? x.raw_text : `Sent: “${x.raw_text}”`)))),
+          r.photos.length > 0 && h('div.photos', r.photos.map((src) => h('img', { src, alt: 'Approved photo' })))),
+        r.sample && sample(r))),
   ];
 }
 const sample = (r) => card('What one donor receives', note('Name, amount, date and cause are filled in from our own records, never by AI.'), bubble(r.sample.body),
@@ -104,7 +104,7 @@ export const report = {
             title: 'Withdraw this report', text: 'Messages still waiting are cancelled. Everyone who already has the report gets your correction. Then you can write a new draft for the others.', ok: 'Withdraw and correct', fields: [{ name: 'text', label: 'The correction, as donors will read it', type: 'textarea', required: true, maxLength: 600 }],
             run: (v) => api(`/api/reports/${r.id}/correct`, v),
           }, (out) => `Withdrawn. ${plural(out.told, 'donor')} will get the correction.`)))),
-      card('Text', h('ul.plain', r.sentences.map((s) => h('li', s.text)))),
+      card('Text', h('ul.plain', r.sentences.map((s) => h('li', s.text.replaceAll('{cause}', '[what they gave for]'))))),
       r.sample && sample(r),
     ];
   },

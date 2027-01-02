@@ -6,6 +6,7 @@ import { readDate } from './text.js';
 import { centreReader, readMonth } from './ledger.js';
 import { reply, tapped, save, site } from './chat.js';
 import { transport, cloudOn } from './whatsapp.js';
+import { tellStaff } from './outbox.js';
 import { cards, answer, person, takeBack } from './cards.js';
 import { say, saveCash, drop } from './box.js';
 import { searchPeople } from './people.js';
@@ -180,8 +181,8 @@ export async function morning(now = Date.now()) {
     const c = { key: staff.phone, staff, state: {}, to: { phone: staff.phone } }, list = mine(staff), hello = `Good morning ${staff.name}.`, news = weekday === 1 && can(staff, 'settings') && week(now);
     try {
       // The official API needs an approved template for the first message of a day; the question follows when they answer.
-      if (news) await transport.send({ phone: staff.phone, open: false }, { text: `${hello} Last week:\n\n${news.join('\n')}`, template: { name: 'week', values: [staff.name, news.join(' ')] } });
-      if (list.length && cloudOn()) await transport.send({ phone: staff.phone, open: false }, { text: hello, template: { name: 'questions', values: [staff.name, String(list.length)] } });
+      if (news) await tellStaff(staff.phone, { text: `${hello} Last week:\n\n${news.join('\n')}`, template: { name: 'week', values: [staff.name, news.join(' ')] } });
+      if (list.length && cloudOn()) await tellStaff(staff.phone, { text: `${hello} ${list.length === 1 ? 'One question waits' : `${list.length} questions wait`} for your answer. Write *next* to see the first one.`, template: { name: 'questions', values: [staff.name, String(list.length)] } });
       else if (list.length) { await show({ ...c, must: true }, list[0], news ? null : hello, list.length); save(c.key, c.state); }
     } catch (e) { console.error('Morning message not sent:', e.message); continue; } // tried again in ten minutes
     done.push(staff.phone);

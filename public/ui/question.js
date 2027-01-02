@@ -24,8 +24,8 @@ export function findPerson({ name, phone: tel, pick }) {
   return box;
 }
 
-// c: the question as the server sends it. done(result) after an answer. chooseFile opens the file window.
-export function question(c, { step, done, chooseFile }) {
+// c: the question as the server sends it. done(result) after an answer. chooseFile opens the file window. queue: what else waits, at the foot.
+export function question(c, { step, done, chooseFile, queue }) {
   const area = h('div.part'), send = async (choice, b) => { const out = await api(`/api/cards/${encodeURIComponent(c.id)}`, { choice, ...b }); if (out.file) await download(out.file); return done(out); };
   const form = (o) => {
     if (o.need === 'person') return findPerson({ ...o, pick: (b) => send(o.id, b) });
@@ -47,5 +47,5 @@ export function question(c, { step, done, chooseFile }) {
   }
   list();
   return h('section.card.question', h('div.bar', h('span.mute', step), btn('Later', () => send('later'), 'plainbtn')), h('h2', { tabIndex: -1, 'data-focus': '' }, c.text), c.more && h('p.mute.wrap', c.more), c.donor && h('p', link(`#person/${c.donor}`, 'Open their page')), c.url && h('p', h('a', { href: c.url, target: '_blank', rel: 'noopener' }, c.photo ? 'Open the picture' : 'Where this comes from')),
-    c.photo && h('img.shown', { src: c.photo, alt: 'The photo in question' }), c.sample && bubble(c.sample), area);
+    c.photo && h('img.shown', { src: c.photo, alt: 'The photo in question' }), c.sample && bubble(c.sample), area, queue);
 }

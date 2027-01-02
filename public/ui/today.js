@@ -1,11 +1,12 @@
-// The start page: one question at a time, what was done without staff, and one box for everything else.
-import { h, api, app, can, btn, answer, link, card, note, field, values, table, inr, plural, day, say } from './ui.js';
+// The start page: today's money, one question at a time, one box for everything else, and what goes on without staff.
+import { h, api, app, can, btn, answer, link, card, note, field, values, table, badge, inr, count, plural, pct, day, say } from './ui.js';
 import { question, findPerson, bubble } from './question.js';
 
 const MONTHS = () => Array.from({ length: 12 }, (_, i) => { const d = new Date(`${app.me.today.slice(0, 7)}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - i); return [d.toISOString().slice(0, 7), d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })]; });
 const personLine = (p) => h('li', link(`#person/${p.id}`, p.name), p.more && h('small', p.more));
-let last = null; // what the app said after the last answer
+let last = null, chosen = null; // what the app said after the last answer, and the question somebody picked from the list
 async function done(out) {
+  chosen = null;
   if (out.go) { location.hash = `#${out.go}`; return; }
   last = out.say ? { ...out, at: Date.now() } : null;
   scrollTo(0, 0);
@@ -16,7 +17,7 @@ const said = () => last && Date.now() - last.at < (last.mail ? 600e3 : 60e3) && 
 
 // ---------- The box ----------
 function makeBox() {
-  const office = can('donors'), money = can('money'), out = h('div.part', { 'aria-live': 'polite' }), text = h('textarea', { rows: 2, id: 'say-it', placeholder: office ? 'cash 500 Ramesh 98200 00000 education' : '32 children came, English class' });
+  const office = can('donors'), money = can('money'), out = h('div.part', { 'aria-live': 'polite' }), text = h('textarea', { rows: 1, id: 'say-it', placeholder: office ? 'cash 500 Ramesh 98200 00000 education' : '32 children came, English class' });
   const files = h('input', { type: 'file', multiple: true, hidden: true, accept: office ? '.xlsx,.csv,.zip,.txt,image/*' : 'image/*', onchange: () => { add([...files.files]); files.value = ''; } });
   const show = (...kids) => out.replaceChildren(...kids.flat(Infinity).filter(Boolean)), clear = () => out.replaceChildren();
 
@@ -76,9 +77,9 @@ function makeBox() {
     await app.refresh();
   }
 
-  const box = h('section.card', h('label', { htmlFor: 'say-it' }, office ? 'Ask something, note a cash donation, or add a file' : 'What happened at the centre?'), text, files,
-    h('div.acts.left', btn('Send', send, 'pri'), btn(office ? 'Choose a file or photo' : 'Add a photo', () => files.click())),
-    note(money ? 'Bank statement, Razorpay list, expense sheet, the exported WhatsApp chat of a centre, or a photo of a payment. You can also drop files anywhere on this page.' : office ? 'The exported WhatsApp chat of a centre, or the payment screenshot of a donor. You can also drop files anywhere on this page.' : 'The number of children, and what they did. Please do not write names of children.'), out, office && examples(app.me.examples));
+  const about = note(money ? 'Bank statement, Razorpay list, expense sheet, the exported WhatsApp chat of a centre, or a photo of a payment. You can also drop files anywhere on this page.' : office ? 'The exported WhatsApp chat of a centre, or the payment screenshot of a donor. You can also drop files anywhere on this page.' : 'The number of children, and what they did. Please do not write names of children.');
+  const box = h('section.card', h('label', { htmlFor: 'say-it' }, office ? 'Ask something, note a cash donation, or add a file' : 'What happened at the centre?'), h('div.saybox', text, btn('Send', send, 'pri'), btn(office ? 'Add a file' : 'Add a photo', () => files.click())), files, out,
+    office && examples(app.me.examples.slice(0, 4)), office ? h('details', h('summary', 'More questions, and which files it reads'), h('div.part', examples(app.me.examples.slice(4)), about)) : about);
   text.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send().catch((x) => say(x.message, true)); } };
   return { node: box, add, choose: () => files.click(), who: app.me.login };
 }
@@ -101,20 +102,35 @@ function nextUp(d) {
   return card('Going out next', note('You need not do anything. A phone of your team gets a preview, and a day later it goes out.'), !phones && h('p.warnbox', 'Nobody can get the preview yet, so nothing goes out. Add a WhatsApp number to a fundraising person in the settings.'),
     list.length ? h('ul.rows', list.slice(0, 3).map(row)) : h('p.empty', 'Nothing is planned.'), list.length > 3 && h('details', h('summary', `Show ${list.length - 3} more`), h('ul.rows', list.slice(3).map(row))));
 }
-const worked = (list) => card('What worked', list.length ? h('ul.rows', list.map((t) => h('li', t))) : h('p.empty', 'The first result comes 30 days after a request. One in ten suitable donors is not asked, so you see what asking really brings.'));
+// Two bars for each kind of request: who was asked, and the one in ten who was not. All bars share one scale.
+const VERDICT = { works: ['Asking works', 'ok'], no: ['Stopped: it brings next to nothing'], unknown: ['Not known yet: it could be luck'] };
+function worked({ asked, posts }) {
+  const most = Math.max(...asked.flatMap((k) => k.groups?.map((g) => g.share) ?? []), 0.01), line = (name, g, cls) => h('div.hbar', h('span', name, h('small', plural(g.n, 'person', 'people'))), h('span.track', h('i', { className: cls, style: `width:${(g.share / most) * 100}%` })), h('b.num', pct(g.share, 1)));
+  return card('What worked', asked.some((k) => k.groups) && note('Who gave within 30 days'), asked.length + posts.length ? h('ul.rows', asked.map((k) => h('li.part', h('div.bar', h('b', k.name), k.groups && badge(...VERDICT[k.verdict])), k.groups ? [line('Asked', k.groups[0], ''), line('Not asked', k.groups[1], 'soft')] : h('small', 'The first result comes 30 days after the request.'))), posts.map((t) => h('li', t))) : h('p.empty', 'The first result comes 30 days after a request. One in ten suitable donors is not asked, so you see what asking really brings.'));
+}
+
+// Today's money, and the last 14 days as bars. Each bar says its numbers to a mouse, a finger and a screen reader.
+function pulse(d) {
+  const most = Math.max(...d.days.map((x) => x.paise), 1), name = (x) => `${day(x.day).replace(/ \d{4}$/, '')}: ${inr(x.paise)}, ${plural(x.donations, 'donation')}`;
+  return h('section.card.pulse', h('div', h('h2', 'Came in today'), h('p.sum.num', inr(d.today.paise)), note(`from ${plural(d.today.donations, 'donation')}`)),
+    h('div', h('ol.days', { 'aria-label': 'Donations of the last 14 days' }, d.days.map((x, i) => h('li', { tabIndex: 0, 'data-tip': name(x), 'aria-label': name(x), className: i === d.days.length - 1 ? 'now' : '' }, h('i', { style: `height:${Math.max((x.paise / most) * 100, 2)}%` })))), h('p.ends', h('span', day(d.days[0].day).replace(/ \d{4}$/, '')), h('span', 'Today'))));
+}
+// The other questions, so that staff can take them in any order.
+const queue = (cards, first) => { const others = cards.filter((c) => c !== first); return others.length > 0 && h('details.queue', h('summary', `${count(others.length)} more waiting`), h('ul', others.map((c) => h('li', btn(c.text, async () => { chosen = c.id; await app.refresh(); document.querySelector('.question')?.scrollIntoView({ block: 'nearest' }); }, 'next'))))); };
 
 export default {
   title: 'Today', live: true,
-  same: (d) => [d.cards.map((c) => [c.id, c.text]), d.done.map((x) => x.text), d.problems, d.today, d.worked, d.next && [d.next.on, d.next.phones, d.next.list.map((x) => [x.id, x.text, x.sample, x.status, x.at, x.told, x.left])]], // links to photos change all the time
+  same: (d) => [d.cards.map((c) => [c.id, c.text]), d.done.map((x) => x.text), d.problems, d.today, d.worked, d.days, d.next && [d.next.on, d.next.phones, d.next.list.map((x) => [x.id, x.text, x.sample, x.status, x.at, x.told, x.left])]], // links to photos change all the time
   load: () => api('/api/today'),
   view(d) {
     if (box?.who !== app.me.login) box = makeBox();
-    const [first] = d.cards, office = can('donors');
+    const first = d.cards.find((c) => c.id === chosen) ?? d.cards[0], office = can('donors');
     return [
       ...d.problems.map((p) => h('p.warnbox', `${p.text} `, p.go && link(`#${p.go}`, 'Open settings'))),
+      d.today && pulse(d),
       h('div', { className: office ? 'split' : 'narrow' },
-        h('div.view', said(), d.next && nextUp(d), first ? question(first, { step: office && d.next?.on ? `${plural(d.cards.length, 'thing')} only a person can decide` : `${plural(d.cards.length, 'question')} for you`, done, chooseFile: box.choose }) : h('section.card.question', h('h2', { tabIndex: -1, 'data-focus': '' }, office ? 'No open questions.' : 'All done. Thank you!'), note(office ? 'The app goes on by itself. A new question appears here.' : 'Write here when something happens at the centre.')), box.node),
-        office && h('div.view', d.today && card('Today so far', h('p.sum', inr(d.today.paise)), note(`from ${plural(d.today.donations, 'donation')}, ${day(app.me.today)}`)), d.next && worked(d.worked), doneList(d.done))),
+        h('div.view', said(), first ? question(first, { step: office && d.next?.on ? `${plural(d.cards.length, 'thing')} only a person can decide` : `${plural(d.cards.length, 'question')} for you`, done, chooseFile: box.choose, queue: queue(d.cards, first) }) : h('section.card.question', h('h2', { tabIndex: -1, 'data-focus': '' }, office ? 'No open questions.' : 'All done. Thank you!'), note(office ? 'The app goes on by itself. A new question appears here.' : 'Write here when something happens at the centre.')), box.node, d.next && nextUp(d)),
+        office && h('div.view', d.worked && worked(d.worked), doneList(d.done))),
     ];
   },
 };

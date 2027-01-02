@@ -75,22 +75,7 @@ Everything else needs no key. The website addresses are on the Settings page. Th
 
 1. In Meta's developer site, create an app with WhatsApp, billed in rupees (from 1 January 2027 [Meta no longer delivers](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) for Indian businesses with accounts in another currency). Copy the token, phone number ID and app secret into `.env`, and choose any text as `WHATSAPP_VERIFY_TOKEN`.
 2. Set the webhook to `<PUBLIC_URL>/api/whatsapp/webhook` with the same verify token, and subscribe to `messages`.
-3. Submit these templates in language `en`. Outside the 24 hours after a donor's last message, WhatsApp allows only approved templates.
-
-| Name | Type | Text |
-|---|---|---|
-| `donation_ack` | Utility | Namaste {{1}}, we received your donation of {{2}} for {{3}} on {{4}}. Acknowledgement number: {{5}}. Thank you from all of us at {{6}}. |
-| `donation_used` | Utility (Meta may move it to Marketing) | Namaste {{1}}, the donation you made on {{2}} has been used. It supported {{3}}. See what your donation did: {{4}} Send STOP to end these messages. |
-| `impact_report` | Marketing, document header | Namaste {{1}}, your donation supported {{2}}. Your report for {{3}} is attached. Send STOP to end these reports. |
-| `gentle_ask` | Marketing | Namaste {{1}}, {{2}} Send STOP to end these messages. |
-| `report_correction` | Utility | Namaste {{1}}, please note this change. {{2}} Reply here if you have a question. |
-| `centre_reminder` | Utility | Namaste! We have no update from {{1}} for {{2}} days. Please type what happened, for example: aaj 42 bachche aaye, maths test hua |
-| `reminder` | Utility (Meta may move it to Marketing) | Namaste {{1}}, {{2}} |
-| `going_out` | Utility | Good morning {{1}}. Tomorrow at this time I send: {{2}}. Reply STOP to stop all of it, or STOP and the number to stop one. |
-| `team_report` | Utility, document header | Namaste {{1}}, the report for {{2}} is on its way to the donors. This copy is for you. |
-| `bill_news` | Utility | Namaste {{1}}, your bill of {{2}} {{3}} Type my bills to see them all. |
-| `questions` | Utility | Good morning {{1}}, {{2}} questions about donations wait for your answer. Reply to this message to see the first one. |
-| `week` | Utility | Good morning {{1}}. Last week: {{2}} |
+3. Run `npm run templates`. It sends the 13 texts of [data/templates.json](data/templates.json) to Meta and shows which are approved; run it again to see news. It needs `WHATSAPP_WABA_ID` and `WHATSAPP_APP_ID` too. Outside the 24 hours after a person's last message, WhatsApp allows only approved templates.
 
 In `donation_used`, {{2}} is for example "3 October for Child Education" and {{3}} "the Jagdish Nagar centre in December: notebooks and books". Reports and requests go out between 9 am and 9 pm, and "has been used" from 5 pm, because in a large trial it worked best in the evening. `SEND_ANY_TIME=1` switches this off for a demo.
 

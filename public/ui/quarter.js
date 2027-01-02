@@ -22,7 +22,7 @@ export default {
       h('p.crumb', link('#reports', 'All reports')),
       d.alone && note('This goes out by itself. You see when, and can stop it, on the Today page. You can still change the words; then your team gets a new preview.'),
       d.card && question({ ...d.card, options: d.card.options.filter((o) => o.id !== 'read') }, { step: 'One approval for everything on this page', done: async (out) => { if (out.say) say(out.say); await app.refresh(); } }),
-      d.read.length > 0 && card('Put together from', h('ul.plain', d.read.map((x) => h('li', x)))),
+      d.read.length > 0 && card('Put together from', h('ul.plain.across', d.read.map((x) => h('li', x)))),
       ...(parts.length ? [h('div.tiles', answer('Word file', 'The full report with all tables', () => download(`/api/documents/use?cycle=${d.cycle}`), 'tile'), answer('Slides', 'For partners and the board. PowerPoint', () => download(`/api/documents/slides?cycle=${d.cycle}`), 'tile')), ...parts.slice(0, 7).map(part)]
         : [h('section.card', h('h2', d.over ? 'No report yet' : 'This quarter is not over'), h('p', d.over ? 'There are no facts for this quarter. Add the expense sheets, or the WhatsApp chat of a centre, on the Today page.' : 'The app collects the facts every day and writes the report by itself when the quarter ends.'), d.read.length > 0 && write)]),
       parts.length > 7 && h('details', h('summary', `${count(parts.length - 7)} more centres`), h('div.view', parts.slice(7).map(part))),

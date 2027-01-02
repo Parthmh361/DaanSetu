@@ -15,6 +15,7 @@
     "seed": "node --no-warnings=ExperimentalWarning scripts/seed.js",
     "demo-data": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env --env-file=demo.env src/server.js",
     "demo-data:public": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env --env-file=demo.env scripts/demo.js",
+    "templates": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env scripts/templates.js",
     "backtest": "node --no-warnings=ExperimentalWarning scripts/backtest.js",
     "test-month": "node --no-warnings=ExperimentalWarning scripts/test-month.js",
     "letter-test": "node --no-warnings=ExperimentalWarning scripts/letter-test.js",

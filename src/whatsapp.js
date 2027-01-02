@@ -48,7 +48,7 @@ async function cloudSend(to, msg) {
     const components = [{ type: 'body', parameters: template.values.map((v) => ({ type: 'text', text: oneLine(v) })) }];
     if (file) components.unshift({ type: 'header', parameters: [{ type: 'document', document: { id: await upload(file.data, 'application/pdf', file.name), filename: file.name } }] });
     content = { type: 'template', template: { name: template.name, language: { code: env.WHATSAPP_TEMPLATE_LANG || 'en' }, components } };
-  } else if (file) content = { type: 'document', document: { id: await upload(file.data, file.type ?? 'application/pdf', file.name), filename: file.name, caption: text } };
+  } else if (file) content = { type: 'document', document: { id: await upload(file.data, file.type ?? 'application/pdf', file.name), filename: file.name, caption: text.length > 1024 ? `${text.slice(0, 1023)}…` : text } }; // Meta refuses a longer caption; the file holds everything
   else if (image) content = { type: 'image', image: { id: await upload(image, 'image/png', 'pay.png'), caption: text } };
   else if (options?.length > 3 || options?.some((o) => o.title.length > 20)) { // a button holds 20 letters, a line of a list has room for more
     content = action('list', { button: 'Choose', sections: [{ title: 'Options', rows: options.slice(0, 10).map((o) => ({ id: o.id, title: o.title.slice(0, 24), ...((o.more || o.title.length > 24) && { description: (o.title.length > 24 ? o.title : o.more).slice(0, 72) }) })) }] });
@@ -104,8 +104,8 @@ const LINKED_STATUS = { 2: 'sent', 3: 'delivered', 4: 'read', 5: 'read' };
 export async function connect() {
   if (cloudOn()) {
     const me = await (await graph(`${GRAPH}/${env.WHATSAPP_PHONE_ID}?fields=display_phone_number`)).json();
-    Object.assign(wa, { status: 'connected', number: me.display_phone_number?.replace(/\D/g, '') ?? null });
-    return console.log(`WhatsApp Cloud API ready as +${wa.number}`);
+    if (wa.status !== 'connected') console.log(`WhatsApp Cloud API ready as ${me.display_phone_number}`);
+    return Object.assign(wa, { status: 'connected', number: me.display_phone_number?.replace(/\D/g, '') ?? null });
   }
   const { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage, normalizeMessageContent } = await import('@whiskeysockets/baileys');
   wa.status = 'starting';

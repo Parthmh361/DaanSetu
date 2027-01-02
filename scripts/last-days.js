@@ -12,7 +12,7 @@ import { thankAll, VIA } from '../src/chat.js';
 import { newActivity, setFields, confirmActivity, savePhoto, setPhotoConsent } from '../src/activities.js';
 import { preparePosts } from '../src/posts.js';
 import { keepCsr, reasonOf } from '../src/csr.js';
-import { prepareAppeals } from '../src/reports.js';
+import { prepareAppeals, PURPOSE } from '../src/reports.js';
 
 const day = (ago) => istDay(Date.now() - ago * 864e5), stamp = (ago) => `${day(ago)} 06:30:00`;
 const giver = (n) => get("SELECT d.id, d.name, d.phone FROM donor d WHERE d.phone IS NOT NULL AND d.type = 'individual' AND d.opted_out_at IS NULL AND d.id > 40 AND (SELECT count(*) FROM donation WHERE donor_id = d.id) > 3 ORDER BY d.id LIMIT 1 OFFSET ?", n);
@@ -94,7 +94,7 @@ export async function lastDays() {
 function requests() {
   const people = all("SELECT d.id FROM donor d WHERE d.type = 'individual' AND d.phone IS NOT NULL AND d.merged_into IS NULL AND d.opted_out_at IS NULL AND EXISTS (SELECT 1 FROM donation WHERE donor_id = d.id AND status = 'received') ORDER BY d.id DESC LIMIT 12000").map((d) => d.id), half = Math.floor(people.length / 2);
   for (const [i, [segment, asked, others]] of [['ask', 90, 10], ['winback', 15, 15]].entries()) {
-    const id = Number(run("INSERT INTO report(kind, segment, sentences, facts, status, decided_by, decided_at, created_at, written_by) VALUES ('appeal',?,'[]','{\"records\":[]}','approved','Sahayogi',?,?,'template')", segment, stamp(48), stamp(49)).lastInsertRowid);
+    const id = Number(run("INSERT INTO report(kind, segment, sentences, facts, status, decided_by, decided_at, created_at, written_by) VALUES ('appeal',?,?,'{\"records\":[]}','approved','Sahayogi',?,?,'template')", segment, JSON.stringify([{ text: PURPOSE[segment].text, sources: [] }]), stamp(48), stamp(49)).lastInsertRowid);
     for (const [n, d] of people.slice(i * half, (i + 1) * half).entries()) {
       const left = n % 10 === 0;
       if (left) run('INSERT INTO unasked(report_id, donor_id, at) VALUES (?,?,?)', id, d, stamp(48));

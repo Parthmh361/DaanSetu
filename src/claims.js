@@ -9,7 +9,7 @@ import { readScreenshot } from './screenshot.js';
 import { MEDIA_DIR, storePicture, setPhotoConsent } from './activities.js';
 import { addExpense, sheetLine } from './ledger.js';
 import { dayName } from './notice.js';
-import { transport } from './whatsapp.js';
+import { tellStaff } from './outbox.js';
 import { reply, site } from './chat.js';
 import { opt, soon } from './cards.js';
 
@@ -131,7 +131,7 @@ export async function claimSays(c, tap) {
 // ---------- The two questions for the office ----------
 // Everybody who sent a bill hears by itself what happened to it.
 function tell(k, news) {
-  if (k.phone) soon(transport.send({ phone: k.phone, open: false }, { text: `Your bill of ${inr(k.amount_paise)} ${news}`, template: { name: 'bill_news', values: [k.name, inr(k.amount_paise), news] } }));
+  if (k.phone) soon(tellStaff(k.phone, { text: `Your bill of ${inr(k.amount_paise)} ${news}`, template: { name: 'bill_news', values: [k.name, inr(k.amount_paise), news] } }));
 }
 function decide(k, from, fields, by) {
   if (k.login === by) throw new UserError('Nobody decides about their own bill.');

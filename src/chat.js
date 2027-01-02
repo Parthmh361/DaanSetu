@@ -11,7 +11,7 @@ import { staffSays, handled, noted, readFile } from './staff.js';
 import { readScreenshot, paymentRef } from './screenshot.js';
 import { claimPayment } from './imports.js';
 import { claimSays } from './claims.js';
-import { queue, sendSaved, windowOpen } from './outbox.js';
+import { queue, sendSaved, windowOpen, tellStaff } from './outbox.js';
 import { setConsent, stopOutreach, resumeOutreach } from './donors.js';
 import { newActivity, readText, getActivity, setFields, withCause, missing, confirmActivity, savePhoto, setPhotoConsent } from './activities.js';
 import { canStorePan } from './secure.js';
@@ -43,7 +43,7 @@ incoming.message = async (m) => {
   // WhatsApp repeats a message until it gets an answer; the unique wa_id lets each one in once.
   if (!run("INSERT INTO message(donor_id, direction, category, body, status, wa_id) VALUES (?, 'in', 'chat', ?, 'received', ?) ON CONFLICT(wa_id) DO NOTHING", donorId, m.text || (m.photo ? '[photo]' : m.file ? '[file]' : '[voice note]'), m.id).changes) return;
   if (donorId) run("UPDATE donor SET last_inbound_at = datetime('now'), jid = coalesce(?, jid), wa_user_id = coalesce(?, wa_user_id) WHERE id = ?", m.jid, m.waUserId, donorId);
-  const key = m.phone ?? m.waUserId ?? m.jid, c = { m, key, staff, donorId, to: { phone: m.phone, waUserId: m.waUserId, jid: m.jid }, state: load(key) };
+  const key = m.phone ?? m.waUserId ?? m.jid, c = { m, key, staff, donorId, to: { phone: m.phone, waUserId: m.waUserId, jid: m.jid }, state: { ...load(key), wrote: Date.now() } };
   try {
     await (!staff ? donorSays(c) : staff.role === 'coordinator' ? coordinatorSays(c) : staffSays(c));
   } catch (e) {
@@ -298,10 +298,10 @@ export const thank = (id) => { const g = donation(id); return g ? forDonor(g, ()
 // A bank file with 40 payments must not send 40 messages in a second: WhatsApp blocks numbers that do. From four on they wait in the queue.
 export const thankAll = (ids) => (ids.length < 4 ? Promise.all(ids.map(thank)) : ids.forEach((id) => { const g = donation(id); if (g) saveReceipt(g); }));
 // A reminder about money that is due. Its buttons are kept, so an answer hours later is still understood.
-export const sendDue = (m) => { const root = rootOf(m.donor_id), d = get('SELECT * FROM donor WHERE id = ?', root); return !m.body.includes('*PAY*') ? sendSaved(m.id, { template: { name: 'reminder', values: [d.name || 'friend', m.body] } }) : forDonor({ ...d, root }, async () => {
+export const sendDue = (m) => { const root = rootOf(m.donor_id), d = get('SELECT * FROM donor WHERE id = ?', root); return !m.body.includes('*PAY*') ? sendSaved(m.id, { template: { name: 'reminder', values: [d.name || 'friend', m.body.replace(/^Namaste[^\n]*\n+/, '')] } }) : forDonor({ ...d, root }, async () => {
   const key = keyOf(d), state = key ? load(key) : {}, options = [opt('pay', 'Pay now')];
   state.options = options.map(({ id, title }) => ({ id, title }));
-  await sendSaved(m.id, { options, template: { name: 'reminder', values: [d.name || 'friend', m.body] } });
+  await sendSaved(m.id, { options, template: { name: 'reminder', values: [d.name || 'friend', m.body.replace(/^Namaste[^\n]*\n+/, '')] } });
   if (key) save(key, state);
 }); };
 export const sendReceipt = (m) => forDonor(donation(m.donation_id), () => deliver(m.id)); // from the queue
@@ -416,7 +416,7 @@ export async function remindCentres(days = 14) {
     if (get("SELECT 1 FROM audit_log WHERE action = 'centre.reminder' AND target = ? AND at > datetime('now', '-7 days')", `centre:${x.id}`)) continue;
     run("INSERT INTO audit_log(actor, action, target) VALUES ('system', 'centre.reminder', ?)", `centre:${x.id}`);
     addTask('No centre update', null, `${x.name} has sent no update for ${days} days. If none comes, its donors get the organisation report.`);
-    if (x.phone) await transport.send({ phone: x.phone, open: false }, { text: `Namaste! We have no update from ${x.name} for ${days} days. Please type what happened, for example: aaj 42 bachche aaye, maths test hua`, template: { name: 'centre_reminder', values: [x.name, String(days)] } }).catch(() => {});
+    if (x.phone) await tellStaff(x.phone, { text: `Namaste! We have no update from ${x.name} for ${days} days. Please type what happened, for example: aaj 42 bachche aaye, maths test hua`, template: { name: 'centre_reminder', values: [x.name, String(days)] } }).catch(() => {});
   }
 }
 
@@ -424,5 +424,5 @@ export async function remindCentres(days = 14) {
 export async function notifyAdmin(text) {
   const phone = (env.ADMIN_WHATSAPP || '').replace(/\D/g, '').replace(/^(?=\d{10}$)/, '91');
   if (!phone) return console.warn('[admin alert]', text);
-  await transport.send({ phone, open: true }, { text: `⚠️ ${ORG}: ${text}` }).catch((e) => console.error('Admin alert failed:', e.message, '|', text));
+  await tellStaff(phone, { text: `⚠️ ${ORG}: ${text}`, template: { name: 'alert', values: [text] } }).catch((e) => console.error('Admin alert failed:', e.message, '|', text));
 }

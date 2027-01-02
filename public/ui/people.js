@@ -6,7 +6,7 @@ const row = (d) => h('li', h('a', { href: `#person/${d.id}` }, h('span', h('b', 
   d.total ? h('span.num', inr(d.total), h('small', `last on ${day(d.last_donation)}`)) : h('small', 'no donation yet')));
 // A company we could ask: why, what was said, and the same question as on the Today page.
 const STEP = { new: ['Not asked yet', ''], contacted: ['Asked', 'warn'], won: ['Will give', 'ok'], no: ['Not for us', ''], open: ['Open', 'warn'], applying: ['We apply', 'warn'], waiting: ['Next year', ''] };
-const lead = (l) => h('li', h('details', h('summary', h('span', h('b', l.name), h('small', l.why.split('\n')[0])), badge(...STEP[l.status])),
+const lead = (l) => h('li', h('details', h('summary', badge(...STEP[l.status]), h('span', h('b', l.name), h('small', l.why.split('\n')[0]))),
   l.card ? question({ ...l.card, more: l.card.id.startsWith('lead:') ? l.why : l.card.more }, { step: l.next_on ? `Next look on ${day(l.next_on)}` : 'Not asked yet', done: async (out) => { if (out.say) say(out.say); await app.refresh(); } }) : h('p.wrap', l.why),
   l.notes.length > 0 && h('ul.plain', l.notes.map((n) => h('li', `${day(n.at)}, ${n.by}: ${n.text}`)))));
 const fetchList = async (p) => { if (p.find !== 'leads') return api(`/api/donors?${new URLSearchParams(p)}`); const q = (p.q ?? '').toLowerCase(); return (await api('/api/leads')).filter((l) => l.name.toLowerCase().includes(q)); };

@@ -17,7 +17,7 @@ import { addDonor, setConsent, stopOutreach, resumeOutreach, mergeDonors, undoMe
 import { FIND, searchPeople, theDonor, onePerson, savePerson, erasePerson } from './people.js';
 import { cards, everyCard, answer, doneAlone, takeBack, forgetCards, soon, writeTo, addNote } from './cards.js';
 import { say, saveCash, drop } from './box.js';
-import { EXAMPLES, workedLines } from './ask.js';
+import { EXAMPLES, worked, lastDays } from './ask.js';
 import { childNames, MEDIA_DIR } from './activities.js';
 import { LABELS, HEADS, headCauses, donationToken } from './ledger.js';
 import { usedAudience, usedMessage, monthFacts, approvedMonths, correctExpense, usedBy } from './notice.js';
@@ -31,7 +31,7 @@ import { purposeName, cycleOf, lastCycle, cycleName, draftReport, getReport, edi
 import { instagramState } from './instagram.js';
 import { goingOut, stopOne, sendNow, goesAlone } from './autopilot.js';
 import { login, logout, need, can, abilities, saveStaff } from './auth.js';
-import { alerts, parseBankAlert, looksLikeCredit, verifySmsSignature, isBankSender, phoneSilentMinutes } from './alerts.js';
+import { alerts, parseBankAlert, looksLikeCredit, verifySmsSignature, isBankSender, phoneSilentMinutes, broken } from './alerts.js';
 import { ai } from './ai.js';
 
 const env = process.env, ORG = env.ORG_NAME || 'UPAY';
@@ -53,7 +53,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1); // behind cloudflared (demo) or Caddy (VPS)
 app.use((_req, res, next) => {
   res.set({
-    'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
+    'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', ...(env.PUBLIC_URL?.startsWith('https://') && { 'Strict-Transport-Security': 'max-age=31536000' }),
     'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'",
   });
   next();
@@ -247,12 +247,14 @@ on('post', '/api/me/two-step', null, async ({ staff, body }) => {
 function troubles(staff) {
   const silent = env.SMS_WEBHOOK_KEY && can(staff, 'money') ? phoneSilentMinutes() : 0;
   return [
+    env.WHATSAPP !== 'off' && cloudOn() && wa.status === 'error' && can(staff, 'donors') && { text: 'WhatsApp does not answer or refuses our key, so messages may not go out. I try again every five minutes.' },
     env.WHATSAPP !== 'off' && !cloudOn() && wa.status !== 'connected' && can(staff, 'donors') && { text: 'WhatsApp is not linked, so no message goes out.', go: can(staff, 'settings') ? 'settings' : undefined },
     silent > 15 && { text: `The phone that passes on the bank’s SMS ${Number.isFinite(silent) ? `has been silent for ${silent < 120 ? `${Math.round(silent)} minutes` : `${Math.round(silent / 60)} hours`}` : 'has not answered yet'}. Please check that it is on and online.` },
+    ...(can(staff, 'settings') ? [...broken].filter(([, b]) => b.told).map(([name]) => ({ text: `The job “${name}” keeps failing. The log of the server says why.` })) : []),
   ].filter(Boolean);
 }
 on('get', '/api/today', null, ({ staff }) => ({
-  cards: cards(staff), done: doneAlone(staff), problems: troubles(staff), next: can(staff, 'approve') ? goingOut() : null, worked: can(staff, 'approve') ? workedLines() : [],
+  cards: cards(staff), done: doneAlone(staff), problems: troubles(staff), next: can(staff, 'approve') ? goingOut() : null, worked: can(staff, 'approve') ? worked() : null, days: can(staff, 'donors') ? lastDays() : null,
   today: can(staff, 'donors') ? get("SELECT count(*) AS donations, coalesce(sum(paise), 0) AS paise FROM received_donation WHERE received_at >= ? AND date(received_at, '+330 minutes') = ?", istDay(Date.now() - 864e5), istDay()) : null, // the first condition only lets the index help
 }));
 on('post', '/api/cards/:id', null, (req) => answer(req.params.id, String(req.body.choice ?? ''), req.body, req.staff));

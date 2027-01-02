@@ -31,7 +31,7 @@
       <label><input type="radio" name="amt" value="501" checked><span>₹501</span></label>
       <label><input type="radio" name="amt" value="1001"><span>₹1,001</span></label>
     </div>
-    <div class="field">
+    <div class="field other">
       <label for="custom">Another amount</label>
       <div class="prefix"><input id="custom" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></div>
     </div>
@@ -40,6 +40,7 @@
       <select id="purpose" aria-describedby="purpose-help"></select>
       <p class="help" id="purpose-help"></p>
     </div>
+    <div class="pair">
     <div class="field">
       <label for="name">Your name</label>
       <input id="name" autocomplete="name" maxlength="100" required>
@@ -48,6 +49,7 @@
       <label for="phone">WhatsApp number</label>
       <input id="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" aria-describedby="phone-help" required>
       <p class="help" id="phone-help">10-digit mobile number. We send your receipt here.</p>
+    </div>
     </div>
     <details>
       <summary>Add a dedication, email or PAN (optional)</summary>
@@ -70,8 +72,10 @@
       <label class="check"><input type="checkbox" id="appeals"><span>You may ask me for support again, at most once a month.</span></label>
     </fieldset>
     <p class="help">We use your details to issue your receipt and send it to you. Nothing else is sent unless you tick a box, and you can stop it at any time with STOP.</p>
-    <button class="btn give num" id="go" type="submit">Continue</button>
-    <div class="err" id="form-err" role="alert"></div>
+    <div class="golast">
+      <div class="err" id="form-err" role="alert"></div>
+      <button class="btn give num" id="go" type="submit">Continue</button>
+    </div>
   </form>
 
   <!-- 2. Pay -->

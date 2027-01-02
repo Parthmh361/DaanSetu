@@ -144,6 +144,14 @@ const ANSWER = {
 };
 // What requests brought, and which posts reached people.
 export const workedLines = () => [...proof().map((k) => proofText(k, purposeTitle(k.segment))), ...whatWorks().map((w) => w.text)];
+// The same as numbers, for the bars on the page Today.
+let kept = { at: 0 }; // adding this up takes half a second with 30,000 donors, and Today asks every five seconds
+export const worked = (now = Date.now()) => (now - kept.at < 600e3 ? kept.data : (kept = { at: now, data: { posts: whatWorks().map((w) => w.text), asked: proof().map((k) => ({ name: purposeTitle(k.segment), verdict: k.verdict, groups: k.rounds ? [k.asked, k.unasked].map((g) => ({ n: g.n, share: g.gave / g.n })) : null })) } }).data);
+// Money of the last 14 days, oldest first; a day without a donation is 0.
+export function lastDays(n = 14) {
+  const came = new Map(all("SELECT date(received_at, '+330 minutes') AS day, count(*) AS donations, sum(paise) AS paise FROM received_donation WHERE received_at >= ? GROUP BY 1", ago(n)).map((r) => [r.day, r]));
+  return Array.from({ length: n }, (_, i) => { const day = ago(n - 1 - i), r = came.get(day); return { day, donations: r?.donations ?? 0, paise: r?.paise ?? 0 }; });
+}
 // Last week, Monday to Sunday, in five lines. The admin gets them on Monday morning.
 export function week(now = Date.now()) {
   const today = istDay(now), back = (n) => istDay(now - n * 864e5), monday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7, from = back(monday + 7), to = back(monday + 1), none = readQuestion('');

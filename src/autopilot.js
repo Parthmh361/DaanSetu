@@ -4,7 +4,7 @@ import { all, get, run, audit, setting, istDay } from './db.js';
 import { createHash } from 'node:crypto';
 import { can } from './auth.js';
 import { UserError } from './payments.js';
-import { transport } from './whatsapp.js';
+import { tellStaff } from './outbox.js';
 import { autoCards, quietCards, forgetCards } from './cards.js';
 
 const WAIT = 24 * 3600e3, utc = (at) => new Date(at).toISOString().slice(0, 19).replace('T', ' '), ms = (at) => Date.parse(`${at.replace(' ', 'T')}Z`), sunday = (at) => new Date(at + 330 * 60e3).getUTCDay() === 0;
@@ -34,7 +34,7 @@ async function preview(list, now) {
   let sent = 0;
   for (const s of helpers()) {
     try {
-      const out = await transport.send({ phone: s.phone, open: false }, { text, template: { name: 'going_out', values: [s.name, ids.map((r) => `${r.id}. ${r.text}`).join('; ')] } });
+      const out = await tellStaff(s.phone, { text, template: { name: 'going_out', values: [s.name, ids.map((r) => `${r.id}. ${r.text}`).join('; ')] } });
       for (const r of ids) run("UPDATE outgoing SET told = json_insert(told, '$[#]', ?), told_at = ?, seen_at = CASE WHEN ? THEN coalesce(seen_at, ?) ELSE seen_at END WHERE id = ?", out.id ?? 'demo', utc(now), out.simulated ? 1 : 0, utc(now), r.id);
       sent++;
     } catch (e) { console.error('Preview not sent:', e.message); }

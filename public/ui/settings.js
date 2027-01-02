@@ -5,7 +5,7 @@ const ROLE = { admin: 'Admin', fundraising: 'Fundraising', accounts: 'Accounts',
 const WA = { connected: ['Connected', 'ok'], scan: ['Waiting for the scan', 'warn'], starting: ['Starting', 'warn'], off: ['Switched off', ''], disconnected: ['Not connected', 'bad'], error: ['Not connected', 'bad'] };
 const centre = (value) => ({ name: 'centreId', label: 'Centre', type: 'select', value, options: [['', 'None'], ...app.me.centres.map((c) => [c.id, c.name])] });
 const saved = async (work) => { await work; app.me = await api('/api/me'); };
-const folded = (title, ...kids) => h('section.card', h('details', h('summary', title), h('div.view', kids)));
+const folded = (title, ...kids) => h('li', h('details', h('summary', title), h('div.view', kids)));
 
 const row = (name, state, ...more) => h('li.bar', h('span', h('b', name), more.length > 0 && h('small', more)), state);
 const connections = (s, insta) => card('Connections', h('ul.rows',
@@ -75,12 +75,12 @@ export default {
   view: (d) => [
     connections(d.status, d.instagram),
     autopilot(d),
-    folded('Who may sign in', table([['Name', (s) => [h('b', s.name), h('small', s.login)]], ['Role', (s) => [ROLE[s.role], h('small', s.centre)]], ['WhatsApp', (s) => phone(s.phone), 'nowrap'], ['Two-step code', (s) => (s.two_step ? badge('On', 'ok') : badge('Off', 'warn'))], ['Status', (s) => (s.active ? 'May sign in' : badge('Blocked', 'bad'))], ['', (s) => s.login !== 'admin' && h('div.acts', btn('Change', () => staff(s)))]], d.staff), h('div.acts.left', btn('Add a person', () => staff())), note('The admin password is changed in the .env file.')),
+    h('section.card', h('ul.rows.folds', folded('Who may sign in', table([['Name', (s) => [h('b', s.name), h('small', s.login)]], ['Role', (s) => [ROLE[s.role], h('small', s.centre)]], ['WhatsApp', (s) => phone(s.phone), 'nowrap'], ['Two-step code', (s) => (s.two_step ? badge('On', 'ok') : badge('Off', 'warn'))], ['Status', (s) => (s.active ? 'May sign in' : badge('Blocked', 'bad'))], ['', (s) => s.login !== 'admin' && h('div.acts', btn('Change', () => staff(s)))]], d.staff), h('div.acts.left', btn('Add a person', () => staff())), note('The admin password is changed in the .env file.')),
     folded('Centres', table([['Name', (c) => [h('b', c.name), c.source_url && h('small', h('a', { href: c.source_url, target: '_blank', rel: 'noopener' }, 'On the website'))]], ['City', (c) => c.city], ['Code', (c) => c.code ?? h('span.mute', 'Not known'), 'num'], ['Children', (c) => (c.children ? count(c.children) : ''), 'r num'], ['Yearly target', (c) => (c.target_paise ? inr(c.target_paise) : 'Not set'), 'r num'], ['', (c) => h('div.acts', btn('Change', () => editCentre(c)))]], d.centres, 'No centres yet. Add the first one: field updates need a centre.'), h('div.acts.left', btn('Add a centre', () => editCentre()))),
     basics(d), website(d), heads(d),
     folded('Campaigns', table([['Name', (c) => h('b', c.name)], ['Cause', (c) => c.cause], ['Centre', (c) => c.centre ?? 'All'], ['Goal', (c) => (c.goal_paise ? inr(c.goal_paise) : 'Not set'), 'r num'], ['Dates', (c) => `${day(c.starts_on)} to ${day(c.ends_on)}`]], d.campaigns, 'No campaigns yet.'), h('div.acts.left', btn('Add a campaign', campaign))),
     folded('Answers the chat may give', note('When a donor asks a question on WhatsApp, only these answers are sent. Everything else goes to a person.'), table([['Question', (f) => [h('b', f.question), h('small', f.answer), h('small', `Source: ${f.source}`)]], ['Checked', (f) => (f.verified_by ? badge(`By ${f.verified_by}`, 'ok') : badge('Not in use', 'warn'))], ['', (f) => h('div.acts', btn('Change', () => fact(f)), btn('Remove', () => act({ title: 'Remove this answer?', text: f.question, ok: 'Remove', run: () => api('/api/facts', { remove: f.id }) }, 'Removed.')))]], d.facts, 'No answers yet. Every question goes to a person.'), h('div.acts.left', btn('Add an answer', () => fact()))),
     folded('Children', note('Only for sponsorships and for keeping names out of reports.'), table([['Code', (c) => h('b', c.code)], ['Centre', (c) => c.centre], ['First name', (c) => c.first_name ?? 'Not stored'], ['Consent for name and photo', (c) => (c.consent ? badge('On file', 'ok') : badge('None', 'warn'))], ['', (c) => h('div.acts', btn('Change', () => child(c)))]], d.children, 'No child codes yet.'), h('div.acts.left', btn('Add a child code', () => child()))),
-    folded('Log of the last 100 changes', table([['When', (a) => when(a.at), 'nowrap'], ['Who', (a) => a.actor], ['What', (a) => a.action], ['Entry', (a) => a.target]], d.audit)),
+    folded('Log of the last 100 changes', table([['When', (a) => when(a.at), 'nowrap'], ['Who', (a) => a.actor], ['What', (a) => a.action], ['Entry', (a) => a.target]], d.audit)))),
   ],
 };

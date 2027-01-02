@@ -31,6 +31,9 @@ export function whyNot(donorId, category, messageId = 0) {
 export const queue = ({ donorId, category, body, reportId = null, donationId = null, cycle = null, status = 'queued' }) =>
   Number(run(`INSERT INTO message(donor_id, category, body, report_id, donation_id, cycle, status) VALUES (?,?,?,?,?,?,?)`, donorId, category, body, reportId, donationId, cycle, status).lastInsertRowid);
 
+// To staff. The official API allows our own words only within a day after they wrote; at other times the approved template goes.
+export const tellStaff = (phone, msg) => transport.send({ phone, open: Date.now() - (get("SELECT json_extract(state, '$.wrote') AS at FROM chat WHERE key = ?", phone)?.at ?? 0) < 23.5 * 3600e3 }, msg);
+
 export const windowOpen = (at) => !!at && Date.now() - Date.parse(at.replace(' ', 'T') + 'Z') < 23.5 * 3600e3;
 
 // Sends one saved message: WhatsApp first, then email, then a task for staff.
@@ -68,6 +71,7 @@ async function sendEmail(to, subject, text, file) {
 const RANK = ['sending', 'sent', 'delivered', 'read'];
 incoming.status = ({ id, status, error }) => {
   const m = get('SELECT * FROM message WHERE wa_id = ?', id);
+  if (!m && status === 'failed') return console.error('A message to staff was not delivered:', error);
   if (!m) return RANK.indexOf(status) > 1 && previewSeen(id);
   if (m.status === 'failed') return;
   if (status === 'failed') fallback(m, get('SELECT * FROM donor WHERE id = ?', m.donor_id), error ?? 'WhatsApp could not deliver it');

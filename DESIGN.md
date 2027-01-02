@@ -61,13 +61,17 @@ Anek by Ek Type, Mumbai (Open Font License, `public/fonts/OFL.txt`), in two weig
 
 ## Layout
 
-Space in steps of 4px. Text lines stay under 80 letters (`56ch` in Anek). The page Today shows one question; nothing on it competes with that. On a phone each table row becomes a small block. Buttons and fields are at least 44px high on touch screens.
+Space in steps of 4px. Text lines stay under 80 letters (`56ch` in Anek). Today opens with the money of the day and fourteen bars, then one question; the others wait in a folded list under it. On a wide screen what worked and what was done stand in a side column.
+
+Three widths: from 1080px two columns, from 860px one column beside the menu, below that one column with the menu at the bottom, under the thumb. On a phone a table of three or more columns becomes small blocks, the button to pay stays at the foot of the screen, and a report is decided after all of it. Buttons and fields are at least 44px high on touch screens, with letters of 16px, because an iPhone zooms in on smaller ones.
 
 ## Components
 
 - **Question**: the only tinted surface of a page. A sentence, one line of reason, and two or three answers as full-width buttons. Rare answers are folded away.
 - **Button**: white for most things, `pri` (navy) for the main step, `give` (orange) for giving money.
-- **Badge** and **note**: `ok`, `warn`, `bad`, or plain.
+- **Badge** and **note**: `ok`, `warn`, `bad`, or plain. In a list the badge stands at the right end of its line.
+- **Bars**: `mark` is now, or the people we asked; `mark-soft` is before, or the people we did not ask. Every bar has its number in words beside it or on touch.
+- **Icons**: line icons (Lucide, ISC licence) only in the menu, always with the word.
 - **Bridge**: the arch of the icon, only at the foot of the donate and sign-in pages.
 
 ## Do's and Don'ts
