@@ -74,7 +74,7 @@ Everything else needs no key. The website addresses are on the Settings page. Th
 ### WhatsApp Cloud API
 
 1. In Meta's developer site, create an app with WhatsApp, billed in rupees (from 1 January 2027 [Meta no longer delivers](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) for Indian businesses with accounts in another currency). Copy the token, phone number ID and app secret into `.env`, and choose any text as `WHATSAPP_VERIFY_TOKEN`.
-2. Set the webhook to `<PUBLIC_URL>/api/whatsapp/webhook` with the same verify token, and subscribe to `messages`.
+2. Set the webhook to `<PUBLIC_URL>/api/whatsapp/webhook` with the same verify token, and subscribe to `messages`. `npm run demo` does this by itself, because its address is new on every start.
 3. Run `npm run templates`. It sends the 14 texts of [data/templates.json](data/templates.json) to Meta and shows which are approved; run it again to see news. It needs `WHATSAPP_WABA_ID` and `WHATSAPP_APP_ID` too. Outside the 24 hours after a person's last message, WhatsApp allows only approved templates.
 
 In `donation_used`, {{2}} is for example "3 October for Child Education" and {{3}} "the Jagdish Nagar centre in December: notebooks and books". Reports and requests go out between 9 am and 9 pm, and "has been used" from 5 pm, because in a large trial it worked best in the evening. `SEND_ANY_TIME=1` switches this off for a demo.
