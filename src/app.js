@@ -61,8 +61,9 @@ app.use((_req, res, next) => {
 });
 
 // ---------- Public: no login ----------
-app.get(['/', '/p/:token'], (_req, res) => res.sendFile(page('donate.html')));
-app.get(['/style.css', '/icon.svg'], (req, res) => res.sendFile(page(req.path.slice(1))));
+app.get('/', (_req, res) => res.sendFile(page('index.html')));
+app.get(['/donate', '/p/:token'], (_req, res) => res.sendFile(page('donate.html')));
+app.get(['/style.css', '/icon.svg', '/start.css', '/start.js'], (req, res) => res.sendFile(page(req.path.slice(1))));
 app.use('/fonts', express.static(page('fonts'), { maxAge: '30d' }));
 
 app.get('/api/config', (_req, res) => res.json({
@@ -139,7 +140,7 @@ app.get('/g/:token', (req, res) => {
 });
 app.post('/api/donation/:token/birthday', rateLimit(20), express.json({ limit: '2kb' }), (req, res) => { saveOwnBirthday(req.params.token, req.body ?? {}); res.json({ ok: true }); });
 app.post('/api/donation/:token/tax', rateLimit(20), express.json({ limit: '2kb' }), (req, res) => { saveTax(req.params.token, req.body ?? {}); res.json({ ok: true }); });
-app.get('/funds', (_req, res) => res.send(fundsPage()));
+app.get('/funds', (req, res) => res.send(fundsPage(req.query.month)));
 
 // Private photos: the link itself is the key. It is signed and stops working after 30 minutes.
 app.get('/media/:id', (req, res) => {
@@ -475,7 +476,7 @@ on('post', '/api/children', 'child', (req) => {
 });
 
 on('get', '/admin/poster', 'donors', async (_req, res) => {
-  const url = env.PUBLIC_URL;
+  const url = env.PUBLIC_URL && `${env.PUBLIC_URL}/donate`;
   if (!url) return res.status(400).send('Set PUBLIC_URL first (npm run demo sets it automatically).');
   const qr = await QRCode.toDataURL(url, { width: 900, margin: 1, errorCorrectionLevel: 'M' });
   res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

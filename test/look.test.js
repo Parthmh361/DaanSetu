@@ -13,7 +13,8 @@ test('colours are written only at the top of style.css', () => {
   assert.deepEqual(rest.match(/#[0-9a-f]{3,8}\b(?![^{}]*\{)|\brgba?\(|\bhsla?\(/gi), null);
   const code = ['src', 'public/ui'].flatMap((dir) => readdirSync(new URL(`../${dir}`, import.meta.url)).map((f) => `${dir}/${f}`));
   for (const path of code) assert.doesNotMatch(read(path), /['"`:]#?[0-9a-f]{6}['"`;]/i, path);
-  for (const path of ['public/donate.html', 'public/admin.html']) assert.match(read(path), new RegExp(`theme-color" content="${color.navy}"`));
+  assert.doesNotMatch(read('public/start.css'), /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i);
+  for (const path of ['public/index.html', 'public/donate.html', 'public/admin.html']) assert.match(read(path), new RegExp(`theme-color" content="${color.navy}"`));
   assert.deepEqual(Object.fromEntries([...read('DESIGN.md').matchAll(/^  ([\w-]+): "(#[0-9a-f]{6})"$/gm)].map((m) => m.slice(1))), color);
   assert.deepEqual([...new Set(read('public/icon.svg').match(/#[0-9a-f]{6}/g))], [color.navy, color.orange]);
 });

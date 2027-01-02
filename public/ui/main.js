@@ -46,7 +46,10 @@ async function draw({ live = false, moved = false } = {}) {
     onScreen = text;
     title.textContent = page.heading?.(data) ?? page.title;
     document.title = `${title.textContent} · Sahayogi`;
+    const open = !moved && document.querySelector('dialog.panel')?.getAttribute('aria-label');
+    for (const p of document.querySelectorAll('dialog.panel')) p.close();
     main.replaceChildren(...[page.view(data, here)].flat(Infinity).filter(Boolean));
+    if (open) [...main.querySelectorAll('[data-panel]')].find((b) => b.dataset.panel === open)?.click(); // back to the card somebody was working in
     if (moved) scrollTo(0, 0);
     if (moved || (!live && document.activeElement === document.body)) ((!moved && main.querySelector('[data-focus]')) || title).focus({ preventScroll: true });
   } catch (e) {

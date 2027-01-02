@@ -82,7 +82,7 @@ every(60, 'SMS phone check', () => {
 
 app.listen(PORT, () => {
   const base = process.env.PUBLIC_URL || `http://localhost:${PORT}`;
-  console.log(`Donate page:     ${base}/\nStaff dashboard: ${base}/admin`);
+  console.log(`Start page:      ${base}/\nDonate page:     ${base}/donate\nStaff dashboard: ${base}/admin`);
 });
 registerSmsWebhook().catch((e) => { alerts.sms.status = 'error: ' + e.message; console.error('SMS phone:', e.message); });
 const link = () => connect().catch((e) => { wa.status = 'error'; console.error('WhatsApp failed to start:', e.message); });

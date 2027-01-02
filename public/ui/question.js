@@ -1,9 +1,13 @@
 // One question with its answers as buttons. Today, a month's list and a dropped file all ask in this way.
-import { h, api, app, btn, answer, link, field, values, day, phone, plain, say, download } from './ui.js';
+import { h, api, app, btn, answer, glyph, link, field, values, day, phone, plain, say, download } from './ui.js';
 
 // WhatsApp text the way a donor sees it.
 export const bubble = (text) => h('div.bubble', plain(text).split('\n').map((line) => h('p', line || '\u00a0')));
 export const about = (d) => [d.city, phone(d.phone) || d.email, d.last_donation && `last gave on ${day(d.last_donation)}`].filter(Boolean).join(', ');
+
+// The picture of a question, from the first part of its id.
+const KIND = { pay: 'rupee', task: 'chat', due: 'call', call: 'call', lost: 'call', sms: 'call', act: 'school', concern: 'bell', photo: 'image', post: 'image', grant: 'funds', lead: 'building', company: 'building', camp: 'place', used: 'chart', quarter: 'reports', report: 'reports', claim: 'cash', repay: 'cash', cash: 'cash', ask: 'send', birthday: 'cake', wish: 'cake', twin: 'link' };
+export const kindOf = (id) => KIND[String(id).split(':')[0]] ?? 'help';
 
 // Finds a person, or adds one. pick gets { donorId } or { name, phone }.
 export function findPerson({ name, phone: tel, pick }) {
@@ -40,12 +44,13 @@ export function question(c, { step, done, chooseFile, queue }) {
     area.querySelector('input, textarea')?.focus();
   };
   const buttons = (options, main) => h('div.answers', options.map((o) => answer(o.label, o.more, () => (o.need === 'file' ? chooseFile() : o.need ? open(o) : send(o.id)), main && o === options[0] ? 'pri' : '')));
+  const seldom = (rest) => { const p = h('p', btn('Other answers', () => p.replaceWith(buttons(rest)), 'plainbtn')); return p; };
   function list() {
     const [first, ...others] = c.options, direct = first.need && first.need !== 'file' && (!others.length || first.need === 'ticks'); // nothing to choose first: show the field at once
     delete area.dataset.busy;
-    area.replaceChildren(...[direct && form(first), (direct ? others : c.options).length > 0 && buttons(direct ? others : c.options, !!c.sample), c.rest?.length > 0 && h('details', h('summary', 'Other answers'), buttons(c.rest))].filter(Boolean));
+    area.replaceChildren(...[direct && form(first), (direct ? others : c.options).length > 0 && buttons(direct ? others : c.options, !!c.sample), c.rest?.length > 0 && seldom(c.rest)].filter(Boolean));
   }
   list();
-  return h('section.card.question', h('div.bar', h('span.mute', step), btn('Later', () => send('later'), 'plainbtn')), h('h2', { tabIndex: -1, 'data-focus': '' }, c.text), c.more && h('p.mute.wrap', c.more), c.donor && h('p', link(`#person/${c.donor}`, 'Open their page')), c.url && h('p', h('a', { href: c.url, target: '_blank', rel: 'noopener' }, c.photo ? 'Open the picture' : 'Where this comes from')),
+  return h('section.card.question', h('div.bar', h('span.mute', step), btn('Later', () => send('later'), 'plainbtn')), h('div.asked', glyph(kindOf(c.id)), h('h2', { tabIndex: -1, 'data-focus': '' }, c.text)), c.more && h('p.mute.wrap', c.more), c.donor && h('p', link(`#person/${c.donor}`, 'Open their page')), c.url && h('p', h('a', { href: c.url, target: '_blank', rel: 'noopener' }, c.photo ? 'Open the picture' : 'Where this comes from')),
     c.photo && h('img.shown', { src: c.photo, alt: 'The photo in question' }), c.sample && bubble(c.sample), area, queue);
 }

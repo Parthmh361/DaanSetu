@@ -35,11 +35,11 @@
       <label for="custom">Another amount</label>
       <div class="prefix"><input id="custom" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></div>
     </div>
-    <div class="field" id="purpose-wrap" hidden>
-      <label for="purpose">What should it support?</label>
-      <select id="purpose" aria-describedby="purpose-help"></select>
+    <fieldset class="field" id="purpose-wrap" aria-describedby="purpose-help" hidden>
+      <legend>What should it support?</legend>
+      <div class="causes" id="purpose"></div>
       <p class="help" id="purpose-help"></p>
-    </div>
+    </fieldset>
     <div class="pair">
     <div class="field">
       <label for="name">Your name</label>
@@ -51,21 +51,23 @@
       <p class="help" id="phone-help">10-digit mobile number. We send your receipt here.</p>
     </div>
     </div>
-    <details>
-      <summary>Add a dedication, email or PAN (optional)</summary>
-      <div class="field">
-        <label for="dedication">In memory of someone, or for a special day</label>
-        <input id="dedication" maxlength="120" placeholder="In memory of my grandmother" autocomplete="off">
-      </div>
-      <div class="field" id="pan-wrap" hidden>
-        <label for="pan">PAN, to print on the receipt</label>
-        <input id="pan" maxlength="10" placeholder="ABCDE1234F" autocapitalize="characters" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="email">Email</label>
-        <input id="email" type="email" autocomplete="email" maxlength="254">
-      </div>
-    </details>
+    <div class="field" id="dedication-wrap" hidden>
+      <label for="dedication">In memory of someone, or for a special day</label>
+      <input id="dedication" maxlength="120" placeholder="In memory of my grandmother" autocomplete="off">
+    </div>
+    <div class="field" id="pan-wrap" hidden>
+      <label for="pan">PAN, to print on the receipt</label>
+      <input id="pan" maxlength="10" placeholder="ABCDE1234F" autocapitalize="characters" autocomplete="off">
+    </div>
+    <div class="field" id="email-wrap" hidden>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" maxlength="254">
+    </div>
+    <div class="extras">
+      <button class="btn" type="button" data-adds="dedication">Add a dedication</button>
+      <button class="btn" type="button" data-adds="email">Add an email</button>
+      <button class="btn" type="button" data-adds="pan" id="add-pan" hidden>Add PAN</button>
+    </div>
     <fieldset class="agree">
       <legend>May we write to you on WhatsApp? (optional)</legend>
       <label class="check"><input type="checkbox" id="updates"><span>Send me short reports from the centres.</span></label>
@@ -132,7 +134,7 @@
     <h2 id="g-title">This payment link has expired</h2>
     <p id="g-text">If you already paid, keep this link. We will match your payment and the receipt will appear on this page.</p>
     <a class="btn" id="g-link" href="#" hidden>View receipt</a>
-    <a class="btn give" id="g-new" href="/">Make a new donation</a>
+    <a class="btn give" id="g-new" href="/donate">Make a new donation</a>
   </section>
 
   <p class="alt" id="wa-foot" hidden>You can also <a id="wa-link" href="#">donate in WhatsApp</a>.</p>
@@ -154,8 +156,14 @@ async function init() {
   cfg = await api('/api/config').catch(() => ({}));
   if (cfg.org) { $('org').textContent = 'Donate to ' + cfg.org; document.title = 'Donate to ' + cfg.org; }
   if (cfg.purposes?.length) {
-    $('purpose').replaceChildren(...cfg.purposes.map((p) => Object.assign(document.createElement('option'), { value: p, textContent: p })));
-    const example = () => { const text = cfg.prices?.[$('purpose').value]; $('purpose-help').textContent = text ? `For example, ${text}.` : ''; };
+    const { icon, causeIcon } = await import('/ui/icons.js');
+    $('purpose').replaceChildren(...cfg.purposes.map((p, i) => {
+      const card = Object.assign(document.createElement('span'), { className: 'pick1' }), label = document.createElement('label');
+      card.append(icon(causeIcon(p)), p);
+      label.append(Object.assign(document.createElement('input'), { type: 'radio', name: 'purpose', value: p, checked: i === 0 }), card);
+      return label;
+    }));
+    const example = () => { const text = cfg.prices?.[purpose()]; $('purpose-help').textContent = text ? `For example, ${text}.` : ''; };
     $('purpose').addEventListener('change', example);
     example();
     $('purpose-wrap').hidden = false;
@@ -167,14 +175,14 @@ async function init() {
   }
   $('test').hidden = !cfg.test && !cfg.demo;
   if (cfg.demo) $('test').textContent = cfg.demo;
-  $('pan-wrap').hidden = !cfg.pan;
-  if (!cfg.pan) document.querySelector('summary').textContent = 'Add a dedication or email (optional)';
+  $('add-pan').hidden = !cfg.pan;
   $('d-wa').hidden = !cfg.whatsapp;
   if (cfg.whatsapp) { $('wa-link').href = `https://wa.me/${cfg.whatsapp}?text=Donate`; $('wa-foot').hidden = false; }
   const m = location.pathname.match(/^\/p\/([\w-]{22})$/);
   m ? track(m[1]) : show('form');
 }
 
+const purpose = () => document.querySelector('[name=purpose]:checked')?.value;
 const amount = () => Number($('custom').value || document.querySelector('[name=amt]:checked')?.value);
 const rupees = (d) => '₹' + Number(d.payable).toLocaleString('en-IN', { minimumFractionDigits: 2 });
 const label = () => ($('go').textContent = amount() ? 'Continue with ₹' + amount().toLocaleString('en-IN') : 'Continue');
@@ -185,6 +193,8 @@ $('custom').addEventListener('input', (e) => {
 });
 document.querySelectorAll('[name=amt]').forEach((r) => r.addEventListener('change', () => { $('custom').value = ''; label(); }));
 label();
+
+document.querySelectorAll('[data-adds]').forEach((b) => (b.onclick = () => { $(b.dataset.adds + '-wrap').hidden = false; b.hidden = true; $(b.dataset.adds).focus(); }));
 
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -197,7 +207,7 @@ $('form').addEventListener('submit', async (e) => {
     const { token } = await api('/api/donate', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ amount: amount(), name: $('name').value, pan: $('pan').value, phone: $('phone').value, email: $('email').value,
-        purpose: $('purpose-wrap').hidden ? null : $('purpose').value, dedication: $('dedication').value, updates: $('updates').checked, appeals: $('appeals').checked }),
+        purpose: $('purpose-wrap').hidden ? null : purpose(), dedication: $('dedication').value, updates: $('updates').checked, appeals: $('appeals').checked }),
     });
     history.pushState(null, '', '/p/' + token);
     const d = await track(token);

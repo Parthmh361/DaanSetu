@@ -1,8 +1,8 @@
 // One search for donors, members and companies, and one page for each of them.
-import { h, api, app, can, btn, act, link, card, note, badge, field, ask, inr, count, plural, day, when, phone, pager, plain, say, download } from './ui.js';
-import { about } from './question.js';
+import { h, api, app, can, btn, act, link, card, note, badge, icon, glyph, avatar, folder, panel, filter, field, ask, inr, count, plural, day, when, phone, pager, plain, say, download } from './ui.js';
+import { about, bubble } from './question.js';
 
-const row = (d) => h('li', h('a', { href: `#person/${d.id}` }, h('span', h('b', d.name ?? 'No name'), h('small', [d.city, phone(d.phone) || d.email || 'no phone or email'].filter(Boolean).join(', '))),
+const row = (d) => h('li', h('a', { href: `#person/${d.id}` }, avatar(d.name, d.type === 'corporate'), h('span.what', h('b', d.name ?? 'No name'), h('small', [d.city, phone(d.phone) || d.email || 'no phone or email'].filter(Boolean).join(', '))),
   d.total ? h('span.num', inr(d.total), h('small', `last on ${day(d.last_donation)}`)) : h('small', 'no donation yet')));
 const addPerson = (typed = '') => {
   const number = typed.replace(/\D/g, '').length > 7;
@@ -14,18 +14,19 @@ export const people = {
   title: 'People',
   load: async ({ params }) => ({ rows: await api(`/api/donors?${new URLSearchParams(params)}`) }),
   view({ rows }, { params }) {
-    const search = h('input', { type: 'search', value: params.q ?? '', placeholder: 'Name, phone, email or receipt number', 'aria-label': 'Search people' }), pick = h('select', { 'aria-label': 'Which people' }, h('option', { value: '' }, 'Everybody'), app.me.lists.map(([key, name]) => h('option', { value: key, selected: key === params.find }, name))), out = h('div.part', { 'aria-live': 'polite' });
-    const now = () => Object.fromEntries(Object.entries({ q: search.value.trim(), find: pick.value }).filter(([, v]) => v));
+    const search = h('input', { type: 'search', value: params.q ?? '', placeholder: 'Name, phone, email or receipt number', 'aria-label': 'Search people' }), out = h('div.part', { 'aria-live': 'polite' });
+    let find = params.find ?? '';
+    const pick = filter('Which people', [['', 'Everybody'], ...app.me.lists], find, (key) => { find = key; look().catch((e) => say(e.message, true)); });
+    const now = () => Object.fromEntries(Object.entries({ q: search.value.trim(), find }).filter(([, v]) => v));
     const show = (list, p) => {
       const box = h('ul.rows.people', list.map(row));
-      out.replaceChildren(...(list.length ? [box, pager(list, 50, (offset) => api(`/api/donors?${new URLSearchParams({ ...p, offset })}`), (more) => box.append(...more.map(row)))].filter(Boolean) : [h('p.empty', p.q ? `Nobody found for “${p.q}”.` : 'Nobody on this list.')]), h('p', btn(p.q && !list.length ? `Add “${p.q}”` : 'Add a person', () => addPerson(list.length ? '' : p.q))));
+      out.replaceChildren(...(list.length ? [box, pager(list, 50, (offset) => api(`/api/donors?${new URLSearchParams({ ...p, offset })}`), (more) => box.append(...more.map(row)))].filter(Boolean) : [h('p.empty', p.q ? `Nobody found for “${p.q}”.` : 'Nobody on this list.'), p.q && h('p', btn(`Add “${p.q}”`, () => addPerson(p.q)))].filter(Boolean)));
     };
     const look = async () => { const p = now(), list = await api(`/api/donors?${new URLSearchParams(p)}`); if (JSON.stringify(p) !== JSON.stringify(now())) return; history.replaceState(null, '', `#people${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`); show(list, p); };
     let soon;
     search.oninput = () => { clearTimeout(soon); soon = setTimeout(() => look().catch((e) => say(e.message, true)), 250); };
-    pick.onchange = () => look().catch((e) => say(e.message, true));
     show(rows, params);
-    return h('section.card', h('div.find', search, pick), out);
+    return [h('div.find', search, btn([icon('people'), 'Add a person'], () => addPerson(search.value.trim()), 'pri')), pick, h('section.card', out)];
   },
 };
 
@@ -68,9 +69,12 @@ async function joinWith(d) { // two records of one person
 }
 
 function entry(t) {
-  if (t.kind === 'note') return h('li', h('p.said', t.body), h('small', `Note by ${t.by}, ${when(t.at)}`));
-  if (t.kind !== 'donation') return h('li', { className: t.kind === 'in' ? 'theirs' : '' }, h('details', h('summary', h('span', t.kind === 'in' ? `“${plain(t.body).slice(0, 90)}${t.body.length > 90 ? '…' : ''}”` : `We sent a ${t.what}`)), h('p.said', plain(t.body))), h('small', `${t.kind === 'in' ? 'They wrote' : t.detail && ['failed', 'skipped'].includes(t.status) ? `Not sent: ${t.detail}` : SENT[t.status] ?? t.status}, ${when(t.at)}`));
-  return h('li.bar', h('span', h('b.num', inr(t.amount_paise)), t.refunded_paise > 0 && ` (${inr(t.refunded_paise)} paid back)`, t.cause && ` for ${t.cause}`, t.centre && `, ${t.centre}`, ' ', STATE[t.status] && badge(...STATE[t.status]),
+  if (t.kind === 'note') return h('li.line', glyph('pen', 'round'), h('span.what', h('span.said', t.body), h('small', `Note by ${t.by}, ${when(t.at)}`)));
+  if (t.kind !== 'donation') {
+    const theirs = t.kind === 'in', name = theirs ? 'They wrote' : `We sent a ${t.what}`, state = theirs ? null : t.detail && ['failed', 'skipped'].includes(t.status) ? `Not sent: ${t.detail}` : SENT[t.status] ?? t.status;
+    return h('li', h('button.line.look', { type: 'button', onclick: () => panel(name, note([state, when(t.at)].filter(Boolean).join(', ')), bubble(t.body)) }, glyph(theirs ? 'chat' : 'send', 'round'), h('span.what', theirs ? h('b', `“${plain(t.body).slice(0, 90)}${t.body.length > 90 ? '…' : ''}”`) : name, h('small', [state, when(t.at)].filter(Boolean).join(', '))), icon('next')));
+  }
+  return h('li.line', glyph('rupee', 'round'), h('span.what', h('b.num', inr(t.amount_paise)), t.refunded_paise > 0 && ` (${inr(t.refunded_paise)} paid back)`, t.cause && ` for ${t.cause}`, t.centre && `, ${t.centre}`, ' ', STATE[t.status] && badge(...STATE[t.status]),
     h('small', [day(t.at), WAY[t.method], t.receipt_no && `receipt ${t.receipt_no}`, t.status === 'pending' && t.deposited_by && `with ${t.deposited_by}`, t.note].filter(Boolean).join(', '))),
   h('span.acts', t.url && h('a.btn.plainbtn', { href: t.url, target: '_blank', rel: 'noopener' }, 'What the donor sees'), can('money') && t.status === 'pending' && btn('The money is here', () => receive(t), 'plainbtn'), can('money') && ['received', 'pending'].includes(t.status) && btn('Correct', () => correct(t), 'plainbtn')));
 }
@@ -86,19 +90,19 @@ export const person = {
       h('p.crumb', link('#people', 'All people')),
       h('div.split',
         h('div.view',
-          h('section.card.next', h('h2', d.sum.n ? `${inr(d.sum.paise)} in ${plural(d.sum.n, 'donation')} since ${day(d.sum.first)}` : 'No donation yet'), d.next && h('p', d.next.replace(/\.?$/, '.')), d.opted_out_at && h('p.warnbox', `Asked us to stop on ${day(d.opted_out_at)}. Only receipts go out.`),
+          h('section.card.next', h('div.asked', avatar(d.name, d.type === 'corporate'), h('h2', d.sum.n ? `${inr(d.sum.paise)} in ${plural(d.sum.n, 'donation')} since ${day(d.sum.first)}` : 'No donation yet')), d.next && h('p', d.next.replace(/\.?$/, '.')), d.opted_out_at && h('p.warnbox', `Asked us to stop on ${day(d.opted_out_at)}. Only receipts go out.`),
             h('div.acts.left', d.on_whatsapp && btn('Write on WhatsApp', () => write(d), 'pri'), btn('Note what they said', () => noted(d)), !d.opted_out_at && btn('They promised a donation', () => promised(d)), d.type === 'corporate' && btn('Report for this company', () => download(`/api/documents/statement?donor=${d.id}`)))),
           d.requests.length > 0 && card('Asked for, not paid yet', h('ul.rows', d.requests.map((i) => h('li.bar', h('span', h('b.num', inr(i.payable_paise)), i.purpose && ` for ${i.purpose}`, h('small', [`asked on ${day(i.created_at)}`, i.reported_utr && `says it is paid, reference ${i.reported_utr}`].filter(Boolean).join(', '))),
             can('money') && h('span.acts', btn('It is in the bank', () => act({ title: `Is ${inr(i.payable_paise)} in the bank account?`, ok: 'Yes, I see it', fields: [{ name: 'ref', label: 'Bank reference, if you have it', value: i.reported_utr, maxLength: 60 }], run: (v) => api(`/api/intents/${i.id}/paid`, v) }, 'Saved. The receipt is on its way.')), btn('Close', async () => { await api(`/api/intents/${i.id}/reject`, {}); await app.refresh(); }, 'plainbtn')))))),
           card('Donations, messages and notes', d.timeline.length ? box : h('p.empty', 'Nothing yet.'), rest.length > 0 && h('p.more', btn(`Show ${count(rest.length)} more`, (e) => { box.append(...rest.map(entry)); e.currentTarget?.parentNode.remove(); })))),
         h('div.view',
           card('Contact', h('dl.facts', fact('WhatsApp', phone(d.phone)), fact('Email', d.email), fact('City', d.city), fact('Address', d.address), fact('Member', { general: 'General member', life: 'Life member' }[d.member]), fact('Birthday', d.birthday && day(d.birthday)), fact('PAN', d.has_pan ? 'Saved' : 'Missing')), h('div.acts.left', btn('Change', () => edit(d)), can('pan') && btn(d.has_pan ? 'Open PAN' : 'Add PAN', () => pan(d)))),
-          h('section.card', h('details', h('summary', 'More'), h('div.view',
-            h('div.part', h('h3', 'Messages they agreed to'), h('p', d.opted_out_at ? 'None: they asked us to stop.' : [d.updates && 'News and reports', d.appeals && 'requests for support'].filter(Boolean).join(', ') || 'Only receipts so far.'), d.proof && note(d.proof.proof), h('div.acts.left', btn('Record an agreement', () => agreement(d)), !d.opted_out_at && btn('Stop messages', () => stop(d)))),
-            h('div.part', h('h3', 'Every month'), d.monthly.length ? d.monthly.map((m) => h('p.bar', `${inr(m.amount_paise)} a month${m.status === 'failed' ? ', last payment failed' : ''}`, btn('It has ended', () => noMonthly(d, m)))) : h('div.acts.left', btn('Gives every month', () => monthly(d)))),
-            (d.sponsorships.length > 0 || can('child')) && h('div.part', h('h3', 'Sponsorship'), d.sponsorships.map((x) => h('p.bar', `Child ${x.child_code}, ${x.centre}, since ${day(x.started_on)}`, can('child') && btn('End', () => act({ title: 'End this sponsorship?', text: 'You are then asked to write to the donor.', ok: 'End it', run: () => api(`/api/donors/${d.id}/sponsor`, { end: x.id }) }, 'Ended.')))), can('child') && h('div.acts.left', btn('Add a child', () => sponsor(d)))),
-            h('div.part', h('h3', 'The same person twice?'), d.merges.map((m) => h('p.bar', `Joined with ${m.name ?? 'a record without a name'} by ${m.by} on ${day(m.at)}`, btn('Undo', async () => { await api(`/api/merges/${m.id}/undo`, {}); say('Separated.'); await app.refresh(); }))), h('div.acts.left', btn('Join with another record', () => joinWith(d)))),
-            can('settings') && h('div.part', h('h3', 'When a donor asks about their data'), h('div.acts.left', btn('Copy of everything', () => download(`/api/donors/${d.id}/copy`)), btn('Delete', () => erase(d))))))))),
+          h('div.stack',
+            folder('bell', 'Messages they agreed to', d.opted_out_at ? 'None: they asked us to stop' : [d.updates && 'News and reports', d.appeals && 'requests'].filter(Boolean).join(', ') || 'Only receipts so far', d.proof && note(d.proof.proof), h('div.acts.left', btn('Record an agreement', () => agreement(d)), !d.opted_out_at && btn('Stop messages', () => stop(d)))),
+            folder('repeat', 'Every month', d.monthly.length ? `${inr(d.monthly[0].amount_paise)} a month` : 'Not yet', d.monthly.length ? d.monthly.map((m) => h('p.bar', `${inr(m.amount_paise)} a month${m.status === 'failed' ? ', last payment failed' : ''}`, btn('It has ended', () => noMonthly(d, m)))) : h('div.acts.left', btn('Gives every month', () => monthly(d)))),
+            (d.sponsorships.length > 0 || can('child')) && folder('school', 'Sponsorship', d.sponsorships.length ? plural(d.sponsorships.length, 'child', 'children') : 'No child', d.sponsorships.map((x) => h('p.bar', `Child ${x.child_code}, ${x.centre}, since ${day(x.started_on)}`, can('child') && btn('End', () => act({ title: 'End this sponsorship?', text: 'You are then asked to write to the donor.', ok: 'End it', run: () => api(`/api/donors/${d.id}/sponsor`, { end: x.id }) }, 'Ended.')))), can('child') && h('div.acts.left', btn('Add a child', () => sponsor(d)))),
+            folder('link', 'The same person twice?', d.merges.length ? `Joined with ${plural(d.merges.length, 'record')}` : 'Join two records', d.merges.map((m) => h('p.bar', `Joined with ${m.name ?? 'a record without a name'} by ${m.by} on ${day(m.at)}`, btn('Undo', async () => { await api(`/api/merges/${m.id}/undo`, {}); say('Separated.'); await app.refresh(); }))), h('div.acts.left', btn('Join with another record', () => joinWith(d)))),
+            can('settings') && folder('shield', 'Their data', 'Copy or delete', note('When a donor asks about their data.'), h('div.acts.left', btn('Copy of everything', () => download(`/api/donors/${d.id}/copy`)), btn('Delete', () => erase(d))))))),
     ];
   },
 };

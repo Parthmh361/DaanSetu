@@ -57,21 +57,25 @@ One colour, one job.
 
 ## Typography
 
-Anek by Ek Type, Mumbai (Open Font License, `public/fonts/OFL.txt`), in two weights: 400 and 600. The PDF uses the same family with its Hindi letters. Word files use Calibri, because staff change them on their own computers. Staff pages use 15px as the base. No other sizes than the seven above.
+Anek by Ek Type, Mumbai (Open Font License, `public/fonts/OFL.txt`), in two weights: 400 and 600. The PDF uses the same family with its Hindi letters. Word files use Calibri, because staff change them on their own computers. Staff pages use 15px as the base. No other sizes than the seven above; only the start page has a larger headline.
 
 ## Layout
 
-Space in steps of 4px. Text lines stay under 80 letters (`56ch` in Anek). Today opens with the money of the day and fourteen bars, then one question; the others wait in a folded list under it. On a wide screen what worked and what was done stand in a side column.
+Space in steps of 4px. Text lines stay under 80 letters (`56ch` in Anek). Today opens with the money of the day and fourteen bars, then what the app did alone as numbers, then one question with the next three as small cards. On a wide screen ideas and what worked stand in a side column.
 
 Three widths: from 1080px two columns, from 860px one column beside the menu, below that one column with the menu at the bottom, under the thumb. On a phone a table of three or more columns becomes small blocks, the button to pay stays at the foot of the screen, and a report is decided after all of it. Buttons and fields are at least 44px high on touch screens, with letters of 16px, because an iPhone zooms in on smaller ones.
 
 ## Components
 
-- **Question**: the only tinted surface of a page. A sentence, one line of reason, and two or three answers as full-width buttons. Rare answers are folded away.
+- **Question**: the only tinted surface of a page. A sentence, one line of reason, and two or three answers as full-width buttons. Rare answers come after a tap on “Other answers”.
 - **Button**: white for most things, `pri` (navy) for the main step, `give` (orange) for giving money.
 - **Badge** and **note**: `ok`, `warn`, `bad`, or plain. In a list the badge stands at the right end of its line.
 - **Bars**: `mark` is now, or the people we asked; `mark-soft` is before, or the people we did not ask. Every bar has its number in words beside it or on touch.
-- **Icons**: line icons (Lucide, ISC licence) only in the menu, always with the word.
+- **Card**: an icon on a soft square, a name, at most one short line. Everything else is behind it. No fold-outs (`details`) anywhere, and filters are buttons in one line, not a drop-down.
+- **Side panel**: what is behind a card. It slides in from the right, on a phone from below, and the page behind stays where it was. Escape, the cross or a click beside it closes it.
+- **Icons**: line icons (Lucide, ISC licence, `public/ui/icons.js`), always with the word.
+- **Motion**: in the staff pages only feedback and the side panel, under 0.4 seconds. The start page explains the app with moving scenes: each plays once when it comes into view, the chat can be paused, and with “reduce motion” everything simply stands there.
+- **Thread**: the orange line on the start page. It is the donation, and it follows the reader.
 - **Bridge**: the arch of the icon, only at the foot of the donate and sign-in pages.
 
 ## Do's and Don'ts

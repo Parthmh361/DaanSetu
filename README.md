@@ -36,7 +36,7 @@ You need Node.js 22.13 or newer.
    ```
 
    `seed` makes 30,000 donors in `demo.db` (about 40 seconds) and prints the staff sign-ins. The centres, causes and website news are UPAY's own; the people and the money are made up, and every page says so. Your real database is never touched.
-3. Open http://localhost:3000/admin. Sign in as `accounts`, `fund`, `sunita` or `imran` with the printed password, or as `admin`. Each role gets its own questions.
+3. http://localhost:3000 is the start page, `/donate` the donate page. Open http://localhost:3000/admin and sign in as `accounts`, `fund`, `sunita` or `imran` with the printed password, or as `admin`. Each role gets its own questions.
 4. As `accounts`, answer "Who is it?" and type *cash 500 Ramesh 98200 00000 education* in the box.
 5. As `fund`, look at **Going out next**, stop one item, send another now, and make the proposal for ICICI Academy for Skills.
 6. The files in `samples/` can be dropped on the page Today: an offline form, a bank statement, a Razorpay list and an expense sheet. Take them in the order of their numbers.

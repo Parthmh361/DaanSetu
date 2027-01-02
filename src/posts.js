@@ -41,7 +41,7 @@ export function whatWorks() {
 
 // ---------- Writing a post ----------
 const words = (list) => [...new Set(list.map((c) => c && `#${c.replace(/[^\p{L}\p{N}]/gu, '')}`).filter(Boolean))].join(' ');
-const site = () => (process.env.PUBLIC_URL?.startsWith('https://') ? new URL(process.env.PUBLIC_URL).hostname : null);
+const site = () => (process.env.PUBLIC_URL?.startsWith('https://') ? `${new URL(process.env.PUBLIC_URL).hostname}/donate` : null);
 // Facts of one event that have a photo we may show. News that is on Instagram already is not posted there again.
 function news() {
   const liked = whatWorks().find((w) => w.by === 'theme')?.value;

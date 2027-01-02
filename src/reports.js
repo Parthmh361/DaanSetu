@@ -250,7 +250,7 @@ function fitting(r, donorId) {
   return line && `\n\n${line}`;
 }
 const lastCause = (donorId) => { const c = donationsOf(donorId).at(-1)?.cause; return c && !NEEDED_MOST.test(c) ? c : 'our centres'; };
-export const donateLink = () => (process.env.PUBLIC_URL?.startsWith('https://') ? process.env.PUBLIC_URL : wa.number ? `https://wa.me/${wa.number}?text=Donate` : null);
+export const donateLink = () => (process.env.PUBLIC_URL?.startsWith('https://') ? `${process.env.PUBLIC_URL}/donate` : wa.number ? `https://wa.me/${wa.number}?text=Donate` : null);
 // What a donor gave in the year before today, up to the end of the report's quarter: a later donation cannot have supported what the report tells.
 const givenBefore = (r, donorId) => donationsOf(donorId, YEAR()).filter((g) => g.received_at.slice(0, 10) <= range(r.cycle)[1]);
 // Everything from the quarter for the causes this donor gave for. Without such a cause, or without news for it, the whole story.

@@ -50,6 +50,7 @@ test('the text says what the donation supported, never an amount, and nothing th
   assert.match(page, /This donation has been used/); assert.match(page, /79 children learn here/);
   for (const t of [text, page, fundsPage(), JSON.stringify(out[0].template)]) assert.doesNotMatch(t.replace(/Namaste Priya Test\d+|Priya Test\d+/, ''), /Ramesh|98200|Priya|₹\s?100\b/);
   assert.match(fundsPage(), /₹6,500/);
+  assert.equal(fundsPage('no such month'), fundsPage());
   assert.equal(donationPage('x'.repeat(22)), null);
 });
 

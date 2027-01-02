@@ -68,18 +68,20 @@ export function donationPage(token) {
 ${[...Map.groupBy(places.values(), (p) => p.month)].map(([month, rows]) => `<h2>${esc(monthName(month))}</h2><table><thead><tr><th scope="col">Where</th><th scope="col">What for</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${where(p)}</td><td>${esc(list(p.labels))}</td></tr>`).join('')}</tbody></table>`).join('')}
 ${s.others > 0 ? `<p>${s.others === 1 ? 'One other donor' : `${s.others.toLocaleString('en-IN')} other donors`} helped to pay for the same things.</p>` : ''}
 ${openBirthday(token) ? birthdayForm : ''}
-${RULE}<p><a href="/funds">See what all donations were used for</a>, or <a href="/">make another donation</a>.</p>`);
+${RULE}<p><a href="/funds">See what all donations were used for</a>, or <a href="/donate">make another donation</a>.</p>`);
 }
 
-export function fundsPage() {
-  const months = approvedMonths(), row = (name, paise, more) => `<tr><th scope="row">${esc(name)}${more ? `<br><small class="mute">${esc(more)}</small>` : ''}</th><td class="num">${inr(Math.round(paise / 100) * 100)}</td></tr>`;
+// One month at a time, the newest first.
+export function fundsPage(chosen) {
+  const months = approvedMonths(), shown = months.find((m) => m.month === chosen) ?? months[0], rupees = (paise) => inr(Math.round(paise / 100) * 100);
+  const bars = (rows) => { const most = Math.max(...rows.map((r) => r.paise), 1); return `<ul>${rows.map((r) => `<li><div class="bar"><span><b>${esc(r.name)}</b>${r.labels ? ` <small>${esc(list(r.labels.map((l) => l.name)))}</small>` : ''}</span><b class="num">${rupees(r.paise)}</b></div><span class="track"><i style="width:${Math.max((r.paise / most) * 100, 1).toFixed(1)}%"></i></span></li>`).join('')}</ul>`; };
   return shell(`What donations to ${ORG} were used for`, `<div class="top"><div><h1>What donations were used for</h1><p class="mute">${esc(ORG)}, month by month since ${esc(dayName(start()))}</p></div></div>
-${months.length ? '' : '<p class="lead">The first list is being prepared. Please come back soon.</p>'}
-${months.map(({ month, facts: f }, i) => `<details${i ? '' : ' open'}><summary><h2>${esc(monthName(month))}: ${inr(Math.round(f.paise / 100) * 100)}</h2></summary>
+${months.length ? `<nav class="chips filter" aria-label="Months">${months.map(({ month }) => `<a class="btn" href="/funds?month=${month}"${month === shown.month ? ' aria-current="page"' : ''}>${esc(monthName(month))}</a>`).join('')}</nav>` : '<p class="lead">The first list is being prepared. Please come back soon.</p>'}
+${[shown].filter(Boolean).map(({ month, facts: f }) => `<section class="month"><span class="sum num">${rupees(f.paise)}</span><h2>${esc(monthName(month))}</h2>
 <p>${f.donors ? `Donations from ${f.donors.toLocaleString('en-IN')} ${f.donors === 1 ? 'donor' : 'donors'} were used in this month.` : 'This was paid from money received earlier.'}</p>
-<table>${f.causes.map((c) => row(c.name, c.paise, list(c.labels.map((l) => l.name)))).join('')}</table>
-<h3>By centre</h3><table>${f.centres.map((c) => row(c.name, c.paise)).join('')}</table></details>`).join('')}
-${RULE}<p><a href="/">Make a donation</a></p>`);
+${bars(f.causes)}
+<h3>By centre</h3>${bars(f.centres)}</section>`).join('')}
+${RULE}<p><a href="/donate">Make a donation</a></p>`);
 }
 // One line for the receipt.
 export const donationLine = (id) => ({ used: 'Used', part: 'Partly used', waiting: 'Waiting to be used', unknown: 'Waiting to be used' })[donationState(id)?.state] ?? null;

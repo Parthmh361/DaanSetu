@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14294a">
+<title>Sahayogi: from a donation to the report, by itself</title>
+<meta name="description" content="Sahayogi answers donors on WhatsApp, finds who paid and writes the reports for the NGO UPAY. People decide only what a person must decide.">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/start.css">
+<script>if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.className = 'js';</script>
+</head>
+<body class="start">
+<header class="top">
+  <nav class="in" aria-label="Main"><span class="wordmark">Sahayogi</span><a href="/funds">Where money went</a><a href="/admin">Staff sign-in</a><a class="btn give" href="/donate">Donate</a></nav>
+  <div class="in hero">
+    <div class="lead-in">
+      <h1>From a donation to the report, by itself</h1>
+      <p>Sahayogi answers donors, finds who paid and writes the reports for UPAY. People decide only what a person must decide.</p>
+      <div class="go"><a class="btn give" href="/donate">Donate now</a><a class="btn ghost" href="#how">See how it works</a></div>
+    </div>
+    <div class="phone" id="chat" role="img" aria-label="A WhatsApp chat: a donor writes 500 for education, pays, gets a receipt, hears what the donation supported and receives the report of the quarter.">
+      <div class="phone-top"><span class="glyph round">U</span><span><b>UPAY</b><small>on WhatsApp</small></span></div>
+      <div class="talk" aria-hidden="true">
+        <p class="msg mine">500 for education</p>
+        <div class="msg"><p>Thank you! Here is your link.</p><span class="pay">Pay ₹500</span></div>
+        <div class="msg"><p class="tick"><i data-icon="check"></i><b>₹500 received</b></p><small>Receipt 26-27/00123</small></div>
+        <p class="gap">12 days later</p>
+        <div class="msg"><p>Your donation was used. It supported <b>notebooks at Narsala</b>.</p></div>
+        <p class="gap">End of the quarter</p>
+        <div class="msg doc"><i data-icon="reports"></i><span><b>Your report</b><small>October to December</small></span></div>
+      </div>
+      <button class="pause" type="button" id="pause" aria-pressed="false">Pause</button>
+    </div>
+  </div>
+  <svg class="arch" viewBox="0 0 1200 150" preserveAspectRatio="none" aria-hidden="true"><path d="M0 149C240 20 420 6 600 6s360 14 600 143"/></svg>
+</header>
+
+<main id="how">
+  <div class="thread" aria-hidden="true"><i></i></div>
+
+  <section class="scene wide">
+    <div class="say"><h2>Every payment finds its donor</h2><p>By reference, phone or exact amount. Only the unclear ones come to a person.</p></div>
+    <div class="match" aria-hidden="true">
+      <div class="col">
+        <div class="slip"><b>₹1,200</b><small>NEFT R DESAI</small></div><div class="slip"><b>₹500</b><small>UPI 4471 8802</small></div><div class="slip"><b>₹251.07</b><small>UPI, no name</small></div><div class="slip"><b>₹2,000</b><small>CHQ 004512</small></div>
+      </div>
+      <div class="wires"><svg viewBox="0 0 100 292" preserveAspectRatio="none"><path d="M0 32C50 32 50 184 100 184"/></svg><svg viewBox="0 0 100 292" preserveAspectRatio="none"><path d="M0 108C50 108 50 32 100 32"/></svg><svg viewBox="0 0 100 292" preserveAspectRatio="none"><path d="M0 184C50 184 50 108 100 108"/></svg><svg class="ask" viewBox="0 0 100 292" preserveAspectRatio="none"><path d="M0 260C50 260 50 260 100 260"/></svg></div>
+      <div class="col">
+        <div class="who1"><span class="glyph round">SK</span><b>Sana K.</b><i data-icon="check"></i></div><div class="who1"><span class="glyph round">AN</span><b>Arjun N.</b><i data-icon="check"></i></div><div class="who1"><span class="glyph round">RD</span><b>Ritu D.</b><i data-icon="check"></i></div><div class="who1 person"><span class="glyph round"><i data-icon="help"></i></span><b>A person decides</b></div>
+      </div>
+    </div>
+    <div class="fewer"><p><b class="num">36</b><span>by hand</span></p><i></i><p><b class="num">8</b><span>with Sahayogi</span></p><small>of 300 payments needed a person, in our own test with made-up payments</small></div>
+  </section>
+
+  <section class="scene wide">
+    <div class="say"><h2>One class, three messages</h2><p>The app reads UPAY’s website every day. Nobody has to type it again.</p></div>
+    <div class="spread" aria-hidden="true">
+      <div class="news"><svg viewBox="0 0 320 120"><rect x="18" y="14" width="150" height="74" rx="6"/><path class="chalk" d="M38 42h26M51 29v26M82 36h24M82 48h24M122 32l12 20M134 32l-12 20"/><circle cx="208" cy="62" r="11"/><path d="M190 104c0-18 8-27 18-27s18 9 18 27"/><circle cx="252" cy="70" r="9"/><path d="M237 104c0-14 7-21 15-21s15 7 15 21"/><circle cx="290" cy="66" r="10"/><path d="M274 104c0-16 7-24 16-24s16 8 16 24"/></svg><b>Maths test at Narsala</b><small>News on the website, 32 children</small></div>
+      <svg class="fan" viewBox="0 0 300 64" preserveAspectRatio="none"><path d="M150 0C150 40 50 24 50 64M150 0V64M150 0C150 40 250 24 250 64"/></svg>
+      <ul class="outs"><li><i data-icon="chat"></i><b>To donors</b><small>“Your donation supported this class.”</small></li><li><i data-icon="image"></i><b>A post</b><small>Photo only with consent</small></li><li><i data-icon="building"></i><b>To a company</b><small>A proposal with the real cost</small></li></ul>
+    </div>
+  </section>
+
+  <section class="scene side-by">
+    <div class="paper1" aria-hidden="true">
+      <div class="facts1"><span>32 children</span><span>₹640 notebooks</span><span>4 centres</span></div>
+      <div class="sheet1"><b>October to December</b><p>At Narsala, <mark>32 children</mark> took a written maths test.</p><p>Donations paid for notebooks of <mark>₹640</mark>.</p><p>Classes went on at <mark>4 centres</mark>.</p></div>
+      <div class="outbox"><span><b>Goes out Friday, 10 am</b><small>Your team got the preview</small></span><span class="stop">Stop</span></div>
+    </div>
+    <div class="say"><h2>The report writes itself</h2><p>AI writes the words. The app checks every number against the facts. Your team can stop it with one tap.</p></div>
+  </section>
+
+  <section class="scene band">
+    <div class="say"><h2>It looks for the next funds</h2><p>Open calls, companies and good days for an event. Each one comes with the reason.</p></div>
+    <div class="radar" aria-hidden="true">
+      <div class="find1"><i data-icon="funds"></i><b>Call for education projects</b><small>Closes in 30 days</small></div>
+      <div class="find1 no"><i data-icon="funds"></i><b>Farming equipment</b><small>Does not fit</small></div>
+      <div class="find1 no"><i data-icon="funds"></i><b>Call closed in April</b><small>Next look in March</small></div>
+      <div class="find1"><i data-icon="building"></i><b>A software company</b><small>3 of your donors work there</small></div>
+      <div class="find1"><i data-icon="place"></i><b>Girl Child Day, 24 January</b><small>Many donors live in Nagpur</small></div>
+      <div class="find1 no"><i data-icon="building"></i><b>Medical research</b><small>Does not fit</small></div>
+      <span class="beam"></span>
+    </div>
+  </section>
+
+  <section class="scene side-by turn">
+    <div class="duel" aria-hidden="true">
+      <div><b class="num">12.8%</b><i style="--h:100%"></i><span>Asked</span></div><div class="not"><b class="num">5.3%</b><i style="--h:41%"></i><span>Not asked</span></div>
+      <small>Gave within 30 days. Made-up data.</small>
+    </div>
+    <div class="say"><h2>You see if asking helped</h2><p>One in ten suitable donors is not asked. After 30 days the app compares both groups. If it cannot know yet, it says so.</p></div>
+  </section>
+
+  <section class="scene wide night">
+    <div class="say"><h2>Volunteers get their money back in one chat</h2><p>They send a photo of the bill. Another person approves it. Accounts pays: the app never moves money.</p></div>
+    <ol class="claim" aria-hidden="true">
+      <li><span class="bill"><small>Sharma Stationery</small><em></em><em></em><b>₹640</b><u></u></span><span>Photo of the bill</span></li>
+      <li><span class="glyph"><i data-icon="idea"></i></span><span>Amount and day are read</span></li>
+      <li><span class="glyph"><i data-icon="people"></i></span><span>A person approves</span></li>
+      <li><span class="glyph"><i data-icon="rupee"></i></span><span>Accounts pays</span></li>
+    </ol>
+  </section>
+
+  <section class="scene close">
+    <h2>About ₹4,300 a month for 10,000 donors</h2>
+    <p>Messages, hosting, AI and backup, at published prices with GST. <a href="https://github.com/Parthmh361/Sahayogi/blob/main/docs/DECISIONS.md#costs">See every line</a></p>
+    <div class="go"><a class="btn give" href="/donate">Donate now</a><a class="btn" href="/admin">Open the staff app</a></div>
+  </section>
+</main>
+<footer class="in"><p>All people, payments and bills on this page are made up. A project for UPAY Samadhan 2026-27, Track 2.</p></footer>
+<script type="module" src="/start.js"></script>
+</body>
+</html>

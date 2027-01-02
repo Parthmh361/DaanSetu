@@ -1,4 +1,6 @@
 // Helpers shared by all staff pages. Everything is added as text, never as HTML, so nothing a donor typed can run as code.
+import { icon } from './icons.js';
+export { icon };
 export const app = { me: null, refresh: () => {}, signedOut: () => {} };
 export const can = (what) => app.me.can.includes(what);
 
@@ -55,14 +57,29 @@ export const link = (href, text, cls = '') => h('a', { href, className: cls }, t
 export const card = (title, ...kids) => h('section.card', title && h('h2', title), ...kids);
 export const note = (...kids) => h('p.mute', ...kids);
 
-// Line icons from Lucide (ISC licence), one stroke for all.
-const ICONS = { today: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M9 16l2 2 4-4', people: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
-  funds: 'M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2l8 5H4Z',
-  reports: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8M10 9H8', settings: 'M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4' };
-export function icon(name) {
-  const make = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }, svg = make('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' });
-  svg.append(make('path', { d: ICONS[name] }));
-  return svg;
+// An icon on a soft square: the picture of a card.
+export const glyph = (name, cls = '') => h('span', { className: `glyph ${cls}` }, icon(name));
+// The first letters of a name, in place of a photo.
+export const avatar = (name, company) => (company || !name ? glyph(company ? 'building' : 'people', 'round') : h('span.glyph.round', { 'aria-hidden': 'true' }, name.replace(/\(.*/, '').trim().split(/\s+/).filter((w, i, all) => !i || i === all.length - 1).map((w) => w[0].toUpperCase()).join('')));
+
+// Details beside the page: a sheet from the right, on a phone from below. The page behind stays where it was.
+export function panel(title, ...kids) {
+  const box = h('dialog.panel', { 'aria-label': title, onclose: () => box.remove(), onclick: (e) => { if (e.target === box) box.close(); } },
+    h('div.sheet', h('div.bar', h('h2', { tabIndex: -1, autofocus: true }, title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: () => box.close() }, icon('close'))), h('div.view', ...kids)));
+  document.body.append(box);
+  box.showModal();
+  return box;
+}
+// A card that opens something: a picture, a name, at most one line.
+const inside = (name, title, more, mark) => [name instanceof Node ? name : glyph(name), h('span.what', h('b', title), more && h('small', more)), mark ?? icon('next')];
+export const tile = (name, title, more, open, mark) => btn(inside(name, title, more, mark), open, 'tile');
+export const linkTile = (href, name, title, more, mark) => h('a.btn.tile', { href }, inside(name, title, more, mark));
+// The same, for a panel that opens again after something in it was saved.
+export const folder = (name, title, more, ...kids) => { const b = tile(name, title, more, () => { panel(title, ...kids); }); b.dataset.panel = title; return b; };
+// Filters as buttons in one line.
+export function filter(label, options, value, on) {
+  const box = h('div.chips.filter', { role: 'group', 'aria-label': label }, options.map(([key, name, n]) => h('button.btn', { type: 'button', 'aria-pressed': String(key === value), onclick: (e) => { for (const b of box.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); on(key); } }, name, n !== undefined && h('span.count', count(n)))));
+  return box;
 }
 
 export function say(text, bad = false) {

@@ -1,5 +1,5 @@
 // Everything the team hands out: reports to donors, papers for companies, and lists for the accounts.
-import { h, api, app, can, btn, answer, act, ask, link, card, note, badge, count, plural, day, when, field, say, download } from './ui.js';
+import { h, api, app, can, btn, tile, linkTile, act, ask, link, card, note, badge, count, plural, day, when, field, say, download } from './ui.js';
 import { bubble, about } from './question.js';
 
 const STATUS = { draft: ['To approve', 'warn'], approved: ['Sent', 'ok'], rejected: ['Not used', ''] };
@@ -26,18 +26,18 @@ function tax() {
   return ask({ title: 'List for the tax form', text: 'One line for each donor, with PAN and address. The last column says what is missing.', ok: 'Make the list', fields: [{ name: 'from', label: 'Financial year', type: 'select', value: m < 7 && m >= 4 ? now - 1 : now, options: [0, 1, 2, 3].map((n) => [now - n, `April ${now - n} to March ${now - n + 1}`]) }], run: (v) => get('/api/export/year.csv', v) });
 }
 const PAPERS = [
-  ['approve', 'Report for a company', 'What they gave, what it paid for and what happened there. Word', company], ['approve', 'Proposal', 'With the real cost per child from your own expense sheets. Word', proposal],
-  ['money', 'Cash book', 'Daily log and deposit record of one month. Word', cash], ['pan', 'Tax list', 'Names, PAN, address and amounts of one year. Excel', tax], ['money', 'All donations', 'Every donation between two days. Excel', list],
+  ['approve', 'building', 'Report for a company', 'Word', company], ['approve', 'send', 'Proposal', 'With the real cost per child. Word', proposal],
+  ['money', 'cash', 'Cash book', 'One month. Word', cash], ['pan', 'shield', 'Tax list', 'One year. Excel', tax], ['money', 'rupee', 'All donations', 'Between two days. Excel', list],
 ];
 
-const quarter = (q) => h('li.bar', h('span', link(`#quarter/${q.cycle}`, q.name), h('small', q.open ? (q.alone ? 'Written. It goes out by itself, a day after the preview.' : 'Written. It waits for your yes.') : q.sent ? `Went to ${plural(q.sent, 'donor')}` : q.over ? 'No report' : 'The app is collecting the facts. It writes the report when the quarter ends.')), q.open ? badge('Ready', 'warn') : q.sent ? badge('Sent', 'ok') : null);
+const quarter = (q) => linkTile(`#quarter/${q.cycle}`, q.open ? 'reports' : q.sent ? 'done' : 'clock', q.name, q.open ? (q.alone ? 'Goes out by itself' : 'Waits for your yes') : q.sent ? `Went to ${plural(q.sent, 'donor')}` : q.over ? 'No report' : 'The app is collecting facts', q.open ? badge('Ready', 'warn') : q.sent ? badge('Sent', 'ok') : undefined);
 export const reports = {
   title: 'Reports',
   load: async () => (can('approve') ? api('/api/reports') : {}),
   view: (d) => [
-    d.quarters && card('Quarterly report to donors', h('ul.rows', d.quarters.map(quarter))),
-    h('div.tiles', PAPERS.filter(([what]) => can(what)).map(([, title, more, make]) => answer(title, more, make, 'tile'))),
-    d.requests?.length > 0 && card('Requests sent to donors', h('ul.rows', d.requests.map((r) => h('li.bar', h('span', link(`#report/${r.id}`, r.name), h('small', [r.messages && `${count(r.messages)} donors${r.waiting ? `, ${count(r.waiting)} still waiting` : ''}`, r.decided_by && `decided by ${r.decided_by}`, when(r.created_at)].filter(Boolean).join(', '))), badge(...STATUS[r.status]))))),
+    d.quarters && h('section.part', h('h2', 'Quarterly report to donors'), h('div.tiles', d.quarters.map(quarter))),
+    h('section.part', h('h2', 'Make a file'), h('div.tiles', PAPERS.filter(([what]) => can(what)).map(([, pic, title, more, make]) => tile(pic, title, more, make)))),
+    d.requests?.length > 0 && h('section.part', h('h2', 'Requests sent to donors'), h('div.tiles', d.requests.map((r) => linkTile(`#report/${r.id}`, 'heart', r.name, [r.messages && `${count(r.messages)} donors`, r.waiting > 0 && `${count(r.waiting)} waiting`, day(r.created_at)].filter(Boolean).join(', '), badge(...STATUS[r.status]))))),
   ],
 };
 

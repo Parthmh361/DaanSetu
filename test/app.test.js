@@ -269,6 +269,8 @@ test('an Excel sheet asks what it does not say; then the donation page turns to 
 
   const one = await api('fund', `/api/money/${month}`);
   assert.deepEqual([one.approved, one.lines.length, one.tell > 0, one.card.id], [null, 1, true, `used:${month}`]);
+  assert.match((await call('/')).data, /href="\/donate"/); // the start page leads to the donate page
+  assert.match((await call('/donate')).data, /id="purpose-wrap"/);
   assert.match((await call('/funds')).data, /The first list is being prepared/);
   assert.match((await api('fund', `/api/cards/${encodeURIComponent(one.card.id)}`, { choice: 'yes' })).say, /On its way to/);
   const donation = (await call(donation_url)).data, list = (await call('/funds')).data;
