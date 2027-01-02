@@ -2,15 +2,16 @@
 import { app, api, h, btn, card, field, values, can, icon } from './ui.js';
 import today from './today.js';
 import { people, person } from './people.js';
+import funds from './funds.js';
 import { reports, report } from './reports.js';
 import month from './month.js';
 import quarter from './quarter.js';
 import settings from './settings.js';
 import account from './account.js';
 
-const PAGES = { today, people, person, reports, quarter, report, month, settings, account };
+const PAGES = { today, people, person, funds, reports, quarter, report, month, settings, account };
 // Page, name in the menu, permission it needs. The server checks the same permission again.
-const MENU = [['today', 'Today'], ['people', 'People', 'donors'], ['reports', 'Reports', 'donors'], ['settings', 'Settings', 'settings']], menuOf = () => MENU.filter(([, , what]) => !what || can(what));
+const MENU = [['today', 'Today'], ['people', 'People', 'donors'], ['funds', 'New funds', 'approve'], ['reports', 'Reports', 'donors'], ['settings', 'Settings', 'settings']], menuOf = () => MENU.filter(([, , what]) => !what || can(what));
 const root = document.getElementById('root'), title = h('h1', { tabIndex: -1 }), main = h('main.view');
 const wordmark = () => h('p.wordmark', 'Sahayogi');
 

@@ -120,7 +120,15 @@ test('at nine: one message a day, only to people with open questions, never on S
   await morning(at(monday, '09:00'));
   const weekly = out.filter((m) => /Last week:/.test(m.text));
   assert.deepEqual(weekly.map((m) => m.to), [PHONE.admin]);
+  const ideas = out.filter((m) => /Suggestions for this week:/.test(m.text));
+  assert.deepEqual(ideas.map((m) => m.to).sort(), [PHONE.fund, PHONE.admin].sort(), 'only those who may approve');
+  assert.match(ideas[0].text, /• .+ is on \d+ \w+/);
   assert.equal(weekly[0].text.split('\n').filter((l) => /^(?:Money|Gave again|Dues|News|Companies):/.test(l)).length, 5);
+});
+
+test('"ideas" shows the suggestions to those who decide', async () => {
+  assert.match(await write('fund', 'ideas'), /Suggestions for now:[^]*• /);
+  assert.doesNotMatch(await write('accounts', 'ideas'), /Suggestions for now/);
 });
 
 test('a question the rules do not understand: AI picks the kind and the days, the numbers stay ours', async () => {

@@ -11,5 +11,6 @@
   "bill_news": { "category": "UTILITY", "text": "Namaste {{1}}, there is news about your bill of {{2}}. It {{3}} Type my bills to see them all.", "sample": ["Ravi", "₹640", "is approved. Accounts pays it next."] },
   "questions": { "category": "UTILITY", "text": "Good morning {{1}}. Questions about donations that wait for your answer: {{2}}. Reply next to see the first one.", "sample": ["Meera", "3"] },
   "week": { "category": "UTILITY", "text": "Good morning {{1}}. This is what happened with the donations last week: {{2}} You can ask me for more, for example: how much came this month?", "sample": ["Meera", "42 donations, ₹61,500 in all. 9 people gave for the first time."] },
+  "ideas": { "category": "UTILITY", "text": "Good morning {{1}}. Suggestions for the work with donors this week: {{2}} Reply ideas to read them again.", "sample": ["Meera", "National Girl Child Day is on 24 January. Ask Example Steel for support."] },
   "alert": { "category": "UTILITY", "text": "The Sahayogi app needs your attention: {{1}} Please open the page Today to see more.", "sample": ["The phone that passes on the bank SMS has been silent for 15 minutes."] }
 }

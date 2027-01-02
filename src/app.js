@@ -18,6 +18,7 @@ import { FIND, searchPeople, theDonor, onePerson, savePerson, erasePerson } from
 import { cards, everyCard, answer, doneAlone, takeBack, forgetCards, soon, writeTo, addNote } from './cards.js';
 import { say, saveCash, drop } from './box.js';
 import { EXAMPLES, worked, lastDays } from './ask.js';
+import { suggestions } from './suggest.js';
 import { childNames, MEDIA_DIR } from './activities.js';
 import { LABELS, HEADS, headCauses, donationToken } from './ledger.js';
 import { usedAudience, usedMessage, monthFacts, approvedMonths, correctExpense, usedBy } from './notice.js';
@@ -231,7 +232,7 @@ const who = (req) => req.staff.login, id = (req) => Number(req.params.id);
 
 on('get', '/api/me', null, ({ staff }) => ({
   name: staff.name, login: staff.login, role: staff.role, can: abilities(staff), org: ORG, demo: DEMO, twoStep: !!staff.totp_secret, causes: setting('causes'), today: istDay(), examples: can(staff, 'donors') ? EXAMPLES : [],
-  centres: all('SELECT id, name FROM centre WHERE ? IS NULL OR id = ? ORDER BY name', staff.centre_id, staff.centre_id), lists: [...Object.entries(FIND).map(([key, [name]]) => [key, name]), ...(can(staff, 'approve') ? [['leads', 'New funds: companies and calls']] : [])],
+  centres: all('SELECT id, name FROM centre WHERE ? IS NULL OR id = ? ORDER BY name', staff.centre_id, staff.centre_id), lists: Object.entries(FIND).map(([key, [name]]) => [key, name]),
 }));
 on('post', '/api/me/two-step', null, async ({ staff, body }) => {
   if (!body.code) { // step 1: show a new secret; it is stored only after a code from the app proves it works
@@ -254,7 +255,7 @@ function troubles(staff) {
   ].filter(Boolean);
 }
 on('get', '/api/today', null, ({ staff }) => ({
-  cards: cards(staff), done: doneAlone(staff), problems: troubles(staff), next: can(staff, 'approve') ? goingOut() : null, worked: can(staff, 'approve') ? worked() : null, days: can(staff, 'donors') ? lastDays() : null,
+  cards: cards(staff), done: doneAlone(staff), problems: troubles(staff), next: can(staff, 'approve') ? goingOut() : null, worked: can(staff, 'approve') ? worked() : null, suggestions: can(staff, 'approve') ? suggestions(cards(staff)) : null, days: can(staff, 'donors') ? lastDays() : null,
   today: can(staff, 'donors') ? get("SELECT count(*) AS donations, coalesce(sum(paise), 0) AS paise FROM received_donation WHERE received_at >= ? AND date(received_at, '+330 minutes') = ?", istDay(Date.now() - 864e5), istDay()) : null, // the first condition only lets the index help
 }));
 on('post', '/api/cards/:id', null, (req) => answer(req.params.id, String(req.body.choice ?? ''), req.body, req.staff));

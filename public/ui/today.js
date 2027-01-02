@@ -102,6 +102,9 @@ function nextUp(d) {
   return card('Going out next', note('You need not do anything. A phone of your team gets a preview, and a day later it goes out.'), !phones && h('p.warnbox', 'Nobody can get the preview yet, so nothing goes out. Add a WhatsApp number to a fundraising person in the settings.'),
     list.length ? h('ul.rows', list.slice(0, 3).map(row)) : h('p.empty', 'Nothing is planned.'), list.length > 3 && h('details', h('summary', `Show ${list.length - 3} more`), h('ul.rows', list.slice(3).map(row))));
 }
+// What could bring money next. An open question is answered above; the rest opens on its own page.
+const SUGGEST = [['days', 'Days for an event'], ['funds', 'Companies and calls'], ['donors', 'What your donors do']];
+const suggested = (s) => card('Suggestions', SUGGEST.some(([k]) => s[k].length) ? SUGGEST.map(([k, name]) => s[k].length > 0 && h('div.part', h('h3', name), h('ul.rows', s[k].map((x) => h('li.bar', h('span', x.go ? link(`#${x.go}`, x.text) : x.text, x.more && h('small', x.more)), x.card && btn('Decide', () => choose(x.card), 'plainbtn')))))) : h('p.empty', 'Nothing now. The app looks for new ones every day.'));
 // Two bars for each kind of request: who was asked, and the one in ten who was not. All bars share one scale.
 const VERDICT = { works: ['Asking works', 'ok'], no: ['Stopped: it brings next to nothing'], unknown: ['Not known yet: it could be luck'] };
 function worked({ asked, posts }) {
@@ -115,12 +118,13 @@ function pulse(d) {
   return h('section.card.pulse', h('div', h('h2', 'Came in today'), h('p.sum.num', inr(d.today.paise)), note(`from ${plural(d.today.donations, 'donation')}`)),
     h('div', h('ol.days', { 'aria-label': 'Donations of the last 14 days' }, d.days.map((x, i) => h('li', { tabIndex: 0, 'data-tip': name(x), 'aria-label': name(x), className: i === d.days.length - 1 ? 'now' : '' }, h('i', { style: `height:${Math.max((x.paise / most) * 100, 2)}%` })))), h('p.ends', h('span', day(d.days[0].day).replace(/ \d{4}$/, '')), h('span', 'Today'))));
 }
+const choose = async (id) => { chosen = id; await app.refresh(); document.querySelector('.question')?.scrollIntoView({ block: 'nearest' }); };
 // The other questions, so that staff can take them in any order.
-const queue = (cards, first) => { const others = cards.filter((c) => c !== first); return others.length > 0 && h('details.queue', h('summary', `${count(others.length)} more waiting`), h('ul', others.map((c) => h('li', btn(c.text, async () => { chosen = c.id; await app.refresh(); document.querySelector('.question')?.scrollIntoView({ block: 'nearest' }); }, 'next'))))); };
+const queue = (cards, first) => { const others = cards.filter((c) => c !== first); return others.length > 0 && h('details.queue', h('summary', `${count(others.length)} more waiting`), h('ul', others.map((c) => h('li', btn(c.text, () => choose(c.id), 'next'))))); };
 
 export default {
   title: 'Today', live: true,
-  same: (d) => [d.cards.map((c) => [c.id, c.text]), d.done.map((x) => x.text), d.problems, d.today, d.worked, d.days, d.next && [d.next.on, d.next.phones, d.next.list.map((x) => [x.id, x.text, x.sample, x.status, x.at, x.told, x.left])]], // links to photos change all the time
+  same: (d) => [d.cards.map((c) => [c.id, c.text]), d.done.map((x) => x.text), d.problems, d.today, d.worked, d.suggestions, d.days, d.next && [d.next.on, d.next.phones, d.next.list.map((x) => [x.id, x.text, x.sample, x.status, x.at, x.told, x.left])]], // links to photos change all the time
   load: () => api('/api/today'),
   view(d) {
     if (box?.who !== app.me.login) box = makeBox();
@@ -130,7 +134,7 @@ export default {
       d.today && pulse(d),
       h('div', { className: office ? 'split' : 'narrow' },
         h('div.view', said(), first ? question(first, { step: office && d.next?.on ? `${plural(d.cards.length, 'thing')} only a person can decide` : `${plural(d.cards.length, 'question')} for you`, done, chooseFile: box.choose, queue: queue(d.cards, first) }) : h('section.card.question', h('h2', { tabIndex: -1, 'data-focus': '' }, office ? 'No open questions.' : 'All done. Thank you!'), note(office ? 'The app goes on by itself. A new question appears here.' : 'Write here when something happens at the centre.')), box.node, d.next && nextUp(d)),
-        office && h('div.view', d.worked && worked(d.worked), doneList(d.done))),
+        office && h('div.view', d.suggestions && suggested(d.suggestions), d.worked && worked(d.worked), doneList(d.done))),
     ];
   },
 };

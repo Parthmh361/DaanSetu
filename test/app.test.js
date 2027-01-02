@@ -190,6 +190,19 @@ test('Today shows the money of 14 days to the office and never to a coordinator,
   assert.deepEqual([books.days.length, books.worked, centre.days, centre.worked, centre.today], [14, null, null, null, null]);
 });
 
+test('suggestions: a day for an event, a call that closes soon and a company, only for those who decide', async () => {
+  const on = (n) => istDay(Date.now() + n * 864e5), add = (name, days) => run("INSERT INTO grant_call(name, giver, url, deadline, status) VALUES (?, 'Example Fund', 'https://example.org/' || ?, ?, 'open')", name, name, on(days));
+  for (const [name, days] of [['Far call', 80], ['Near call', 12], ['Last day call', 0]]) add(name, days);
+  run("INSERT INTO lead(name, kind, why) VALUES ('Example Steel', 'news', 'Gives for schools')");
+  const { suggestions: s } = await api('fund', '/api/today'), funds = s.funds.map((x) => x.text);
+  assert.ok(s.days.length > 0 && s.days.every((x) => x.text));
+  assert.deepEqual(funds.slice(0, 2), ['“Last day call” closes today.', '“Near call” closes in 12 days.']);
+  assert.ok(funds.includes('Ask Example Steel for support.') && !funds.some((t) => /Far call/.test(t)));
+  assert.deepEqual([(await api('accounts', '/api/today')).suggestions, (await api('sunita', '/api/today')).suggestions], [null, null]);
+  assert.equal((await call('/api/leads', { cookie: as.accounts })).status, 403);
+  run("DELETE FROM grant_call WHERE giver = 'Example Fund'"); run("DELETE FROM lead WHERE name = 'Example Steel'");
+});
+
 test('a coordinator types what happened, answers what is missing, and sees only their own centre; photos open only with a signed link', async () => {
   const cards = async (who) => (await api(who, '/api/today')).cards, tap = (who, id, choice, more) => api(who, `/api/cards/${encodeURIComponent(id)}`, { choice, ...more });
   await api('sunita', '/api/say', { text: 'bachche aaye, maths test hua, Meena first' });

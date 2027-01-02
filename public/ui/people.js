@@ -1,15 +1,9 @@
 // One search for donors, members and companies, and one page for each of them.
 import { h, api, app, can, btn, act, link, card, note, badge, field, ask, inr, count, plural, day, when, phone, pager, plain, say, download } from './ui.js';
-import { about, question } from './question.js';
+import { about } from './question.js';
 
 const row = (d) => h('li', h('a', { href: `#person/${d.id}` }, h('span', h('b', d.name ?? 'No name'), h('small', [d.city, phone(d.phone) || d.email || 'no phone or email'].filter(Boolean).join(', '))),
   d.total ? h('span.num', inr(d.total), h('small', `last on ${day(d.last_donation)}`)) : h('small', 'no donation yet')));
-// A company we could ask: why, what was said, and the same question as on the Today page.
-const STEP = { new: ['Not asked yet', ''], contacted: ['Asked', 'warn'], won: ['Will give', 'ok'], no: ['Not for us', ''], open: ['Open', 'warn'], applying: ['We apply', 'warn'], waiting: ['Next year', ''] };
-const lead = (l) => h('li', h('details', h('summary', badge(...STEP[l.status]), h('span', h('b', l.name), h('small', l.why.split('\n')[0]))),
-  l.card ? question({ ...l.card, more: l.card.id.startsWith('lead:') ? l.why : l.card.more }, { step: l.next_on ? `Next look on ${day(l.next_on)}` : 'Not asked yet', done: async (out) => { if (out.say) say(out.say); await app.refresh(); } }) : h('p.wrap', l.why),
-  l.notes.length > 0 && h('ul.plain', l.notes.map((n) => h('li', `${day(n.at)}, ${n.by}: ${n.text}`)))));
-const fetchList = async (p) => { if (p.find !== 'leads') return api(`/api/donors?${new URLSearchParams(p)}`); const q = (p.q ?? '').toLowerCase(); return (await api('/api/leads')).filter((l) => l.name.toLowerCase().includes(q)); };
 const addPerson = (typed = '') => {
   const number = typed.replace(/\D/g, '').length > 7;
   return act({ title: 'Add a person or company', fields: [{ name: 'name', label: 'Name', value: number ? '' : typed, maxLength: 100 }, { name: 'phone', label: 'WhatsApp number', type: 'tel', value: number ? typed : '' }, { name: 'email', label: 'Email', type: 'email' }, { name: 'city', label: 'City' }],
@@ -18,16 +12,15 @@ const addPerson = (typed = '') => {
 
 export const people = {
   title: 'People',
-  load: async ({ params }) => ({ rows: await fetchList(params) }),
+  load: async ({ params }) => ({ rows: await api(`/api/donors?${new URLSearchParams(params)}`) }),
   view({ rows }, { params }) {
     const search = h('input', { type: 'search', value: params.q ?? '', placeholder: 'Name, phone, email or receipt number', 'aria-label': 'Search people' }), pick = h('select', { 'aria-label': 'Which people' }, h('option', { value: '' }, 'Everybody'), app.me.lists.map(([key, name]) => h('option', { value: key, selected: key === params.find }, name))), out = h('div.part', { 'aria-live': 'polite' });
     const now = () => Object.fromEntries(Object.entries({ q: search.value.trim(), find: pick.value }).filter(([, v]) => v));
     const show = (list, p) => {
-      if (p.find === 'leads') return out.replaceChildren(note('The app finds these by itself: from the work addresses of your donors, past partners, CSR news, the government’s CSR list and calls for proposals. It never writes to a company.'), list.length ? h('ul.rows', list.map(lead)) : h('p.empty', 'Nothing found yet.'));
       const box = h('ul.rows.people', list.map(row));
       out.replaceChildren(...(list.length ? [box, pager(list, 50, (offset) => api(`/api/donors?${new URLSearchParams({ ...p, offset })}`), (more) => box.append(...more.map(row)))].filter(Boolean) : [h('p.empty', p.q ? `Nobody found for “${p.q}”.` : 'Nobody on this list.')]), h('p', btn(p.q && !list.length ? `Add “${p.q}”` : 'Add a person', () => addPerson(list.length ? '' : p.q))));
     };
-    const look = async () => { const p = now(), list = await fetchList(p); if (JSON.stringify(p) !== JSON.stringify(now())) return; history.replaceState(null, '', `#people${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`); show(list, p); };
+    const look = async () => { const p = now(), list = await api(`/api/donors?${new URLSearchParams(p)}`); if (JSON.stringify(p) !== JSON.stringify(now())) return; history.replaceState(null, '', `#people${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`); show(list, p); };
     let soon;
     search.oninput = () => { clearTimeout(soon); soon = setTimeout(() => look().catch((e) => say(e.message, true)), 250); };
     pick.onchange = () => look().catch((e) => say(e.message, true));

@@ -52,6 +52,7 @@
 **New funds** (`src/leads.js`)
 - One new company at a time, at most two answers a day. Every "yes" gets a date, and the app asks again on that day.
 - The proposal uses what one child's month really cost in the last three months.
+- **Suggestions** (`src/suggest.js`) put the calendar, open calls, companies and donor patterns in one panel on Today, and the first of each on WhatsApp on Mondays. They send nothing: each leads to a question or a page. If the Monday message fails it is not repeated, so nobody gets the other messages twice.
 - We read only sites whose rules allow it. The CSR Journal does; India CSR forbids copying; csr.gov.in blocks automatic reading, so its list is dropped in by hand once a year.
 
 **Companies' own CSR pages** (`src/csr.js`)

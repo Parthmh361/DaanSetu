@@ -39,7 +39,8 @@ Typed something wrong? **Undo** takes back your last answer about a payment. **B
 3. **The quarterly report** is written and sent by the app. To change a sentence, open it from **Going out next**. Changed words bring a new preview and another day of waiting.
 4. **What worked** shows what each request really brought, next to people who were not asked. "Not known yet" means that the difference may be luck.
 5. **New companies** come one at a time, with the reason. **Read their CSR page** lets the app look at their website. **Make the proposal** gives you a Word file and, if their page has an address, an e-mail that is ready. Read both before you send them. A week later the app asks what they said.
-6. A person's page shows their donations, messages and notes. **Note what they said** after each call.
+6. **Suggestions** on the page Today: the next days for an event, companies and calls, and what your donors do. On Monday the first of each comes on WhatsApp. Write *ideas* to see them at any time.
+7. A person's page shows their donations, messages and notes. **Note what they said** after each call.
 
 Reports for companies, proposals and slides are under **Reports**.
 
@@ -53,14 +54,23 @@ You paid something yourself? Send the photo of the bill with the word *bill*. Wi
 
 ## Admin
 
-- **Settings, Who may sign in:** add people, with the WhatsApp number on which they want the questions. A donor's chat does not work from a staff number.
-- **Settings, Autopilot:** switch it off, and the app asks before each message. Nothing goes out by itself until somebody in Fundraising has a WhatsApp number in **Who may sign in**.
+- **Settings, Your team:** choose **Add a person**, then the role and the WhatsApp number. The role decides what they get:
+
+  | Role | On WhatsApp |
+  |---|---|
+  | Admin | Previews before anything goes out, suggestions, questions, last week in five lines |
+  | Fundraising | Previews before anything goes out, suggestions, questions |
+  | Accounts | Questions about payments, cash and bills |
+  | Centre coordinator | Questions about their centre, news about their bills |
+
+  The login "admin" has no number there. Add yourself as a person to get the messages. A donor's chat does not work from a staff number.
+- **Settings, Autopilot:** switch it off, and the app asks before each message. Nothing goes out by itself until an Admin or somebody in Fundraising has a WhatsApp number in **Your team**.
 - **Settings, Connections:** link the spare number with the QR code. Instagram: see [INSTAGRAM.md](INSTAGRAM.md).
 - **Settings, Where the reports get their facts:** choose which WhatsApp groups are read. Tell the members of a group first.
 - Two-step sign-in: click your name in the menu and choose **Set it up**. Please do this for every office account.
 - On Monday you get last week in five lines on WhatsApp.
 - Once a year, download the CSR company list from csr.gov.in and drop it on the page Today.
-- "This call closes in 37 days. Shall I prepare the proposal?" The app found an open call for proposals. Read the conditions on their page first. It asks again before the last day, and next year before the same call opens. All calls are under **People**, "New funds".
+- "This call closes in 37 days. Shall I prepare the proposal?" The app found an open call for proposals. Read the conditions on their page first. It asks again before the last day, and next year before the same call opens. All calls and companies are under **New funds**.
 - "Donors from Nagpur give again more often than others. Invite them?" The numbers below the question come from your own records. The message goes only to donors who agreed to requests, and never says that they are in a group. Ask "Who is likely to give again?" to see all patterns.
 - "2 donors have a birthday today. Send our wishes?" You can let the app do this by itself. Write a birthday down only if the donor told you.
 - A donor asks for a copy of their data, or to be deleted? Open their page and choose **More**.

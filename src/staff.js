@@ -12,6 +12,7 @@ import { say, saveCash, drop } from './box.js';
 import { searchPeople } from './people.js';
 import { proposal } from './documents.js';
 import { week } from './ask.js';
+import { ideasInShort } from './suggest.js';
 import { stopByText } from './autopilot.js';
 import { claimSays } from './claims.js';
 
@@ -165,12 +166,13 @@ export async function staffSays(c) {
   if (m.file) return readFile(c, { file: m.file.name }, await m.file.read());
   if (/^undo$/i.test(m.text) && s.undo) { for (const id of s.undo) takeBack(id, staff.login); delete s.undo; return next(c, 'Taken back.'); }
   if (/^(?:hi|hello|hey|namaste|start|help|menu|ok|yes|go|questions?|sawaa?l|next)\b[.!]*$/i.test(m.text)) return next(c, `Namaste ${staff.name}! Send me a payment screenshot or a file, type *cash 500 Ramesh 98200 00000*, or ask: *How much came this month?*`);
+  if (can(staff, 'approve') && /^(?:ideas?|suggestions?)\W*$/i.test(m.text)) { const ideas = ideasInShort(); return reply(c, { text: ideas.length ? parts('Suggestions for now:', ...ideas.map((t) => `• ${t}`), page('today')) : 'I have no suggestion now.' }); }
   const out = await say(m.text, staff);
   return out.cash ? noted(c, out) : reply(c, { text: told(out) });
 }
 
 // ---------- By itself ----------
-// Once a day from nine o'clock, not on Sundays: everybody who has open questions gets the first one. On Mondays the admin gets last week in five lines.
+// Once a day from nine o'clock, not on Sundays: everybody who has open questions gets the first one. On Mondays the admin gets last week in five lines, and everybody who may approve gets the suggestions.
 export async function morning(now = Date.now()) {
   const day = istDay(now), hour = new Date(now + 330 * 60e3).getUTCHours(), weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
   if (hour < 9 || hour > 17 || !weekday) return 0;
@@ -188,6 +190,9 @@ export async function morning(now = Date.now()) {
     done.push(staff.phone);
     saveSetting('morning', { day, to: done });
     sent++;
+    // Not tried again: the messages above would come twice.
+    const ideas = weekday === 1 && can(staff, 'approve') ? ideasInShort() : [];
+    if (ideas.length) await tellStaff(staff.phone, { text: parts(`${hello} Suggestions for this week:`, ...ideas.map((t) => `• ${t}`), page('today')), template: { name: 'ideas', values: [staff.name, ideas.join(' ').slice(0, 700)] } }).catch((e) => console.error('Suggestions not sent:', e.message));
   }
   return sent;
 }
